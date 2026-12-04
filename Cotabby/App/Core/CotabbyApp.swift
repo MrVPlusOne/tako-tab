@@ -27,7 +27,7 @@ struct CotabbyApp: App {
                 foundationModelAvailabilityService: appDelegate.foundationModelAvailabilityService,
                 powerSourceMonitor: appDelegate.powerSourceMonitor,
                 appUpdateManager: appDelegate.appUpdateManager,
-                latestExternalApplication: { appDelegate.focusModel.latestExternalApplication },
+                latestExternalApplication: { appDelegate.focusModel.externalApplication.application },
                 onOpenSettings: {
                     appDelegate.settingsCoordinator.showSettings()
                 },
@@ -47,7 +47,10 @@ struct CotabbyApp: App {
                 }
             )
         } label: {
-            MenuBarStatusLabelView(suggestionSettings: appDelegate.suggestionSettings)
+            MenuBarStatusLabelView(
+                suggestionSettings: appDelegate.suggestionSettings,
+                externalApplication: appDelegate.focusModel.externalApplication
+            )
         }
         .menuBarExtraStyle(.window)
         // The app menu is only on screen while Settings makes Cotabby `.regular`

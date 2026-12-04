@@ -10,6 +10,9 @@ import SwiftUI
 /// plain properties hanging off `AppDelegate`; observing the settings model here redraws it.
 struct MenuBarStatusLabelView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
+    /// The app the user is working in. The label is drawn as a static image, so it can only follow
+    /// observed objects; state fed by `onReceive` never reaches it.
+    @ObservedObject var externalApplication: ExternalApplicationModel
 
     var body: some View {
         HStack(spacing: 2) {
@@ -23,9 +26,24 @@ struct MenuBarStatusLabelView: View {
                 Image(systemName: "pause.fill")
                     .font(.system(size: 8, weight: .bold))
                     .accessibilityLabel(inactiveAccessibilityLabel)
+            } else if isOffInCurrentApplication {
+                // A character, not a symbol image: the status item draws the label's first image and
+                // its plain text but dropped both a second `Image` and an image inside a `Text`
+                // (checked in screenshots), and it ignores opacity, so a dimmed cat showed nothing.
+                Text("\u{2298}")
+                    .font(.system(size: 11, weight: .semibold))
+                    .accessibilityLabel("Cotabby off in this app")
             }
 
         }
+    }
+
+    /// Off by the same rules the menu's "Suggest in" switch shows: the app is on the disabled list,
+    /// or it is a terminal, where Cotabby never suggests.
+    private var isOffInCurrentApplication: Bool {
+        guard let bundleIdentifier = externalApplication.application?.bundleIdentifier else { return false }
+        return suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleIdentifier)
+            || TerminalAppDetector.isTerminal(bundleIdentifier: bundleIdentifier)
     }
 
     /// VoiceOver needs the persistent global disable state distinguished from a temporary pause.

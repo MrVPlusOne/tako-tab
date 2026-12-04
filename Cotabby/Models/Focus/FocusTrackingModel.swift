@@ -11,9 +11,8 @@ final class FocusTrackingModel: ObservableObject {
     @Published private(set) var snapshot: FocusSnapshot
     /// Debug-only polling diagnostics for the bottom-edge overlay; not used by suggestion generation.
     @Published private(set) var latestPollEvent: FocusPollingEvent?
-    /// Deliberately not `@Published`: the menu bar reads it once each time it opens, and publishing
-    /// would re-render the panel on every focus change while the user types.
-    private(set) var latestExternalApplication: FocusedApplicationIdentity?
+    /// The last non-Cotabby app the user worked in, for the menu bar's per-app switch and icon.
+    let externalApplication = ExternalApplicationModel()
 
     private let tracker: FocusTracker
 
@@ -36,8 +35,8 @@ final class FocusTrackingModel: ObservableObject {
             self?.snapshot = snapshot
             if let application = snapshot.externalApplicationIdentity(
                 ignoredBundleIdentifier: ignoredBundleIdentifier
-            ) {
-                self?.latestExternalApplication = application
+            ), application != self?.externalApplication.application {
+                self?.externalApplication.application = application
             }
         }
 
@@ -84,6 +83,14 @@ final class FocusTrackingModel: ObservableObject {
     func updatePollInterval(milliseconds: Int) {
         tracker.updatePollInterval(TimeInterval(milliseconds) / 1000.0)
     }
+}
+
+/// The last non-Cotabby app the user worked in, as its own observable object: it changes only on an
+/// app switch, so the menu bar label can observe it without redrawing on every focus poll the way
+/// observing `FocusTrackingModel` itself would.
+@MainActor
+final class ExternalApplicationModel: ObservableObject {
+    @Published fileprivate(set) var application: FocusedApplicationIdentity?
 }
 
 extension FocusTrackingModel: SuggestionFocusProviding {
