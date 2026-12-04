@@ -22,6 +22,12 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     /// field costs nothing per focus poll.
     private var checkedText: [String: String] = [:]
     private var latestID: String?
+    /// The field text before the caret the latest record's suggestion was made for, how many
+    /// characters of the suggestion from there have been on screen so far, and how many of those the
+    /// user has taken (typed through or accepted).
+    private var latestPrecedingText: String?
+    private var latestDisplayedCount = 0
+    private var latestTakenCount = 0
     /// When the latest record's suggestion appeared, while it is still on screen.
     private var latestShownAt: Date?
     private var cancellables = Set<AnyCancellable>()
@@ -92,26 +98,54 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         let id = store.add(record, screenshot: capture?.image)
         latestID = id
         latestShownAt = shownText == nil ? nil : now
+        latestPrecedingText = context.precedingText
+        latestDisplayedCount = 0
+        latestTakenCount = 0
         // The full field text, not the prompt's window of it: in a long field the window starts
         // mid-document, and the live text would never start with it.
         dropExpiredPending(now: now)
         pending[fieldKey, default: []].append(Pending(recordID: id, precedingText: context.precedingText, createdAt: now))
     }
 
-    func noteAccepted(_ text: String) {
+    /// `text` was accepted with Tab from `session`, before it advanced past it.
+    func noteAccepted(_ text: String, from session: ActiveSuggestionSession) {
         guard let latestID else { return }
         latestShownAt = nil
-        store.update(latestID) { $0.outcome.acceptedText += text }
+        let taken = isLatest(session) ? session.consumedCharacterCount + text.count : nil
+        store.update(latestID) { record in
+            record.outcome.acceptedText += text
+            if let taken { record.outcome.takenCharacters = max(record.outcome.takenCharacters ?? 0, taken) }
+        }
     }
 
-    /// Counts a refill of the latest suggestion's buffer.
-    func noteRefill(dropped: Bool, resumedInPlace: Bool) {
+    func noteRefill(added text: String?, latency: TimeInterval?, resumedInPlace: Bool) {
         guard let latestID else { return }
+        let refill = CompletionRecord.Refill(
+            text: text, milliseconds: latency.map { Int(($0 * 1000).rounded()) }, resumedInPlace: resumedInPlace
+        )
+        store.update(latestID) { $0.outcome.refillParts = ($0.outcome.refillParts ?? []) + [refill] }
+    }
+
+    /// Keeps how far the latest suggestion reached on screen (the text from its caret through the
+    /// end of what the ghost shows now) and how much of it the user has taken by typing through it. Only a session made for the latest record's text counts (a
+    /// new suggestion's first streamed word arrives before its own record), and only growth is
+    /// written, so following a suggestion keystroke by keystroke rewrites nothing.
+    func noteDisplayed(_ session: ActiveSuggestionSession) {
+        guard let latestID, isLatest(session) else { return }
+        let displayed = String(session.fullText.prefix(session.consumedCharacterCount)) + session.remainingText
+        let taken = session.consumedCharacterCount
+        guard displayed.count > latestDisplayedCount || taken > latestTakenCount else { return }
+        latestDisplayedCount = max(latestDisplayedCount, displayed.count)
+        latestTakenCount = max(latestTakenCount, taken)
         store.update(latestID) { record in
-            record.outcome.refills = (record.outcome.refills ?? 0) + 1
-            if dropped { record.outcome.droppedRefills = (record.outcome.droppedRefills ?? 0) + 1 }
-            if !dropped, !resumedInPlace { record.outcome.rereadRefills = (record.outcome.rereadRefills ?? 0) + 1 }
+            if displayed.count > (record.outcome.displayedText ?? "").count { record.outcome.displayedText = displayed }
+            if taken > (record.outcome.takenCharacters ?? 0) { record.outcome.takenCharacters = taken }
         }
+    }
+
+    /// Whether `session` is the suggestion of the latest record: made for the same text before the caret.
+    private func isLatest(_ session: ActiveSuggestionSession) -> Bool {
+        session.baseContext.precedingText == latestPrecedingText
     }
 
     /// The first reason the latest shown suggestion left the screen without being accepted.

@@ -9,6 +9,9 @@ nonisolated struct GenerationTrace: Codable, Equatable, Sendable {
     nonisolated struct Token: Codable, Equatable, Sendable {
         let text: String
         let probability: Double
+        /// When the text through this token had been decoded, counted from the request's start;
+        /// nil where it was not timed (refills, older records).
+        var milliseconds: Int?
     }
 
     var tokens: [Token] = []

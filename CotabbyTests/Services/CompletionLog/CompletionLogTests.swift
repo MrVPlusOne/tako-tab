@@ -134,7 +134,9 @@ final class CompletionLogTests: XCTestCase {
         result.trace = GenerationTrace(tokens: [.init(text: " office", probability: 0.4)], stopReason: "low_certainty")
 
         recorder.record(request, result: result, shownText: " office", hiddenReason: nil)
-        recorder.noteAccepted(" office")
+        recorder.noteAccepted(" office", from: ActiveSuggestionSession(
+            baseContext: FocusedInputContext(snapshot: typed, generation: 1), fullText: " office", latency: 0.05
+        ))
         focus.send(CotabbyTestFixtures.focusSnapshot(for: CotabbyTestFixtures.focusedInputSnapshot(
             precedingText: "See you at the office tomorrow.")))
 
@@ -144,6 +146,7 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertEqual(saved.output.trace?.stopReason, "low_certainty")
         XCTAssertEqual(saved.settings.model, "m.gguf")
         XCTAssertEqual(saved.outcome.acceptedText, " office")
+        XCTAssertEqual(saved.outcome.takenCharacters, 7)
         XCTAssertEqual(saved.outcome.typedNext, " office tomorrow.")
 
         recorder.noteHidden("Overlay hidden because typing invalidated the current suggestion.")
@@ -184,26 +187,79 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertEqual(typedNext["mand"], "poser. I'll")
     }
 
-    /// A suggestion is correct when the user accepted it or typed exactly it next, leading spaces
-    /// aside; a word that runs on ("I" before "I'm") is not. Without enough typed after it the
-    /// verdict waits, and nothing shown gets none.
-    func test_judgmentComparesTheWholeSuggestionWithWhatCameNext() {
-        func judged(shown: String?, accepted: String = "", typed: String?) -> CompletionRecord.Judgment {
+    /// Suggestions are taken a word at a time, so each Tab unit is judged on its own: taken with
+    /// Tab or typed the same is accepted (leading spaces aside), the first unit the user went on
+    /// differently from and everything after it is rejected, and what lies past what they have
+    /// typed so far is not known yet. A word that runs on ("I" before "I'm") is rejected; typing
+    /// that stops right at a word's end leaves it open. Nothing shown has no parts.
+    func test_partsJudgeEachUnitOfTheSuggestionAgainstWhatCameNext() {
+        typealias Outcome = CompletionRecord.PartOutcome
+        func parts(shown: String?, displayed: String? = nil, taken: Int? = nil, accepted: String = "", typed: String?) -> [String] {
             var item = record(prompt: "See you at the", key: "k")
             item.output.shown = shown
+            item.outcome.displayedText = displayed
+            item.outcome.takenCharacters = taken
             item.outcome.acceptedText = accepted
             item.outcome.typedNext = typed
-            return item.judgment
+            return item.parts.map { part in
+                let mark = part.outcome == .accepted ? "+" : part.outcome == .rejected ? "-" : "?"
+                return mark + part.text
+            }
         }
-        XCTAssertEqual(judged(shown: " office", typed: " office tomorrow."), .correct)
-        XCTAssertEqual(judged(shown: " office", typed: "office tomorrow."), .correct)
-        XCTAssertEqual(judged(shown: "mposer", typed: "mposer. I'll check"), .correct)
-        XCTAssertEqual(judged(shown: " office", accepted: " office", typed: nil), .correct)
-        XCTAssertEqual(judged(shown: "nversation", typed: "mposer. I'll check"), .incorrect)
-        XCTAssertEqual(judged(shown: " I", typed: " I'm on my way."), .incorrect)
-        XCTAssertEqual(judged(shown: " office", typed: " offices nearby."), .incorrect)
-        XCTAssertEqual(judged(shown: " office", typed: nil), .unknown)
-        XCTAssertEqual(judged(shown: nil, typed: " office tomorrow."), .nothingShown)
+        XCTAssertEqual(parts(shown: " office tomorrow", typed: " office tomorrow."), ["+ office", "+ tomorrow"])
+        XCTAssertEqual(parts(shown: " office", typed: "office tomorrow."), ["+ office"])
+        XCTAssertEqual(parts(shown: " office at noon", typed: " office tomorrow."), ["+ office", "- at", "- noon"])
+        XCTAssertEqual(parts(shown: " office at noon", accepted: " office", typed: nil), ["+ office", "? at", "? noon"])
+        XCTAssertEqual(parts(shown: " office at noon", typed: " office at"), ["+ office", "? at", "? noon"])
+        XCTAssertEqual(parts(shown: " I will", typed: " I'm on my way."), ["- I", "- will"])
+        XCTAssertEqual(parts(shown: " office", typed: " offices nearby."), ["- office"])
+        XCTAssertEqual(parts(shown: " report, and then", typed: " report. Then we"), ["+ report", "-, and", "- then"])
+        XCTAssertEqual(parts(shown: nil, typed: " office tomorrow."), [])
+        // What the user took counts from the suggestion's caret, typing and Tab alike ("d" typed,
+        // " of" typed, " day" accepted); an older record knows only the Tab text, which may not
+        // start there, and a word it merely begins with ("d" of "day") is not taken.
+        XCTAssertEqual(parts(shown: " of day.", displayed: "d of day. I'll", taken: 8, accepted: " day", typed: nil),
+                       ["+d", "+ of", "+ day", "?. I'll"])
+        XCTAssertEqual(parts(shown: " of day.", displayed: "d of day. I'll", accepted: " day", typed: nil),
+                       ["?d", "? of", "? day", "?. I'll"])
+                // Words revealed after the first ghost (lookahead, refills) are judged too.
+        XCTAssertEqual(parts(shown: " office", displayed: " office tomorrow at", typed: " office tomorrow, I think"),
+                       ["+ office", "+ tomorrow", "- at"])
+    }
+
+    /// The record keeps how far its suggestion reached on screen (only growth, and only for the
+    /// suggestion it was made for) and each refill with what it added and how long it took.
+    func test_recorderKeepsWhatWasDisplayedAndEachRefill() throws {
+        let store = CompletionLogStore(directory: directory)
+        let recorder = CompletionLogRecorder(
+            store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make()
+        )
+        let context = FocusedInputContext(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "See you at the"), generation: 1
+        )
+        let request = SuggestionRequestFactory.buildRequest(
+            context: context, settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
+        ).request
+        let session = ActiveSuggestionSession(baseContext: context, fullText: " office tomorrow at noon", latency: 0.05)
+        recorder.record(request, result: SuggestionResult(generation: 1, rawText: " office", text: " office", latency: 0.05),
+                        shownText: " office", hiddenReason: nil)
+
+        recorder.noteDisplayed(session)
+        recorder.noteDisplayed(session.withConsumedCharacters(7))
+        let other = FocusedInputContext(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Something else entirely"), generation: 2
+        )
+        recorder.noteDisplayed(ActiveSuggestionSession(baseContext: other, fullText: " more words than before here", latency: 0.05))
+        recorder.noteRefill(added: " today", latency: 0.042, resumedInPlace: true)
+        recorder.noteRefill(added: nil, latency: nil, resumedInPlace: false)
+
+        let saved = try XCTUnwrap(store.records.first)
+        XCTAssertEqual(saved.outcome.displayedText, " office tomorrow at noon")
+        XCTAssertEqual(saved.outcome.takenCharacters, 7, "typing through \" office\" took it")
+        XCTAssertEqual(saved.outcome.refillParts, [
+            .init(text: " today", milliseconds: 42, resumedInPlace: true),
+            .init(text: nil, milliseconds: nil, resumedInPlace: false)
+        ])
     }
 
     func test_aShownSuggestionThatGoesAwayRecordsWhyAndHowLong() throws {

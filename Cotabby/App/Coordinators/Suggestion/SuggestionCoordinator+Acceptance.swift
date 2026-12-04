@@ -209,7 +209,7 @@ extension SuggestionCoordinator {
         }
 
         // Before the hide that follows a full accept, so the log does not read it as going unused.
-        completionLog?.noteAccepted(acceptedChunk)
+        completionLog?.noteAccepted(acceptedChunk, from: sessionForAcceptance)
         deferAcceptanceBookkeeping { [weak self] in
             self?.recordAcceptedWords(from: acceptedChunk)
             self?.recordSuggestionAcceptedIfFirstChunk(of: sessionForAcceptance)
@@ -858,6 +858,9 @@ extension SuggestionCoordinator {
     /// controller publishes state synchronously, before any optional opacity animation completes;
     /// this is submission latency, not a compositor timestamp or a judgment of useful text.
     private func recordSuggestionPresentation(context: FocusedInputContext, isCorrection: Bool = false) {
+        if overlayState.isVisible, !isCorrection, let session = interactionState.activeSession {
+            completionLog?.noteDisplayed(session)
+        }
         if CotabbyDebugOptions.isEnabled, overlayState.isVisible,
            let measurement = suggestionPresentationTiming.presented(
                identity: FocusedInputIdentity(

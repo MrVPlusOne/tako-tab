@@ -168,13 +168,13 @@ final class LlamaSuggestionEngine {
                 ]) { _, new in new }
             )
             let options = Self.makeGenerationOptions(for: request)
-            let firstWord = FirstWordTimer()
+            let timer = DecodeTimer()
             // Nil for a single-shot request, so the decode loop schedules no per-token main-actor
-            // work that nobody would receive.
+            // work that nobody would receive (its tokens go untimed).
             let onPartialRawText: (@Sendable (String) -> Void)?
             if let onPartial {
                 onPartialRawText = { raw in
-                    firstWord.note(raw)
+                    timer.note(raw)
                     // Decode-thread callback; normalization and delivery hop to the main actor.
                     // Hops are independent tasks, so a shorter cumulative can land after a longer
                     // one — the coordinator's monotonic render policy makes that harmless.
@@ -255,13 +255,13 @@ final class LlamaSuggestionEngine {
                 // the lack of one) is the model's own word boundary.
                 spacingIsExact: true
             )
-            result.trace = output.trace
+            result.trace = timer.stamping(output.trace)
             result.tokens = output.tokens
             result.reachedTokenLimit = Self.continues(output, raw: rawSuggestion, normalized: normalizedSuggestion)
             result.continuation = result.reachedTokenLimit ? output.continuation.map {
                 SuggestionContinuation(generation: $0, request: request, normalizedText: normalizedSuggestion)
             } : nil
-            result.firstWordLatency = firstWord.latency
+            result.firstWordLatency = timer.firstWordLatency
             return result
         } catch is CancellationError {
             CotabbyLogger.suggestion.debug("Llama generation cancelled", metadata: baseMetadata)
@@ -379,21 +379,45 @@ final class LlamaSuggestionEngine {
 
 extension LlamaSuggestionEngine: SuggestionGenerating {}
 
-/// When a streamed generation's first word was complete, noted from the decode thread.
-nonisolated private final class FirstWordTimer: @unchecked Sendable {
+/// When each piece of a streamed generation was decoded, noted from the decode thread: the first
+/// complete word's time (the wait before the ghost has something to take) and each token's, for the
+/// completion log. Times count from the request's start, so prompt reading is included.
+nonisolated private final class DecodeTimer: @unchecked Sendable {
     private let lock = NSLock()
     private let start = Date()
-    private var noted: TimeInterval?
+    private var firstWord: TimeInterval?
+    /// The cumulative raw text's length after each token, and when it got there.
+    private var marks: [(length: Int, elapsed: TimeInterval)] = []
 
     func note(_ raw: String) {
+        let elapsed = Date().timeIntervalSince(start)
         lock.lock()
         defer { lock.unlock() }
-        if noted == nil, SuggestionWords.hasCompleteFirstWord(raw) { noted = Date().timeIntervalSince(start) }
+        marks.append((raw.count, elapsed))
+        if firstWord == nil, SuggestionWords.hasCompleteFirstWord(raw) { firstWord = elapsed }
     }
 
-    var latency: TimeInterval? {
+    var firstWordLatency: TimeInterval? {
         lock.lock()
         defer { lock.unlock() }
-        return noted
+        return firstWord
+    }
+
+    /// `trace` with each token stamped with when the text through it had been decoded. The trace's
+    /// tokens add up to the same raw text the partials grow, so a token's time is that of the first
+    /// partial that reaches its end.
+    func stamping(_ trace: GenerationTrace?) -> GenerationTrace? {
+        guard var trace else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        var length = 0
+        var mark = marks.startIndex
+        for index in trace.tokens.indices {
+            length += trace.tokens[index].text.count
+            while mark < marks.endIndex, marks[mark].length < length { mark += 1 }
+            guard mark < marks.endIndex else { break }
+            trace.tokens[index].milliseconds = Int((marks[mark].elapsed * 1000).rounded())
+        }
+        return trace
     }
 }

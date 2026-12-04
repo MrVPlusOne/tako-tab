@@ -81,16 +81,14 @@ private struct CompletionRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                JudgmentMark(judgment: record.judgment)
                 if record.saved { Image(systemName: "star.fill").foregroundStyle(.yellow) }
                 Text(record.applicationName).font(.caption.weight(.semibold))
                 Text(record.lastSeenAt, style: .relative).font(.caption).foregroundStyle(.secondary)
                 if record.seenCount > 1 { Text("×\(record.seenCount)").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
-                Text("\(record.output.latencyMilliseconds) ms").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                LatencyLabel(output: record.output)
             }
-            (Text("…" + String(record.inputs.typedText.suffix(40))).foregroundStyle(.secondary)
-                + Text(record.output.shown ?? "  ∅").foregroundStyle(record.output.shown == nil ? .red : .accentColor))
+            SuggestionPartsText(record: record, typedSuffix: 40)
                 .font(.system(.callout, design: .monospaced))
                 .lineLimit(2)
             if let typed = record.outcome.typedNext {
@@ -99,6 +97,76 @@ private struct CompletionRowView: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// Time to the first word as the main number (the wait before the ghost had something to take),
+/// with the whole decode beside it. Records without a first-word time show the whole decode alone.
+private struct LatencyLabel: View {
+    let output: CompletionRecord.Output
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if let firstWord = output.firstWordMilliseconds {
+                Text("\(firstWord) ms").font(.caption.monospacedDigit().weight(.semibold))
+                Text("total \(output.latencyMilliseconds) ms").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            } else {
+                Text("\(output.latencyMilliseconds) ms").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .help(output.firstWordMilliseconds == nil
+              ? "Whole decode; the first word's time was not recorded"
+              : "Time to the first word; total is the whole decode, lookahead included")
+    }
+}
+
+/// The text before the caret, then the suggestion colored part by part (`CompletionRecord.parts`):
+/// green where the user took it, red and struck through where they went on differently, plain
+/// where it is not known yet. In a selected row the colors would vanish into the selection, so there the parts are
+/// tinted behind instead.
+private struct SuggestionPartsText: View {
+    let record: CompletionRecord
+    let typedSuffix: Int
+    var emphasized = false
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        Text(attributed)
+    }
+
+    private var attributed: AttributedString {
+        var text = AttributedString("…" + String(record.inputs.typedText.suffix(typedSuffix)))
+        text.foregroundColor = .secondary
+        let parts = record.parts
+        guard !parts.isEmpty else {
+            var none = AttributedString(record.output.shown == nil ? "  ∅" : (record.output.shown ?? ""))
+            none.foregroundColor = .red
+            return text + none
+        }
+        let selected = prominence == .increased
+        for part in parts {
+            var piece = AttributedString(part.text)
+            if emphasized { piece.inlinePresentationIntent = .stronglyEmphasized }
+            let color = Self.color(part.outcome)
+            // Struck through as well as red, so a rejected part does not rest on color alone (red
+            // and green look alike to many colorblind readers).
+            if part.outcome == .rejected { piece.strikethroughStyle = .single }
+            if selected {
+                piece.backgroundColor = color?.opacity(0.55)
+            } else {
+                piece.foregroundColor = color ?? .primary
+            }
+            text += piece
+        }
+        return text
+    }
+
+    static func color(_ outcome: CompletionRecord.PartOutcome) -> Color? {
+        switch outcome {
+        case .accepted: .green
+        case .rejected: .red
+        case .unknown: nil
+        }
     }
 }
 
@@ -124,7 +192,10 @@ private struct CompletionDetailView: View {
                 header
                 saveControls
                 section("What was shown") { shownBlock }
-                if let trace = record.output.trace { section("Tokens (probability)") { TokenFlowView(trace: trace) } }
+                section("Latency") { latencyBlock }
+                if let trace = record.output.trace {
+                    section("Tokens (probability, decoded at)") { TokenFlowView(trace: trace) }
+                }
                 section("Prompt") {
                     PromptTextView(record: record, findRequests: promptFindRequests)
                         .frame(height: 420)
@@ -165,7 +236,7 @@ private struct CompletionDetailView: View {
     }
 
     private var runSummary: String {
-        var parts = [record.settings.model ?? "model unknown", "\(record.output.latencyMilliseconds) ms"]
+        var parts = [record.settings.model ?? "model unknown"]
         if let trace = record.output.trace {
             parts.append("prompt \(trace.promptTokens) tokens, \(trace.reusedPromptTokens) from cache")
             if let reason = trace.rebuildReason {
@@ -209,24 +280,68 @@ private struct CompletionDetailView: View {
 
     private var shownBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
-            (Text("…" + String(record.inputs.typedText.suffix(240)))
-                + Text(record.output.shown ?? "").foregroundStyle(Color.accentColor).bold())
+            SuggestionPartsText(record: record, typedSuffix: 240, emphasized: true)
                 .font(.system(.body, design: .monospaced))
                 .textSelection(.enabled)
             if record.output.shown == nil {
                 Text("Nothing shown: \(record.output.hiddenReason ?? "no reason recorded")").foregroundStyle(.red)
+            } else {
+                partsLegend
             }
             Text("Raw output: \(record.output.raw.debugDescription)").font(.caption.monospaced()).foregroundStyle(.secondary)
             if !record.outcome.acceptedText.isEmpty {
-                Text("Accepted: \(record.outcome.acceptedText.debugDescription)").font(.caption.monospaced())
+                Text("Accepted with Tab: \(record.outcome.acceptedText.debugDescription)").font(.caption.monospaced())
             }
             Text("Typed next: \(record.outcome.typedNext?.debugDescription ?? "not yet known")").font(.caption.monospaced())
-            if let verdict = JudgmentMark.description(record.judgment) {
-                Label { Text(verdict) } icon: { JudgmentMark(judgment: record.judgment) }.font(.caption)
-            }
             if let hiddenBy = record.outcome.hiddenBy {
-                Text("Went away after \(record.outcome.visibleMilliseconds ?? 0) ms: \(hiddenBy)")
-                    .font(.caption).foregroundStyle(.orange)
+                // Secondary rather than orange, which sat too close to the rejected parts' red.
+                Label("Went away after \(record.outcome.visibleMilliseconds ?? 0) ms: \(hiddenBy)", systemImage: "eye.slash")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// What each color means, with how many of the suggestion's words fell in each.
+    private var partsLegend: some View {
+        let parts = record.parts
+        let count = { (outcome: CompletionRecord.PartOutcome) in parts.filter { $0.outcome == outcome }.count }
+        return HStack(spacing: 12) {
+            legendItem("Accepted", count: count(.accepted), color: .green,
+                       help: "Taken with Tab, or typed the same")
+            legendItem("Rejected", count: count(.rejected), color: .red,
+                       help: "The user went on differently here or before it")
+            legendItem("Not known yet", count: count(.unknown), color: .primary,
+                       help: "Too little typed after it so far")
+        }
+        .font(.caption)
+    }
+
+    private func legendItem(_ title: String, count: Int, color: Color, help: String) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text("\(title) \(count)").foregroundStyle(.secondary)
+        }
+        .help(help)
+    }
+
+    private var wholeDecodeSummary: String {
+        let tokens = record.output.trace.map { ", \($0.tokens.count) tokens" } ?? ""
+        return "whole decode \(record.output.latencyMilliseconds) ms\(tokens)"
+    }
+
+    /// Where the time went: the first word, the whole first decode, and each refill after it.
+    private var latencyBlock: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if let firstWord = record.output.firstWordMilliseconds {
+                    Text("First word \(firstWord) ms").font(.body.monospacedDigit().weight(.semibold))
+                } else {
+                    Text("First word not recorded").foregroundStyle(.secondary)
+                }
+                Text(wholeDecodeSummary).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            ForEach(Array((record.outcome.refillParts ?? []).enumerated()), id: \.offset) { index, refill in
+                Text("Refill \(index + 1): \(refill.summary)").font(.caption.monospaced())
             }
         }
     }
@@ -305,8 +420,9 @@ private struct CompletionDetailView: View {
     }
 }
 
-/// Generated pieces as chips colored by probability: green when the model was sure, red when not.
-/// The piece the certainty stop turned away is shown struck through.
+/// Generated pieces as chips colored by probability: green when the model was sure, red when not,
+/// each with when it was decoded (from the request's start) where that was recorded. The piece the
+/// retired certainty stop turned away is shown struck through.
 private struct TokenFlowView: View {
     let trace: GenerationTrace
 
@@ -325,6 +441,9 @@ private struct TokenFlowView: View {
                 .font(.system(.callout, design: .monospaced))
                 .strikethrough(rejected)
             Text("\(Int((token.probability * 100).rounded()))%").font(.caption2.monospacedDigit())
+            if let milliseconds = token.milliseconds {
+                Text("\(milliseconds) ms").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
@@ -332,29 +451,6 @@ private struct TokenFlowView: View {
             (rejected ? Color.gray : Color(hue: 0.33 * token.probability, saturation: 0.6, brightness: 0.9)).opacity(0.35),
             in: RoundedRectangle(cornerRadius: 4)
         )
-    }
-}
-
-/// Correct, incorrect or not yet known (see `CompletionRecord.judgment`); nothing when nothing was shown.
-private struct JudgmentMark: View {
-    let judgment: CompletionRecord.Judgment
-
-    var body: some View {
-        switch judgment {
-        case .correct: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Correct")
-        case .incorrect: Image(systemName: "xmark.circle.fill").foregroundStyle(.red).help("Incorrect")
-        case .unknown: Image(systemName: "circle.dotted").foregroundStyle(.secondary).help("Not known yet")
-        case .nothingShown: EmptyView()
-        }
-    }
-
-    static func description(_ judgment: CompletionRecord.Judgment) -> String? {
-        switch judgment {
-        case .correct: "Correct: the user accepted or typed exactly what was shown."
-        case .incorrect: "Incorrect: the user went on differently."
-        case .unknown: "Not known yet: too little typed after it."
-        case .nothingShown: nil
-        }
     }
 }
 

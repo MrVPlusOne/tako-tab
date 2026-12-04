@@ -46,11 +46,32 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         /// a dismissal, a focus or screen change), and how long it had been on screen.
         var hiddenBy: String?
         var visibleMilliseconds: Int?
-        /// Background refills of this suggestion's buffer, how many could not continue it (should
-        /// be none), and how many had to read its tokens again instead of resuming in place.
-        var refills: Int?
-        var droppedRefills: Int?
-        var rereadRefills: Int?
+        /// The furthest the suggestion reached on screen, from the caret it was made for: what was
+        /// shown first plus the words revealed as the user accepted or typed through it (the decoded
+        /// lookahead and refills). Nil in older records, which have only `Output.shown`.
+        var displayedText: String?
+        /// How many characters of `displayedText` the user took while the suggestion was up, with
+        /// Tab or by typing the same, counted from the same caret. Nil in older records.
+        var takenCharacters: Int?
+        /// Each background refill of this suggestion's buffer, in order.
+        var refillParts: [Refill]?
+    }
+
+    /// One background refill: what it added after the suggestion's buffer and how long it took.
+    nonisolated struct Refill: Codable, Equatable, Sendable {
+        /// Nil when it could not continue the suggestion (should not happen).
+        var text: String?
+        var milliseconds: Int?
+        /// False when something else used the engine meanwhile and the refill read the
+        /// suggestion's tokens again before decoding on.
+        var resumedInPlace: Bool
+
+        /// "added " the real", in 42 ms", for the viewer and the markdown.
+        var summary: String {
+            let added = text.map { "added \($0.debugDescription)" } ?? "could not continue the suggestion"
+            let time = milliseconds.map { " in \($0) ms" } ?? ""
+            return added + time + (resumedInPlace ? "" : ", read the suggestion again first")
+        }
     }
 
     /// Where the focused field sat in the screen capture, in Vision's unit space (origin bottom-left),
@@ -112,37 +133,74 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         saved ? .saved : keptAt != nil ? .kept : .recent
     }
 
-    /// Whether what was shown is what the user went on to write.
-    enum Judgment: Equatable {
-        /// No suggestion was on screen.
-        case nothingShown
-        /// Shown, but the user has not typed enough after it yet (or moved on before they had).
+    /// How one stretch of the suggestion turned out. Suggestions are taken a word at a time, so
+    /// one may be right for its first words and wrong after them.
+    enum PartOutcome: Equatable {
+        /// Taken with Tab, or typed the same.
+        case accepted
+        /// The user went on differently here or before it.
+        case rejected
+        /// Too little typed after it yet (or the user moved on before they had).
         case unknown
-        /// The whole suggestion, word for word, is how the user's text went on: they accepted it,
-        /// or typed it themselves.
-        case correct
-        case incorrect
     }
 
-    /// Judged on the whole suggestion, not only its first word: it is correct when the text the
-    /// user accepted or typed next starts with exactly what was shown (leading spaces aside) and
-    /// the word does not run on ("I" is not right when they typed "I'm").
-    var judgment: Judgment {
-        guard let shown = output.shown, !shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return .nothingShown
+    struct Part: Equatable {
+        let text: String
+        let outcome: PartOutcome
+    }
+
+    /// The suggestion as far as it reached on screen, cut into the units one Tab takes
+    /// (`SuggestionSessionReconciler.nextAcceptanceChunk`), each judged against what the user did
+    /// next. A unit counts as typed the same when the text after the caret starts with the
+    /// suggestion through it (leading spaces aside) and its word does not run on ("I" is wrong
+    /// when they typed "I'm"). Empty when nothing was shown.
+    var parts: [Part] {
+        let shown = outcome.displayedText ?? output.shown ?? ""
+        guard !shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        let typed = outcome.typedNext?.drop(while: \.isWhitespace)
+        var parts: [Part] = []
+        var rest = shown
+        var covered = ""
+        while !rest.isEmpty {
+            var unit = SuggestionSessionReconciler.nextAcceptanceChunk(from: rest)
+            if unit.isEmpty { unit = rest }
+            rest.removeFirst(unit.count)
+            covered += unit
+            let through = covered.drop(while: \.isWhitespace)
+            let outcome: PartOutcome = if parts.last?.outcome == .rejected {
+                .rejected
+            } else if isTaken(covered) {
+                .accepted
+            } else if let typed {
+                Self.outcome(of: through, against: typed)
+            } else {
+                .unknown
+            }
+            parts.append(Part(text: unit, outcome: outcome))
         }
-        if Self.text(outcome.acceptedText, startsWith: shown) { return .correct }
-        guard let typed = outcome.typedNext else { return .unknown }
-        return Self.text(typed, startsWith: shown) ? .correct : .incorrect
+        return parts
     }
 
-    private static func text(_ text: String, startsWith shown: String) -> Bool {
-        let shown = shown.drop(while: \.isWhitespace)
-        let text = text.drop(while: \.isWhitespace)
-        guard !shown.isEmpty, text.hasPrefix(shown) else { return false }
-        let next = text.dropFirst(shown.count).first
-        let endsInWord = shown.last.map { $0.isLetter || $0.isNumber } ?? false
-        return !(endsInWord && next.map { $0.isLetter || $0.isNumber || "'’".contains($0) } == true)
+    /// Whether the user took the suggestion through the end of `covered` while it was up. Older
+    /// records know only the text accepted with Tab, and only when the user took nothing by typing
+    /// first does it start at the suggestion's caret; a word it only begins does not count.
+    private func isTaken(_ covered: String) -> Bool {
+        if let taken = outcome.takenCharacters { return covered.count <= taken }
+        let through = covered.drop(while: \.isWhitespace)
+        let accepted = outcome.acceptedText.drop(while: \.isWhitespace)
+        guard !through.isEmpty, accepted.hasPrefix(through) else { return false }
+        let endsInWord = through.last.map { $0.isLetter || $0.isNumber } ?? false
+        let next = accepted.dropFirst(through.count).first
+        return !(endsInWord && next.map { $0.isLetter || $0.isNumber } == true)
+    }
+
+    private static func outcome(of suggestion: Substring, against typed: Substring) -> PartOutcome {
+        guard typed.hasPrefix(suggestion) else { return suggestion.hasPrefix(typed) ? .unknown : .rejected }
+        let endsInWord = suggestion.last.map { $0.isLetter || $0.isNumber } ?? false
+        guard endsInWord else { return .accepted }
+        // Typed text that stops right at the word's end may still go on with it.
+        guard let next = typed.dropFirst(suggestion.count).first else { return .unknown }
+        return next.isLetter || next.isNumber || "'’".contains(next) ? .rejected : .accepted
     }
 
     /// The token limit the suggestion was shown with; an older record's word-count preset is read
@@ -151,6 +209,27 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         guard let preset = inputs.lengthPreset else { return 6 }
         if preset.hasSuffix(" tokens"), let limit = Int(preset.dropLast(" tokens".count)) { return limit }
         return SuggestionLength.presetTokenLimits[preset] ?? 6
+    }
+
+    /// The markdown lines for how each part turned out, where the time went and each refill.
+    private var markdownOutcomeAndLatency: [String] {
+        let partList = parts.map { part -> String in
+            let verdict = switch part.outcome {
+            case .accepted: "accepted"
+            case .rejected: "rejected"
+            case .unknown: "unknown"
+            }
+            return "`\(part.text)` \(verdict)"
+        }
+        let firstWord = output.firstWordMilliseconds.map { "\($0) ms" } ?? "not recorded"
+        var lines = [
+            "- Outcome by part: " + partList.joined(separator: " · "),
+            "- Latency: first word \(firstWord), whole decode \(output.latencyMilliseconds) ms"
+        ]
+        for (index, refill) in (outcome.refillParts ?? []).enumerated() {
+            lines.append("- Refill \(index + 1): \(refill.summary)")
+        }
+        return lines
     }
 
     /// Markdown for pasting into a chat with an AI to analyse the completion.
@@ -163,16 +242,18 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
                 + "length \(inputs.lengthPreset ?? "n/a"), max tokens \(settings.maxTokens)",
             "- Shown: \(output.shown.map { "`\($0)`" } ?? "nothing") \(output.hiddenReason.map { "(\($0))" } ?? "")",
             "- Stop reason: \(output.trace?.stopReason ?? "n/a"); prompt \(output.trace?.promptTokens ?? 0) tokens, "
-                + "\(output.trace?.reusedPromptTokens ?? 0) reused\(output.trace?.rebuildReason.map { " (reread: \($0))" } ?? ""); "
-                + "\(output.latencyMilliseconds) ms",
+                + "\(output.trace?.reusedPromptTokens ?? 0) reused\(output.trace?.rebuildReason.map { " (reread: \($0))" } ?? "")",
             "- Accepted: `\(outcome.acceptedText)`; typed next: \(outcome.typedNext.map { "`\($0)`" } ?? "unknown")"
         ]
+        lines += markdownOutcomeAndLatency
         if let hiddenBy = outcome.hiddenBy {
             lines.append("- Went away after \(outcome.visibleMilliseconds ?? 0) ms: \(hiddenBy)")
         }
         if !comment.isEmpty { lines.append("- Comment: \(comment)") }
         if let trace = output.trace {
-            let tokens = trace.tokens.map { "`\($0.text)` \(String(format: "%.0f%%", $0.probability * 100))" }
+            let tokens = trace.tokens.map { token in
+                "`\(token.text)` \(String(format: "%.0f%%", token.probability * 100))\(token.milliseconds.map { " at \($0) ms" } ?? "")"
+            }
             lines.append("- Tokens: " + tokens.joined(separator: " · ")
                 + (trace.rejected.map { " · stopped before `\($0.text)` \(String(format: "%.0f%%", $0.probability * 100))" } ?? ""))
         }

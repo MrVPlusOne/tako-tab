@@ -298,7 +298,11 @@ protocol SuggestionStatusIndicating: AnyObject {
 @MainActor
 protocol SuggestionCompletionLogging: AnyObject {
     func record(_ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?)
-    func noteAccepted(_ text: String)
+    func noteAccepted(_ text: String, from session: ActiveSuggestionSession)
     func noteHidden(_ reason: String)
-    func noteRefill(dropped: Bool, resumedInPlace: Bool)
+    /// A refill of the latest suggestion's buffer: what it added (nil when it could not continue
+    /// it) and how long it took.
+    func noteRefill(added text: String?, latency: TimeInterval?, resumedInPlace: Bool)
+    /// The ghost now shows `session`, perhaps further along it than before.
+    func noteDisplayed(_ session: ActiveSuggestionSession)
 }

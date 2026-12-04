@@ -364,7 +364,7 @@ extension SuggestionCoordinator {
             // Should not happen: the decode continues the shown text by construction. Stop
             // refilling this suggestion; its buffer runs out and a fresh request follows.
             refillSource = nil
-            completionLog?.noteRefill(dropped: true, resumedInPlace: false)
+            completionLog?.noteRefill(added: nil, latency: nil, resumedInPlace: false)
             CotabbyLogger.suggestion.info("A refill could not continue the suggestion", metadata: ["stage": .string("refill-dropped")])
             finishWaitingForExtension()
             return
@@ -375,7 +375,7 @@ extension SuggestionCoordinator {
             isOpen: result.reachedTokenLimit, to: session
         ) else { return }
         refillSource = result.continuation.map { (extended.fullText, $0) }
-        completionLog?.noteRefill(dropped: false, resumedInPlace: result.resumedInPlace)
+        completionLog?.noteRefill(added: result.text, latency: result.latency, resumedInPlace: result.resumedInPlace)
         CotabbyLogger.suggestion.debug(
             "Refilled the suggestion buffer",
             metadata: [
@@ -527,6 +527,7 @@ extension SuggestionCoordinator {
         var hiddenReason: String?
         if case let .hidden(reason) = overlayController.state { hiddenReason = reason }
         completionLog?.record(request, result: result, shownText: shown, hiddenReason: hiddenReason)
+        if shown != nil, let session = interactionState.activeSession { completionLog?.noteDisplayed(session) }
     }
 
     /// The screen excerpt a request for `context` may carry. Screen Recording is optional, so a

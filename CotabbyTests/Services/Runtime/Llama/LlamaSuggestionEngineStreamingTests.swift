@@ -28,6 +28,28 @@ final class LlamaSuggestionEngineStreamingTests: XCTestCase {
         XCTAssertEqual(partials.map(\.generation), [1, 1], "Partials must carry the request generation for stale guards.")
     }
 
+    /// A streamed generation's trace stamps each token with when the text through it arrived, and
+    /// its first complete word's time; tokens past the last partial stay untimed.
+    func test_streamingGeneration_timesEachTracedToken() async throws {
+        let runtime = FakeLlamaRuntime()
+        runtime.partialRawTexts = [" wor", " world", " world ag"]
+        var output = LlamaGenerationOutput.text(" world again")
+        output.trace = GenerationTrace(tokens: [
+            .init(text: " wor", probability: 0.5), .init(text: "ld", probability: 0.9),
+            .init(text: " ag", probability: 0.4), .init(text: "ain", probability: 0.8)
+        ])
+        runtime.generateResult = .success(output)
+        let engine = LlamaSuggestionEngine(runtimeManager: runtime)
+
+        let result = try await engine.generateSuggestion(for: makeRequest(prompt: "Hello")) { _ in }
+
+        let times = try XCTUnwrap(result.trace).tokens.map(\.milliseconds)
+        XCTAssertEqual(times.prefix(3).filter { $0 != nil }.count, 3)
+        XCTAssertNil(times[3], "no partial reached the last token")
+        XCTAssertEqual(times.compactMap { $0 }, times.compactMap { $0 }.sorted())
+        XCTAssertNotNil(result.firstWordLatency)
+    }
+
     func test_plainGeneration_neverInvokesPartialHook() async throws {
         let runtime = FakeLlamaRuntime()
         runtime.partialRawTexts = [" wor"]
