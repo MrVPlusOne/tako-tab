@@ -18,9 +18,20 @@ import ApplicationServices
 @MainActor
 enum GhostE2EApp {
     private static var driver: GhostE2EDriver?
+    private static var snapshotDriver: GhostSnapshotDriver?
 
     static func main() {
         let environment = ProcessInfo.processInfo.environment
+        // The same app also drives the ghost pictures in other apps (`run_ghost_snapshots.sh`).
+        if let configuration = GhostSnapshotDriver.Configuration(environment: environment) {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            let driver = GhostSnapshotDriver(configuration: configuration)
+            snapshotDriver = driver
+            app.delegate = driver
+            app.run()
+            return
+        }
         guard let tracePath = environment["GHOST_E2E_TRACE"], let reportPath = environment["GHOST_E2E_REPORT"] else {
             FileHandle.standardError.write(Data("Set GHOST_E2E_TRACE and GHOST_E2E_REPORT\n".utf8))
             exit(2)
@@ -215,8 +226,8 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
 
 /// ANSI (US) virtual key codes for the characters the scenario and the model's text use; `shift`
 /// marks characters typed with Shift. Anything else is posted with key code 0 and its text, which
-/// text views insert from the text alone.
-private let usKeys: [Character: (code: CGKeyCode, shift: Bool)] = [
+/// text views insert from the text alone. Shared with `GhostSnapshotDriver`.
+let usKeys: [Character: (code: CGKeyCode, shift: Bool)] = [
     "a": (0, false), "s": (1, false), "d": (2, false), "f": (3, false), "h": (4, false), "g": (5, false),
     "z": (6, false), "x": (7, false), "c": (8, false), "v": (9, false), "b": (11, false), "q": (12, false),
     "w": (13, false), "e": (14, false), "r": (15, false), "y": (16, false), "t": (17, false), "1": (18, false),

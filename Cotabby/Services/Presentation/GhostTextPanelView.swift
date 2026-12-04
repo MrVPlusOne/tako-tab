@@ -21,6 +21,9 @@ final class GhostTextPanelView: NSView {
         /// Global Cocoa origin of the panel this view fills.
         let panelOrigin: CGPoint
         let isDarkAppearance: Bool
+        /// The part of the suggestion the next Tab accepts, in the layout's UTF-16 offsets
+        /// (`NextTabUnit`), underlined; nil underlines nothing (a correction).
+        var nextUnitRange: NSRange?
     }
 
     var content: Content? {
@@ -68,11 +71,42 @@ final class GhostTextPanelView: NSView {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: row.text, attributes: attributes))
             context.textPosition = CGPoint(x: row.penX - origin.x, y: row.baselineY - origin.y)
             CTLineDraw(line, context)
+            if let unit = content.nextUnitRange, let local = Self.localRange(of: unit, in: row) {
+                drawUnderline(line, local: local, row: row, origin: origin, content: content)
+            }
         }
 
         if let keycapLabel = content.keycapLabel, let keycapFrame = content.layout.keycapFrame {
             drawKeycap(label: keycapLabel, in: keycapFrame.offsetBy(dx: -origin.x, dy: -origin.y), dark: content.isDarkAppearance)
         }
+    }
+
+    /// The part of `row` (in its own UTF-16 offsets) that `unit` (in the suggestion's) covers, if any.
+    static func localRange(of unit: NSRange, in row: GhostTextLayout.Row) -> NSRange? {
+        let overlap = NSIntersectionRange(unit, row.utf16Range)
+        guard overlap.length > 0 else { return nil }
+        return NSRange(location: overlap.location - row.utf16Range.location, length: overlap.length)
+    }
+
+    /// A hairline under the next Tab's unit, in a fainter ghost color so it does not read as a link
+    /// or a spelling mark. It runs below the descenders (through them it cut "g", "q" and "y"),
+    /// leaves out leading spaces so it starts under the word, and keeps clear of the caret when
+    /// the unit starts there, where it joined the caret into an "L".
+    private func drawUnderline(_ line: CTLine, local: NSRange, row: GhostTextLayout.Row, origin: CGPoint, content: Content) {
+        let leadingSpaces = (row.text as NSString).substring(with: local).prefix { $0 == " " }.utf16.count
+        let startIndex = local.location + leadingSpaces
+        let start = CTLineGetOffsetForStringIndex(line, startIndex, nil) + (startIndex == 0 ? 1.5 : 0)
+        let end = CTLineGetOffsetForStringIndex(line, NSMaxRange(local), nil)
+        guard end > start else { return }
+        let font = content.layout.font
+        let pixel = 1 / max(window?.backingScaleFactor ?? 2, 1)
+        let lineY = row.baselineY - origin.y + font.descender - pixel
+        let path = NSBezierPath()
+        path.move(to: CGPoint(x: row.penX - origin.x + start, y: lineY))
+        path.line(to: CGPoint(x: row.penX - origin.x + end, y: lineY))
+        path.lineWidth = max(pixel * 1.5, font.underlineThickness * 0.6)
+        content.textColor.withAlphaComponent(content.textColor.alphaComponent * 0.6).setStroke()
+        path.stroke()
     }
 
     /// The accept-key pill, in the colors the card's SwiftUI `GhostKeycap` uses (`GhostTextPalette`),

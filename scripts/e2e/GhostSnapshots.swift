@@ -1,0 +1,270 @@
+import AppKit
+import ApplicationServices
+
+/// File overview:
+/// The keyboard driver for pictures of the ghost in real apps, run by
+/// `scripts/e2e/run_ghost_snapshots.sh` inside the "Cotabby E2E" app (it shares that app's
+/// Accessibility grant).
+///
+/// It brings another app to the front (TextEdit, Chrome, the Takode app), types each phrase into
+/// its focused field with real keystrokes, waits for Cotabby's ghost to settle (read from the ghost
+/// trace, `COTABBY_GHOST_TRACE`), and asks Cotabby to capture it (`GhostSnapshotRecorder`, a
+/// distributed notification). Then it presses Tab once and captures again, so the ghost is seen
+/// both before and after the first word is taken. The field is cleared with
+/// Command-A and Delete before each phrase and at the end; Return is never pressed, so nothing is
+/// sent. Every keystroke first checks that the target app is still in front, so a click elsewhere
+/// stops the run instead of typing into another app.
+@MainActor
+final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
+    struct Configuration {
+        let targetBundleID: String
+        let phrases: [String]
+        let label: String
+        let snapshotFolder: URL
+        let tracePath: String
+        /// Text in the field's placeholder or description, to find and focus it when the target's
+        /// focus is not already in an editable field (a web composer).
+        let fieldHint: String?
+        /// Part of the title of a window the run opened for itself; it is closed (Command-W) at the end.
+        let closeTitle: String?
+
+        init?(environment: [String: String]) {
+            guard let target = environment["GHOST_SNAPSHOT_TARGET"], let phrases = environment["GHOST_SNAPSHOT_PHRASES"],
+                  let folder = environment["GHOST_SNAPSHOT_DIR"], let trace = environment["GHOST_E2E_TRACE"]
+            else { return nil }
+            targetBundleID = target
+            self.phrases = phrases.components(separatedBy: "\n").filter { !$0.isEmpty }
+            label = environment["GHOST_SNAPSHOT_LABEL"] ?? "ghost"
+            snapshotFolder = URL(fileURLWithPath: folder, isDirectory: true)
+            tracePath = trace
+            fieldHint = environment["GHOST_SNAPSHOT_FIELD_HINT"]
+            closeTitle = environment["GHOST_SNAPSHOT_CLOSE_TITLE"]
+        }
+    }
+
+    private let configuration: Configuration
+    private var target: NSRunningApplication?
+    private var previousApp: NSRunningApplication?
+    private var trace: FileHandle?
+    private var pendingTrace = Data()
+    /// The ghost's latest presented text (nil while hidden) and when the trace last changed.
+    private var ghost: String?
+    private var lastTraceChange = Date()
+    private var log: [String] = []
+
+    init(configuration: Configuration) {
+        self.configuration = configuration
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard CGPreflightPostEventAccess() else {
+            CGRequestPostEventAccess()
+            finish("Cotabby E2E needs the Accessibility permission (System Settings > Privacy & Security > Accessibility).")
+            return
+        }
+        previousApp = NSWorkspace.shared.frontmostApplication
+        Task {
+            do {
+                try await run()
+                finish(nil)
+            } catch {
+                try? await clearField()
+                finish("\(error)")
+            }
+        }
+    }
+
+    private func run() async throws {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: configuration.targetBundleID).first else {
+            throw GhostE2EError.setup("\(configuration.targetBundleID) is not running")
+        }
+        target = app
+        trace = try openTrace()
+        app.activate()
+        for _ in 0..<50 where NSWorkspace.shared.frontmostApplication != app {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        guard NSWorkspace.shared.frontmostApplication == app else { throw GhostE2EError.focusLost }
+        try await focusEditableField(in: app)
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        for (index, phrase) in configuration.phrases.enumerated() {
+            try await clearField()
+            try await waitForGhost(toSettle: 0.8, timeout: 2)
+            for character in phrase { try await type(character) }
+            guard let shown = try await waitForGhost(toSettle: 0.8, timeout: 8) else {
+                log.append("phrase \(index): no ghost after \(phrase.debugDescription)")
+                continue
+            }
+            log.append("phrase \(index): \(phrase.debugDescription) -> \(shown.debugDescription)")
+            try await snapshot("\(configuration.label)-\(index)-a")
+            try await post(keyCode: 48, text: "\t")
+            if let after = try await waitForGhost(toSettle: 0.8, timeout: 4) {
+                log.append("  after Tab -> \(after.debugDescription)")
+                try await snapshot("\(configuration.label)-\(index)-b")
+            }
+        }
+        try await clearField()
+        try await closeOwnWindow(in: app)
+    }
+
+    /// Closes the window the run opened, only when the target's focused window carries its title.
+    private func closeOwnWindow(in app: NSRunningApplication) async throws {
+        guard let title = configuration.closeTitle else { return }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        let window: AXUIElement? = Self.attribute(root, kAXFocusedWindowAttribute)
+        let windowTitle: String? = window.flatMap { Self.attribute($0, kAXTitleAttribute) }
+        guard let windowTitle, windowTitle.contains(title) else {
+            let shown = (windowTitle ?? "none").debugDescription
+            log.append("left the window open: its title \(shown) does not contain \(title.debugDescription)")
+            return
+        }
+        try await post(keyCode: 13, text: "w", flags: .maskCommand)
+    }
+
+    /// Makes sure typing lands in an editable field: the target's focused element when it is one,
+    /// else the first text area whose placeholder or description contains the hint. A web page may
+    /// ignore an Accessibility focus request (Chrome keeps the page focused), so the field is then
+    /// clicked at its center, which is inside the window the run opened for itself.
+    private func focusEditableField(in app: NSRunningApplication) async throws {
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        if let focused: AXUIElement = Self.attribute(root, kAXFocusedUIElementAttribute), Self.isEditable(focused) { return }
+        guard let hint = configuration.fieldHint, let field = Self.findField(under: root, hint: hint, depth: 0) else {
+            throw GhostE2EError.setup("the target's focus is not in a text field")
+        }
+        AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        if let focused: AXUIElement = Self.attribute(root, kAXFocusedUIElementAttribute), Self.isEditable(focused) { return }
+        guard let frame = Self.frame(of: field) else { throw GhostE2EError.setup("the field has no frame to click") }
+        guard NSWorkspace.shared.frontmostApplication == app else { throw GhostE2EError.focusLost }
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: center, mouseButton: .left)?.post(tap: .cghidEventTap)
+        }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        guard let focused: AXUIElement = Self.attribute(root, kAXFocusedUIElementAttribute), Self.isEditable(focused) else {
+            throw GhostE2EError.setup("could not focus the field")
+        }
+    }
+
+    /// An element's frame in global top-left screen coordinates, as Accessibility and CGEvents use.
+    private static func frame(of element: AXUIElement) -> CGRect? {
+        var position = CGPoint.zero, size = CGSize.zero
+        guard let positionValue: AXValue = attribute(element, kAXPositionAttribute),
+              let sizeValue: AXValue = attribute(element, kAXSizeAttribute),
+              AXValueGetValue(positionValue, .cgPoint, &position), AXValueGetValue(sizeValue, .cgSize, &size)
+        else { return nil }
+        return CGRect(origin: position, size: size)
+    }
+
+    private static func isEditable(_ element: AXUIElement) -> Bool {
+        let role: String? = attribute(element, kAXRoleAttribute)
+        return ["AXTextArea", "AXTextField", "AXComboBox"].contains(role ?? "")
+    }
+
+    private static func findField(under element: AXUIElement, hint: String, depth: Int) -> AXUIElement? {
+        if isEditable(element) {
+            let texts = [kAXPlaceholderValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute]
+                .compactMap { (name: String) -> String? in attribute(element, name) }
+            if texts.contains(where: { $0.contains(hint) }) { return element }
+        }
+        guard depth < 40, let children: [AXUIElement] = attribute(element, kAXChildrenAttribute) else { return nil }
+        for child in children {
+            if let found = findField(under: child, hint: hint, depth: depth + 1) { return found }
+        }
+        return nil
+    }
+
+    /// Reads an Accessibility attribute as `T`; nil when it is missing or of another type.
+    private static func attribute<T>(_ element: AXUIElement, _ name: String) -> T? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
+        return value as? T
+    }
+
+    /// Asks Cotabby to capture the ghost and waits for its summary file.
+    private func snapshot(_ label: String) async throws {
+        let summary = configuration.snapshotFolder.appendingPathComponent("\(label).json")
+        try? FileManager.default.removeItem(at: summary)
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("com.mrvplusone.cotabby.ghost-snapshot"), object: label, userInfo: nil, deliverImmediately: true
+        )
+        for _ in 0..<100 where !FileManager.default.fileExists(atPath: summary.path) {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        guard FileManager.default.fileExists(atPath: summary.path) else {
+            throw GhostE2EError.setup("Cotabby wrote no snapshot for \(label); was it launched with COTABBY_GHOST_SNAPSHOT_DIR?")
+        }
+    }
+
+    /// Waits until the ghost trace has been quiet for `settle` seconds and returns what the ghost
+    /// shows then (nil when hidden), or gives up after `timeout` seconds.
+    @discardableResult
+    private func waitForGhost(toSettle settle: TimeInterval, timeout: TimeInterval) async throws -> String? {
+        let start = Date()
+        while Date().timeIntervalSince(start) < timeout {
+            readTrace()
+            if Date().timeIntervalSince(lastTraceChange) >= settle, ghost != nil { return ghost }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return ghost
+    }
+
+    private func openTrace() throws -> FileHandle {
+        if !FileManager.default.fileExists(atPath: configuration.tracePath) {
+            FileManager.default.createFile(atPath: configuration.tracePath, contents: nil)
+        }
+        guard let handle = FileHandle(forReadingAtPath: configuration.tracePath) else {
+            throw GhostE2EError.setup("cannot read the trace at \(configuration.tracePath)")
+        }
+        handle.seekToEndOfFile()
+        return handle
+    }
+
+    private func readTrace() {
+        guard let trace else { return }
+        pendingTrace.append(trace.readDataToEndOfFile())
+        while let newline = pendingTrace.firstIndex(of: 0x0A) {
+            let line = pendingTrace[pendingTrace.startIndex..<newline]
+            pendingTrace.removeSubrange(pendingTrace.startIndex...newline)
+            guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+            ghost = object["text"] as? String
+            lastTraceChange = Date()
+        }
+    }
+
+    private func clearField() async throws {
+        try await post(keyCode: 0, text: "a", flags: .maskCommand)
+        try await post(keyCode: 51, text: "\u{8}")
+    }
+
+    private func type(_ character: Character) async throws {
+        let key = usKeys[Character(character.lowercased())] ?? (0, false)
+        try await post(keyCode: key.code, text: String(character), flags: character.isUppercase || key.shift ? .maskShift : [])
+        try? await Task.sleep(nanoseconds: 45_000_000)
+    }
+
+    /// Posts one key down and up at the HID level, where Cotabby's taps see it before the app does.
+    private func post(keyCode: CGKeyCode, text: String, flags: CGEventFlags = []) async throws {
+        guard let target, NSWorkspace.shared.frontmostApplication == target else { throw GhostE2EError.focusLost }
+        let source = CGEventSource(stateID: .hidSystemState)
+        let units = Array(text.utf16)
+        for isDown in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown) else { continue }
+            event.flags = flags
+            if flags.isEmpty || flags == .maskShift { event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
+            event.post(tap: .cghidEventTap)
+            if isDown { try? await Task.sleep(nanoseconds: 12_000_000) }
+        }
+    }
+
+    private func finish(_ error: String?) {
+        var lines = log
+        if let error { lines.append("aborted: \(error)") }
+        try? FileManager.default.createDirectory(at: configuration.snapshotFolder, withIntermediateDirectories: true)
+        try? (lines.joined(separator: "\n") + "\n").write(
+            to: configuration.snapshotFolder.appendingPathComponent("\(configuration.label)-run.txt"), atomically: true, encoding: .utf8
+        )
+        previousApp?.activate()
+        NSApp.terminate(nil)
+    }
+}

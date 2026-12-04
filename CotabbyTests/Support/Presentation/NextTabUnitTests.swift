@@ -1,0 +1,28 @@
+import AppKit
+import XCTest
+@testable import Cotabby
+
+/// The ghost underlines exactly what the next Tab accepts: one acceptance unit after what the host
+/// already holds, so "report" alone, then ", and" with its punctuation.
+final class NextTabUnitTests: XCTestCase {
+    func test_nextUnitIsTheNextAcceptanceChunkAfterTheConsumedText() {
+        let text = " the report, and then"
+        XCTAssertEqual(NextTabUnit.range(in: text, consumedUTF16: 0), NSRange(location: 0, length: 4))
+        XCTAssertEqual(NextTabUnit.range(in: text, consumedUTF16: 4), NSRange(location: 4, length: 7))
+        XCTAssertEqual(NextTabUnit.range(in: text, consumedUTF16: 11), NSRange(location: 11, length: 5))
+        XCTAssertNil(NextTabUnit.range(in: text, consumedUTF16: 21))
+    }
+
+    /// A row's own offsets are mapped from the suggestion's, so a unit on a wrapped row, or one that
+    /// continues onto the next row, is underlined where it is drawn.
+    func test_theUnitIsFoundInTheRowItIsDrawnOn() {
+        func row(_ location: Int, _ text: String) -> GhostTextLayout.Row {
+            GhostTextLayout.Row(utf16Range: NSRange(location: location, length: (text as NSString).length), text: text,
+                                penX: 0, baselineY: 0, width: 100)
+        }
+        let unit = NSRange(location: 4, length: 7)
+        XCTAssertNil(GhostTextPanelView.localRange(of: unit, in: row(0, " the")))
+        XCTAssertEqual(GhostTextPanelView.localRange(of: unit, in: row(4, " report, and then")), NSRange(location: 0, length: 7))
+        XCTAssertEqual(GhostTextPanelView.localRange(of: unit, in: row(8, "ort, and")), NSRange(location: 0, length: 3))
+    }
+}

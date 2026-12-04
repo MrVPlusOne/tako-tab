@@ -80,6 +80,9 @@ final class OverlayController: SuggestionOverlayControlling {
     private let baselineCalibrator: HostBaselineCalibrator?
     /// The face and size each field's ghost is drawn in, and what the field measured to get there.
     private let typefaces: HostTypefaceResolver
+    /// Pictures of the ghost for design reviews; nil unless launched with
+    /// `COTABBY_GHOST_SNAPSHOT_DIR` (see `GhostSnapshotRecorder`).
+    private var ghostSnapshots: GhostSnapshotRecorder?
 
     /// `@MainActor` with stored properties, so without this Swift routes the deinit through the
     /// back-deployed `swift_task_deinitOnExecutorMainActorBackDeploy` shim, whose
@@ -109,6 +112,10 @@ final class OverlayController: SuggestionOverlayControlling {
         }
         typefaces.onHostFontRegistered = { [weak self] fontName in
             self?.redrawInlineAfterFontRegistration(fontName: fontName)
+        }
+        ghostSnapshots = GhostSnapshotRecorder { [weak self] in
+            guard let self, let view = self.inlineView, self.panel.contentView === view, self.panel.isVisible else { return nil }
+            return (view, self.panel)
         }
     }
 
@@ -837,7 +844,9 @@ final class OverlayController: SuggestionOverlayControlling {
             textColor: ghostTextColor(for: session.geometry),
             keycapLabel: acceptanceHintLabel,
             panelOrigin: frame.origin,
-            isDarkAppearance: isDarkAppearance
+            isDarkAppearance: isDarkAppearance,
+            nextUnitRange: session.geometry.isCorrection
+                ? nil : NextTabUnit.range(in: session.fullText, consumedUTF16: session.consumedUTF16)
         )
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
