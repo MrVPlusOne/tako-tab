@@ -110,6 +110,36 @@ struct SuggestionSettingsStore {
     /// path. Larger pastes are truncated at write time so the cost is bounded on every request.
     static let maximumExtendedContextCharacters: Int = 1_200
 
+    /// Apps Cotabby starts disabled in: code editors that draw their own inline completions, show
+    /// completion menus and auto-close brackets, so a second ghost on top of theirs fights them and
+    /// a word-at-a-time prediction is the wrong shape for code. They are ordinary rules once loaded:
+    /// an install that has never saved its disabled-app list starts with these, and from then on the
+    /// user's own list (with any of these removed or others added) is what persists. Bundle
+    /// identifiers rather than names so every reader keeps matching on one key.
+    static let defaultDisabledAppRules: [DisabledApplicationRule] = [
+        DisabledApplicationRule(bundleIdentifier: "com.microsoft.VSCode", displayName: "Visual Studio Code"),
+        DisabledApplicationRule(
+            bundleIdentifier: "com.microsoft.VSCodeInsiders",
+            displayName: "Visual Studio Code - Insiders"
+        ),
+        DisabledApplicationRule(bundleIdentifier: "com.vscodium", displayName: "VSCodium"),
+        DisabledApplicationRule(bundleIdentifier: "com.todesktop.230313mzl4w4u92", displayName: "Cursor"),
+        DisabledApplicationRule(bundleIdentifier: "com.exafunction.windsurf", displayName: "Windsurf"),
+        DisabledApplicationRule(bundleIdentifier: "com.google.antigravity", displayName: "Antigravity"),
+        DisabledApplicationRule(bundleIdentifier: "dev.zed.Zed", displayName: "Zed"),
+        DisabledApplicationRule(bundleIdentifier: "com.apple.dt.Xcode", displayName: "Xcode"),
+        DisabledApplicationRule(bundleIdentifier: "com.sublimetext.4", displayName: "Sublime Text"),
+        DisabledApplicationRule(bundleIdentifier: "com.google.android.studio", displayName: "Android Studio"),
+        DisabledApplicationRule(bundleIdentifier: "com.jetbrains.intellij", displayName: "IntelliJ IDEA"),
+        DisabledApplicationRule(bundleIdentifier: "com.jetbrains.intellij.ce", displayName: "IntelliJ IDEA CE"),
+        DisabledApplicationRule(bundleIdentifier: "com.jetbrains.pycharm", displayName: "PyCharm"),
+        DisabledApplicationRule(bundleIdentifier: "com.jetbrains.pycharm.ce", displayName: "PyCharm CE"),
+        DisabledApplicationRule(bundleIdentifier: "com.jetbrains.WebStorm", displayName: "WebStorm"),
+        DisabledApplicationRule(bundleIdentifier: "com.jetbrains.goland", displayName: "GoLand"),
+        DisabledApplicationRule(bundleIdentifier: "com.jetbrains.CLion", displayName: "CLion"),
+        DisabledApplicationRule(bundleIdentifier: "com.jetbrains.rustrover", displayName: "RustRover")
+    ]
+
     // MARK: - UserDefaults keys
 
     private static let isGloballyEnabledDefaultsKey = "cotabbyGloballyEnabled"
@@ -748,12 +778,9 @@ struct SuggestionSettingsStore {
         userDefaults.set(enabled, forKey: Self.suggestInIntegratedTerminalsDefaultsKey)
     }
 
+    /// An empty list is stored as an empty list, not removed: a missing key means "never chosen" and
+    /// loads `defaultDisabledAppRules`, so removing the last app must not bring the defaults back.
     func saveDisabledAppRules(_ rules: [DisabledApplicationRule]) {
-        guard !rules.isEmpty else {
-            userDefaults.removeObject(forKey: Self.disabledAppRulesDefaultsKey)
-            return
-        }
-
         if let data = try? JSONEncoder().encode(rules) {
             userDefaults.set(data, forKey: Self.disabledAppRulesDefaultsKey)
         }
@@ -1067,9 +1094,10 @@ struct SuggestionSettingsStore {
     // MARK: - Disabled-app rule decoding
 
     private func loadDisabledAppRules() -> [DisabledApplicationRule] {
-        guard let data = userDefaults.data(forKey: Self.disabledAppRulesDefaultsKey),
-              let decodedRules = try? JSONDecoder().decode([DisabledApplicationRule].self, from: data)
-        else {
+        guard let data = userDefaults.data(forKey: Self.disabledAppRulesDefaultsKey) else {
+            return Self.sanitizedDisabledAppRules(Self.defaultDisabledAppRules)
+        }
+        guard let decodedRules = try? JSONDecoder().decode([DisabledApplicationRule].self, from: data) else {
             return []
         }
 

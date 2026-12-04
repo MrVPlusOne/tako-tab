@@ -37,8 +37,9 @@ struct AppsPaneView: View {
             }
 
             Section("Disabled Apps") {
-                Text("Cotabby won't autocomplete in these apps. Add an app you can't disable from the "
-                    + "menu bar, like a launcher that closes the moment it loses focus.")
+                Text("Cotabby won't autocomplete in these apps. Code editors with their own completion "
+                    + "start on the list; remove one to get suggestions there. The menu bar's "
+                    + "\"Suggest in\" switch turns the app you were just in on or off.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .settingsItem(.disabledApps)
@@ -430,7 +431,7 @@ struct AppsPaneView: View {
     }
 
     /// Lets the user disable Cotabby in an app they can't reach from the menu bar. The menu-bar
-    /// "Enable in <app>" switch only targets the frontmost app, so a launcher like Raycast or
+    /// "Suggest in <app>" switch only targets the frontmost app, so a launcher like Raycast or
     /// Spotlight (which dismisses itself the instant the menu bar is clicked) can never be turned
     /// off that way.
     private func presentDisabledAppPicker() {

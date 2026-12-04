@@ -201,4 +201,20 @@ final class FocusModelsTests: XCTestCase {
         XCTAssertTrue(CotabbyTestFixtures.focusedInputSnapshot(trailingTextUnavailable: true).trailingTextMayBeTruncated)
         XCTAssertFalse(CotabbyTestFixtures.focusedInputSnapshot(trailingTextUnavailable: true).precedingTextMayBeTruncated)
     }
+
+    /// The menu bar's "Suggest in" switch must keep naming the user's app after the panel itself took
+    /// focus, so Cotabby's own snapshot, and one with no app, never become its target.
+    @MainActor
+    func test_externalApplicationIdentity_skipsCotabbyAndUnknownApps() {
+        func snapshot(_ name: String, _ bundle: String?) -> FocusSnapshot {
+            FocusSnapshot(applicationName: name, bundleIdentifier: bundle, capability: .supported, context: nil)
+        }
+
+        XCTAssertEqual(
+            snapshot("Xcode", "com.apple.dt.Xcode").externalApplicationIdentity(ignoredBundleIdentifier: "own.app"),
+            FocusedApplicationIdentity(applicationName: "Xcode", bundleIdentifier: "com.apple.dt.Xcode")
+        )
+        XCTAssertNil(snapshot("Cotabby", "own.app").externalApplicationIdentity(ignoredBundleIdentifier: "own.app"))
+        XCTAssertNil(snapshot("Unknown", nil).externalApplicationIdentity(ignoredBundleIdentifier: "own.app"))
+    }
 }

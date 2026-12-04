@@ -619,6 +619,24 @@ struct FocusSnapshot: Equatable {
         capability: .unsupported("No focused text input"),
         context: nil
     )
+
+    /// The app a "Suggest in <app>" control should target, or nil when this snapshot names none.
+    ///
+    /// Opening Cotabby's menu bar panel can make Cotabby the focused app, so its own bundle is never
+    /// a target: the control keeps naming the last app the user was actually working in.
+    func externalApplicationIdentity(ignoredBundleIdentifier: String?) -> FocusedApplicationIdentity? {
+        guard let bundleIdentifier, bundleIdentifier != ignoredBundleIdentifier else {
+            return nil
+        }
+        return FocusedApplicationIdentity(applicationName: applicationName, bundleIdentifier: bundleIdentifier)
+    }
+}
+
+/// The last non-Cotabby app the user worked in, which the menu bar's per-app switch turns Cotabby
+/// on or off for. A disabled app still yields one, because its snapshot keeps the app's identity.
+struct FocusedApplicationIdentity: Equatable {
+    let applicationName: String
+    let bundleIdentifier: String
 }
 
 /// Debug-only signal that one focus polling pass completed.

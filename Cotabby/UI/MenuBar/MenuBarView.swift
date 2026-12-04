@@ -22,6 +22,8 @@ struct MenuBarView: View {
     @ObservedObject var foundationModelAvailabilityService: FoundationModelAvailabilityService
     @ObservedObject var powerSourceMonitor: PowerSourceMonitor
     let appUpdateManager: AppUpdateManager
+    /// The last app the user worked in; read when the panel opens, see `targetApplication`.
+    let latestExternalApplication: () -> FocusedApplicationIdentity?
     let onOpenSettings: () -> Void
     let onOpenCompletionLog: () -> Void
     let onReportFeedback: () -> Void
@@ -39,6 +41,9 @@ struct MenuBarView: View {
     private var certaintyCutoffEnabled = LlamaSuggestionEngine.resolvedCertaintyCutoffEnabled()
     @AppStorage(LlamaSuggestionEngine.recordsCompletionsKey)
     private var recordsCompletions = true
+    /// The app the "Suggest in" switch targets, captured when the panel opens. It stays fixed while
+    /// the panel is up even though opening the panel moved focus to Cotabby.
+    @State private var targetApplication: FocusedApplicationIdentity?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -71,6 +76,7 @@ struct MenuBarView: View {
         permissionManager.refresh()
         runtimeModel.refreshAvailableModels()
         inlinePredictionNudge.refresh()
+        targetApplication = latestExternalApplication()
     }
 
     // MARK: - Header
@@ -152,6 +158,14 @@ struct MenuBarView: View {
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize(horizontal: false, vertical: true)
+                }
+
+                // Terminals are always off (`TerminalAppDetector`), so a switch there would do nothing.
+                if let application = targetApplication,
+                   !TerminalAppDetector.isTerminal(bundleIdentifier: application.bundleIdentifier) {
+                    Toggle("Suggest in \(application.applicationName)", isOn: appEnabledBinding(for: application))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
                 }
             }
 
@@ -358,6 +372,23 @@ struct MenuBarView: View {
     }
 
     // MARK: - Bindings
+
+    /// Writes the same disabled-app rule Settings > Apps lists, so the two always agree.
+    private func appEnabledBinding(for application: FocusedApplicationIdentity) -> Binding<Bool> {
+        Binding(
+            get: { !suggestionSettings.isApplicationDisabled(bundleIdentifier: application.bundleIdentifier) },
+            set: { enabled in
+                if enabled {
+                    suggestionSettings.removeDisabledApplication(bundleIdentifier: application.bundleIdentifier)
+                } else {
+                    suggestionSettings.disableApplication(
+                        bundleIdentifier: application.bundleIdentifier,
+                        displayName: application.applicationName
+                    )
+                }
+            }
+        )
+    }
 
     /// Keep the positive UI control compatible with the existing inverse stored preference.
     private var screenContextEnabledBinding: Binding<Bool> {

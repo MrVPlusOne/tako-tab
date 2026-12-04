@@ -11,6 +11,9 @@ final class FocusTrackingModel: ObservableObject {
     @Published private(set) var snapshot: FocusSnapshot
     /// Debug-only polling diagnostics for the bottom-edge overlay; not used by suggestion generation.
     @Published private(set) var latestPollEvent: FocusPollingEvent?
+    /// Deliberately not `@Published`: the menu bar reads it once each time it opens, and publishing
+    /// would re-render the panel on every focus change while the user types.
+    private(set) var latestExternalApplication: FocusedApplicationIdentity?
 
     private let tracker: FocusTracker
 
@@ -31,6 +34,11 @@ final class FocusTrackingModel: ObservableObject {
 
         tracker.onSnapshotChange = { [weak self] snapshot in
             self?.snapshot = snapshot
+            if let application = snapshot.externalApplicationIdentity(
+                ignoredBundleIdentifier: ignoredBundleIdentifier
+            ) {
+                self?.latestExternalApplication = application
+            }
         }
 
         setPollingDiagnosticsEnabled(publishesPollingEvents)

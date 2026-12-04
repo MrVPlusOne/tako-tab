@@ -751,6 +751,21 @@ final class SuggestionSettingsStoreTests: XCTestCase {
 
     // MARK: - Disabled-app rule sanitization
 
+    func test_load_startsWithTheDefaultDisabledAppsUntilTheListIsSaved() async {
+        let defaults = IsolatedUserDefaults.make()
+        let store = SuggestionSettingsStore(userDefaults: defaults)
+
+        let fresh = store.load(configuration: .standard).disabledAppRules
+        XCTAssertEqual(
+            Set(fresh.map(\.bundleIdentifier)),
+            Set(SuggestionSettingsStore.defaultDisabledAppRules.map(\.bundleIdentifier))
+        )
+
+        // An emptied list is the user's choice, not "never chosen", so the defaults stay away.
+        store.saveDisabledAppRules([])
+        XCTAssertTrue(store.load(configuration: .standard).disabledAppRules.isEmpty)
+    }
+
     func test_load_dropsDisabledAppRulesWithBlankBundleIdentifiers() async throws {
         let defaults = IsolatedUserDefaults.make()
         // A rule without a bundle identifier can never match a focused app, so it must be dropped

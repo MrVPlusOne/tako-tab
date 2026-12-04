@@ -27,6 +27,7 @@ struct CotabbyApp: App {
                 foundationModelAvailabilityService: appDelegate.foundationModelAvailabilityService,
                 powerSourceMonitor: appDelegate.powerSourceMonitor,
                 appUpdateManager: appDelegate.appUpdateManager,
+                latestExternalApplication: { appDelegate.focusModel.latestExternalApplication },
                 onOpenSettings: {
                     appDelegate.settingsCoordinator.showSettings()
                 },

@@ -289,7 +289,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(reloaded.userName, pristine.userName)
         XCTAssertEqual(reloaded.mirrorPreference, pristine.mirrorPreference)
         XCTAssertEqual(reloaded.acceptanceKeyCode, pristine.acceptanceKeyCode)
-        XCTAssertTrue(reloaded.disabledAppRules.isEmpty)
+        XCTAssertEqual(reloaded.disabledAppRules, pristine.disabledAppRules)
     }
 
     // MARK: - Power profiles
@@ -583,8 +583,15 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     // MARK: - Disabled application rules
 
+    /// The rule tests below start from an empty list so they see only the apps they add; the default
+    /// list itself is covered by the two tests that follow them.
+    private func makeModelWithNoDisabledApps() -> SuggestionSettingsModel {
+        SuggestionSettingsStore(userDefaults: defaults).saveDisabledAppRules([])
+        return makeModel()
+    }
+
     func test_disableApplication_addsNormalizedRuleAndDedupesByBundleIdentifier() {
-        let model = makeModel()
+        let model = makeModelWithNoDisabledApps()
 
         model.disableApplication(bundleIdentifier: "  com.example.app  ", displayName: "   ")
         XCTAssertTrue(model.isApplicationDisabled(bundleIdentifier: "com.example.app"))
@@ -598,7 +605,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
     }
 
     func test_disableAndRemoveApplication_ignoreInvalidBundles() {
-        let model = makeModel()
+        let model = makeModelWithNoDisabledApps()
 
         model.disableApplication(bundleIdentifier: "   ", displayName: "Blank")
         XCTAssertTrue(model.disabledAppRules.isEmpty)
@@ -622,7 +629,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
     }
 
     func test_disabledAppRules_surviveModelRecreation() {
-        makeModel().disableApplication(bundleIdentifier: "com.apple.Safari", displayName: "Safari")
+        makeModelWithNoDisabledApps().disableApplication(bundleIdentifier: "com.apple.Safari", displayName: "Safari")
 
         XCTAssertEqual(
             makeModel().disabledAppRules,
@@ -631,7 +638,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
     }
 
     func test_removeDisabledApplication_deletesOnlyMatchingBundleIdentifier() {
-        let model = makeModel()
+        let model = makeModelWithNoDisabledApps()
         model.disableApplication(bundleIdentifier: "com.apple.Safari", displayName: "Safari")
         model.disableApplication(bundleIdentifier: "com.tinyspeck.slackmacgap", displayName: "Slack")
 
@@ -640,6 +647,32 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertFalse(model.isApplicationDisabled(bundleIdentifier: "com.apple.Safari"))
         XCTAssertTrue(model.isApplicationDisabled(bundleIdentifier: "com.tinyspeck.slackmacgap"))
         XCTAssertEqual(model.disabledAppRules.map(\.bundleIdentifier), ["com.tinyspeck.slackmacgap"])
+    }
+
+    func test_freshInstall_disablesTheDefaultCodeEditors() {
+        let model = makeModel()
+
+        XCTAssertTrue(model.isApplicationDisabled(bundleIdentifier: "com.microsoft.VSCode"))
+        XCTAssertTrue(model.isApplicationDisabled(bundleIdentifier: "com.apple.dt.Xcode"))
+        XCTAssertFalse(model.isApplicationDisabled(bundleIdentifier: "com.apple.Safari"))
+        XCTAssertEqual(
+            Set(model.disabledAppRules.map(\.bundleIdentifier)),
+            Set(SuggestionSettingsStore.defaultDisabledAppRules.map(\.bundleIdentifier))
+        )
+    }
+
+    /// Turning a default app back on, or emptying the list, must survive a relaunch: the defaults
+    /// fill in only a list the user never changed.
+    func test_removedDefaultApps_stayRemovedAfterRelaunch() {
+        let model = makeModel()
+        model.removeDisabledApplication(bundleIdentifier: "com.microsoft.VSCode")
+        XCTAssertFalse(makeModel().isApplicationDisabled(bundleIdentifier: "com.microsoft.VSCode"))
+        XCTAssertTrue(makeModel().isApplicationDisabled(bundleIdentifier: "com.apple.dt.Xcode"))
+
+        for rule in model.disabledAppRules {
+            model.removeDisabledApplication(bundleIdentifier: rule.bundleIdentifier)
+        }
+        XCTAssertTrue(makeModel().disabledAppRules.isEmpty)
     }
 
     // MARK: - Acceptance hint label
@@ -1087,7 +1120,10 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setExtendedContext("context body")
 
         let snapshot = model.snapshot
-        XCTAssertEqual(snapshot.disabledAppBundleIdentifiers, ["com.example.app"])
+        XCTAssertEqual(
+            snapshot.disabledAppBundleIdentifiers,
+            Set(SuggestionSettingsStore.defaultDisabledAppRules.map(\.bundleIdentifier)).union(["com.example.app"])
+        )
         XCTAssertEqual(snapshot.extendedContext, "context body")
     }
 
@@ -1132,7 +1168,10 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         XCTAssertEqual(published.selectedEngine, .appleIntelligence)
         XCTAssertEqual(published.suggestionTokenLimit, 10)
-        XCTAssertEqual(published.disabledAppBundleIdentifiers, ["com.example.blocked"])
+        XCTAssertEqual(
+            published.disabledAppBundleIdentifiers,
+            Set(SuggestionSettingsStore.defaultDisabledAppRules.map(\.bundleIdentifier)).union(["com.example.blocked"])
+        )
         XCTAssertEqual(published.isGloballyEnabled, true)
         XCTAssertEqual(published.isTemporarilyPaused, true)
         XCTAssertEqual(published.isFastModeEnabled, false)
