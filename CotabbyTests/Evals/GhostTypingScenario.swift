@@ -20,6 +20,8 @@ struct GhostPresentation {
     var ends = false
     /// True when the next piece of the suggestion did not fit the token limit: the ghost is full.
     var cut = false
+    /// "inline" for a ghost drawn at the caret, "mirror" for the card under it.
+    var mode: String?
 }
 
 /// A field someone types into with Cotabby's ghost beside it.

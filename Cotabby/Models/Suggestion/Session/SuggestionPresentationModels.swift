@@ -204,6 +204,36 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
             observedContentEdges: observedContentEdges
         )
     }
+
+    /// A copy for a caret the host's pixels show content after, though Accessibility reported none
+    /// (`TrailingContentProbe`): like a caret with text after it, it gets the card.
+    func withContentAfterCaret() -> SuggestionOverlayGeometry {
+        SuggestionOverlayGeometry(
+            caretRect: caretRect,
+            inputFrameRect: inputFrameRect,
+            caretQuality: caretQuality,
+            bundleIdentifier: bundleIdentifier,
+            focusedURLString: focusedURLString,
+            isCaretAtEndOfLine: false,
+            observedCharWidth: observedCharWidth,
+            isRightToLeft: isRightToLeft,
+            focusChangeSequence: focusChangeSequence,
+            focusedInputIdentityKey: focusedInputIdentityKey,
+            isCorrection: isCorrection,
+            resolvedFieldStyle: resolvedFieldStyle,
+            hostTextMetrics: hostTextMetrics,
+            isWebContentField: isWebContentField,
+            hasTrailingContent: true,
+            isSingleLineField: isSingleLineField,
+            elementFrameRect: elementFrameRect,
+            lineTextBeforeCaret: lineTextBeforeCaret,
+            wrappedRun: wrappedRun,
+            pixelBaselineOffset: pixelBaselineOffset,
+            pixelLineInkWidth: pixelLineInkWidth,
+            observedContentEdges: observedContentEdges,
+            isCaretLineVerticallyUncalibrated: isCaretLineVerticallyUncalibrated
+        )
+    }
 }
 
 /// The overlay is intentionally modeled as data so diagnostics can reason about visibility

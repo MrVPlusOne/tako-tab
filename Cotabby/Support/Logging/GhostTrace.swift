@@ -5,7 +5,8 @@ import Foundation
 ///
 /// Launch with `COTABBY_GHOST_TRACE=<path>` and every overlay change appends one JSON line to that
 /// file: `{"t": <seconds since 1970>, "text": <the text shown>, "ends": <nothing more will follow>,
-/// "cut": <the next piece does not fit the token limit>}` while a suggestion is up, or
+/// "cut": <the next piece does not fit the token limit>, "mode": "inline" or "mirror" (the card)}`
+/// while a suggestion is up, or
 /// `{"t": …, "hidden": <reason>}` once it is not. The check types into a test window and reads these
 /// lines to assert what the user would see, so it is the presented state, after every hold and
 /// fallback, not what the coordinator asked for. Without the variable nothing is opened or written.
@@ -19,8 +20,9 @@ enum GhostTrace {
         switch state {
         case .hidden(let reason):
             line["hidden"] = reason
-        case .visible(let text, _, _):
+        case .visible(let text, _, let mode):
             line["text"] = text
+            if case .inline = mode { line["mode"] = "inline" } else { line["mode"] = "mirror" }
             line["ends"] = endsSuggestion
             line["cut"] = cutAtLimit
         }

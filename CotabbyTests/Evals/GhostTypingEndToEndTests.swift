@@ -152,10 +152,10 @@ final class SimulatedGhostField: GhostTypingSurface {
         // The coordinator installed its own handler when it was built; record, then pass it on.
         let coordinatorHandler = rig.overlayController.onStateChange
         rig.overlayController.onStateChange = { [weak self] state in
-            if case .visible(let text, _, _) = state {
+            if case .visible(let text, _, let mode) = state {
                 self?.presentations.append(GhostPresentation(
                     time: Date().timeIntervalSince1970, text: text, ends: rig.coordinator.shownSuggestionEnds,
-                    cut: rig.coordinator.shownSuggestionIsCutAtLimit
+                    cut: rig.coordinator.shownSuggestionIsCutAtLimit, mode: mode == .inline ? "inline" : "mirror"
                 ))
             } else {
                 self?.presentations.append(GhostPresentation(time: Date().timeIntervalSince1970, text: nil))

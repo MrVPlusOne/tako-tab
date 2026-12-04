@@ -76,6 +76,9 @@ final class OverlayController: SuggestionOverlayControlling {
     /// (see `PixelCaretLocator`). Owned here because the measurement is a presentation concern:
     /// it decides where the ghost is drawn and whether it can be drawn inline at all.
     private let pixelCaretLocator = PixelCaretLocator()
+    /// Finds content the host paints after a caret Accessibility puts at the end of its line (see
+    /// `TrailingContentProbe`); such a caret gets the card, as when text follows it.
+    private let trailingContent = TrailingContentProbe()
     /// Measures web hosts' painted baselines; nil where screen capture is unwanted (tests).
     private let baselineCalibrator: HostBaselineCalibrator?
     /// The face and size each field's ghost is drawn in, and what the field measured to get there.
@@ -124,11 +127,12 @@ final class OverlayController: SuggestionOverlayControlling {
     /// Sizes and positions the overlay using the render mode the policy picks for this geometry.
     /// An inline pick that cannot be laid out honestly (the text needs a second row but the host
     /// exposed no line pitch, or it would paint over text after the caret) falls back to the card.
-    func showSuggestion(_ text: String, geometry requestedGeometry: SuggestionOverlayGeometry) {
+    func showSuggestion(_ text: String, geometry reportedGeometry: SuggestionOverlayGeometry) {
         guard !text.isEmpty else {
             hide(reason: "Overlay not shown because the suggestion was empty.")
             return
         }
+        let requestedGeometry = geometryAfterLookingRightOfCaret(reportedGeometry, text: text)
         lifecycle.beginShow()
         // A caret the host has not yet moved for text it has already published (see
         // `CaretLagPolicy`): the next snapshot brings the real one, and a ghost drawn from this one
@@ -251,6 +255,27 @@ final class OverlayController: SuggestionOverlayControlling {
             self.showSuggestion(text, geometry: requestedGeometry)
         }
         return nil
+    }
+
+    /// `geometry` as a caret with content after it when the host's pixels showed some there. Not
+    /// looked at yet (the look normally runs while the model generates), the presentation goes
+    /// ahead as reported, never waiting, and moves to the card if the look then finds content.
+    private func geometryAfterLookingRightOfCaret(_ geometry: SuggestionOverlayGeometry, text: String) -> SuggestionOverlayGeometry {
+        switch trailingContent.answer(for: geometry) {
+        case .content?:
+            return geometry.withContentAfterCaret()
+        case .clear?:
+            return geometry
+        case nil:
+            guard baselineCalibrator != nil, let strip = TrailingContentProbe.strip(for: geometry),
+                  !panelCovers(strip) else { return geometry }
+            trailingContent.probe(geometry) { [weak self] answer in
+                // Still showing this text inline, over what the look found: move it to the card.
+                guard let self, answer == .content, case .visible(text, _, .inline) = self.state else { return }
+                self.showSuggestion(text, geometry: geometry)
+            }
+            return geometry
+        }
     }
 
     /// Hides the floating panel and records why the overlay is no longer visible.
@@ -548,6 +573,10 @@ final class OverlayController: SuggestionOverlayControlling {
         if let request = pixelCaretRequest(for: geometry), case .unknown = pixelCaretLocator.status(of: request),
            !panelCovers(request.runFrame) {
             pixelCaretLocator.locate(request) { _ in }
+        }
+        // The same goes for content the host paints after the caret but does not report.
+        if let strip = TrailingContentProbe.strip(for: geometry), !panelCovers(strip) {
+            trailingContent.probe(geometry)
         }
         let renderer = geometry.hostRenderer
         let fontResolution = typefaces.resolveFont(for: geometry, renderer: renderer)

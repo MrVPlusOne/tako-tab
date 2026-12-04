@@ -41,7 +41,8 @@ enum GhostE2EApp {
         let driver = GhostE2EDriver(
             tracePath: tracePath,
             reportPath: reportPath,
-            phraseLimit: environment["GHOST_E2E_PHRASES"].flatMap(Int.init)
+            phraseLimit: environment["GHOST_E2E_PHRASES"].flatMap(Int.init),
+            scenario: environment["GHOST_E2E_SCENARIO"] ?? "typing"
         )
         self.driver = driver
         app.delegate = driver
@@ -66,18 +67,24 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
     private let tracePath: String
     private let reportPath: String
     private let phraseLimit: Int?
+    /// "typing" (the shared sentence scenario in a text view) or "hidden-content" (an emoji the
+    /// page hides from Accessibility after the caret, `GhostE2EHiddenContent.swift`).
+    let scenario: String
     private var trace: FileHandle?
     private var pendingTrace = Data()
-    private var window: NSWindow!
+    var window: NSWindow!
     private var textView: NSTextView!
+    /// The typing target of the hidden-content scenario.
+    var webView: NSView?
     private var previousApp: NSRunningApplication?
 
     private(set) var presentations: [GhostPresentation] = []
 
-    init(tracePath: String, reportPath: String, phraseLimit: Int?) {
+    init(tracePath: String, reportPath: String, phraseLimit: Int?, scenario: String) {
         self.tracePath = tracePath
         self.reportPath = reportPath
         self.phraseLimit = phraseLimit
+        self.scenario = scenario
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -91,7 +98,7 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
             return
         }
         previousApp = NSWorkspace.shared.frontmostApplication
-        makeWindow()
+        if scenario == "hidden-content" { makeWebWindow() } else { makeWindow() }
         Task { await run() }
     }
 
@@ -100,7 +107,9 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         do {
             try openTrace()
             try await waitForFocus()
-            report = await GhostTypingScenario(surface: self, phraseLimit: phraseLimit).run()
+            report = scenario == "hidden-content"
+                ? try await runHiddenContent()
+                : await GhostTypingScenario(surface: self, phraseLimit: phraseLimit).run()
         } catch {
             report = GhostTypingReport()
             report.aborted = "\(error)"
@@ -144,6 +153,12 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// The window's typing target holds the keyboard focus.
+    private var hasTypingFocus: Bool {
+        if let webView, let responder = window.firstResponder as? NSView { return responder.isDescendant(of: webView) }
+        return window.firstResponder === textView
+    }
+
     private func waitForFocus() async throws {
         for _ in 0..<50 where !(NSApp.isActive && window.isKeyWindow) {
             NSApp.activate(ignoringOtherApps: true)
@@ -166,7 +181,7 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
 
     // MARK: GhostTypingSurface
 
-    var textBeforeCaret: String { textView.string }
+    var textBeforeCaret: String { textView?.string ?? "" }
 
     /// Reads the lines Cotabby appended to the trace since the last call.
     func refresh() {
@@ -180,7 +195,7 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
             else { continue }
             presentations.append(GhostPresentation(
                 time: time, text: object["text"] as? String, ends: object["ends"] as? Bool ?? false,
-                cut: object["cut"] as? Bool ?? false
+                cut: object["cut"] as? Bool ?? false, mode: object["mode"] as? String
             ))
         }
     }
@@ -209,14 +224,18 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
     /// Posts one key down and up at the HID level, where Cotabby's session taps see it before the
     /// focused app does, as with a real keyboard.
     private func post(keyCode: CGKeyCode, text: String, shift: Bool) async throws {
-        guard NSApp.isActive, window.isKeyWindow, window.firstResponder === textView else { throw GhostE2EError.focusLost }
+        try await post(keyCode: keyCode, text: text, flags: shift ? .maskShift : [])
+    }
+
+    func post(keyCode: CGKeyCode, text: String, flags: CGEventFlags) async throws {
+        guard NSApp.isActive, window.isKeyWindow, hasTypingFocus else { throw GhostE2EError.focusLost }
         let source = CGEventSource(stateID: .hidSystemState)
         let units = Array(text.utf16)
         for isDown in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown) else { continue }
             // Set, not added to: an event from the HID source starts with whatever modifiers that
             // source last saw, and a stray one makes Tab no longer match the accept key.
-            event.flags = shift ? .maskShift : []
+            event.flags = flags
             event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
             event.post(tap: .cghidEventTap)
             if isDown { try? await Task.sleep(nanoseconds: 12_000_000) }

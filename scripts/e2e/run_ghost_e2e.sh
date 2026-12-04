@@ -13,6 +13,9 @@
 #
 # Usage: COTABBY_SIGNING_IDENTITY='Apple Development: …' scripts/e2e/run_ghost_e2e.sh
 #   GHOST_E2E_PHRASES=2    run only the first phrases (a quick check)
+#   GHOST_E2E_SCENARIO=hidden-content
+#                          instead check an emoji a web page hides from Accessibility after the
+#                          caret (Slack's case): the card there, an inline ghost at the line's end
 #   GHOST_E2E_DEBUG=1      launch Cotabby Dev with -cotabby-debug (full JSONL logs and LLM I/O)
 #   COTABBY_APP=<path>     the Cotabby Dev.app to test (default: the running one)
 #   GHOST_E2E_OUT=<dir>    where the trace and report go (default: ~/tmp/cotabby-e2e)
@@ -35,7 +38,7 @@ dev_bundle_id=$(defaults read "$app/Contents/Info" CFBundleIdentifier)
 # Build and sign the test app. A stable signature keeps its Accessibility grant across rebuilds.
 e2e_app="$root/build/ghost-e2e/Cotabby E2E.app"
 mkdir -p "$e2e_app/Contents/MacOS" "$out"
-swiftc -O -parse-as-library "$root/scripts/e2e/GhostE2E.swift" \
+swiftc -O -parse-as-library "$root"/scripts/e2e/*.swift \
     "$root/CotabbyTests/Evals/GhostTypingScenario.swift" -o "$e2e_app/Contents/MacOS/CotabbyE2E"
 cat > "$e2e_app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -72,7 +75,8 @@ trap 'restart_cotabby "$app"' EXIT
 sleep 3
 
 open -W -n --env GHOST_E2E_TRACE="$trace" --env GHOST_E2E_REPORT="$report" \
-    ${GHOST_E2E_PHRASES:+--env GHOST_E2E_PHRASES="$GHOST_E2E_PHRASES"} "$e2e_app"
+    ${GHOST_E2E_PHRASES:+--env GHOST_E2E_PHRASES="$GHOST_E2E_PHRASES"} \
+    ${GHOST_E2E_SCENARIO:+--env GHOST_E2E_SCENARIO="$GHOST_E2E_SCENARIO"} "$e2e_app"
 
 [[ -f "$report" ]] || { echo "The test app wrote no report" >&2; exit 1; }
 cat "$report.txt"; echo
