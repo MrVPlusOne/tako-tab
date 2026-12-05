@@ -22,20 +22,46 @@ struct MenuBarStatusLabelView: View {
                 .frame(width: 18, height: 18)
                 .accessibilityLabel("Cotabby")
 
-            if suggestionSettings.isTemporarilyPaused || !suggestionSettings.isGloballyEnabled {
-                Image(systemName: "pause.fill")
-                    .font(.system(size: 8, weight: .bold))
-                    .accessibilityLabel(inactiveAccessibilityLabel)
-            } else if isOffInCurrentApplication {
-                // A character, not a symbol image: the status item draws the label's first image and
-                // its plain text but dropped both a second `Image` and an image inside a `Text`
-                // (checked in screenshots), and it ignores opacity, so a dimmed cat showed nothing.
-                Text("\u{2298}")
-                    .font(.system(size: 11, weight: .semibold))
-                    .accessibilityLabel("Cotabby off in this app")
-            }
-
+            // One glyph in a fixed-width slot, so the icon never changes width (Jiayi, Dec 4): play
+            // while Cotabby suggests in the app in front, pause while it is off there, a stop square
+            // while it is paused or off everywhere. Characters, not symbol images: the status item
+            // draws the label's first image and its plain text, and dropped both a second `Image`
+            // and an image inside a `Text` (checked in screenshots). U+FE0E keeps the play and pause
+            // characters from turning into emoji.
+            Text(status.glyph)
+                .font(.system(size: 9, weight: .bold))
+                .frame(width: 10)
+                .accessibilityLabel(status.accessibilityLabel)
         }
+    }
+
+    private enum Status {
+        case suggesting, offInApp, paused, disabled
+
+        var glyph: String {
+            switch self {
+            case .suggesting: "\u{25B6}\u{FE0E}"
+            case .offInApp: "\u{23F8}\u{FE0E}"
+            case .paused, .disabled: "\u{25A0}"
+            }
+        }
+
+        /// VoiceOver tells a temporary pause from a global disable.
+        var accessibilityLabel: String {
+            switch self {
+            case .suggesting: "Cotabby on"
+            case .offInApp: "Cotabby off in this app"
+            case .paused: "Cotabby paused"
+            case .disabled: "Cotabby disabled"
+            }
+        }
+    }
+
+    /// Global disable wins over a temporary pause because it remains in effect after the pause ends.
+    private var status: Status {
+        if !suggestionSettings.isGloballyEnabled { return .disabled }
+        if suggestionSettings.isTemporarilyPaused { return .paused }
+        return isOffInCurrentApplication ? .offInApp : .suggesting
     }
 
     /// Off by the same rules the menu's "Suggest in" switch shows: the app is on the disabled list,
@@ -44,12 +70,5 @@ struct MenuBarStatusLabelView: View {
         guard let bundleIdentifier = externalApplication.application?.bundleIdentifier else { return false }
         return suggestionSettings.isApplicationDisabled(bundleIdentifier: bundleIdentifier)
             || TerminalAppDetector.isTerminal(bundleIdentifier: bundleIdentifier)
-    }
-
-    /// VoiceOver needs the persistent global disable state distinguished from a temporary pause.
-    /// Global disable takes precedence when both states are present because it remains in effect
-    /// after the temporary pause is cleared.
-    private var inactiveAccessibilityLabel: String {
-        suggestionSettings.isGloballyEnabled ? "Cotabby paused" : "Cotabby disabled"
     }
 }
