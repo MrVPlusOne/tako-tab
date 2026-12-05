@@ -263,7 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let name = other.localizedName ?? "Cotabby"
         let alert = NSAlert()
         alert.messageText = "\(name) is also running"
-        alert.informativeText = "Two Cotabby apps would both suggest in the same field and keep hiding each other's suggestions."
+        alert.informativeText = "Both apps would suggest in the same field and keep hiding each other's suggestions."
         alert.addButton(withTitle: "Quit \(name)")
         alert.addButton(withTitle: "Keep Both")
         NSApp.activate(ignoringOtherApps: true)

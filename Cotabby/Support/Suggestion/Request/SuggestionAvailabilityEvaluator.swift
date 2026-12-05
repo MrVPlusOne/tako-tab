@@ -20,15 +20,15 @@ enum SuggestionAvailabilityEvaluator {
         checkCapability: Bool = true
     ) -> String? {
         guard globallyEnabled else {
-            return "Cotabby is turned off."
+            return "Tako Tab is turned off."
         }
 
         guard !temporarilyPaused else {
-            return "Cotabby is temporarily paused."
+            return "Tako Tab is temporarily paused."
         }
 
         if isLowPowerModeActive && isLowPowerModeAutoDisableEnabled {
-            return "Cotabby is paused because Low Power Mode is on."
+            return "Tako Tab is paused because Low Power Mode is on."
         }
 
         if let reason = locationDisabledReason(
@@ -41,7 +41,7 @@ enum SuggestionAvailabilityEvaluator {
         }
 
         guard accessibilityGranted else {
-            return "Accessibility permission is required before Cotabby can react to typing."
+            return "Accessibility permission is required before Tako Tab can react to typing."
         }
 
         guard checkCapability else {
@@ -204,23 +204,23 @@ enum SuggestionAvailabilityEvaluator {
     ) -> String? {
         if let bundleIdentifier = focusSnapshot.bundleIdentifier,
            disabledAppBundleIdentifiers.contains(bundleIdentifier) {
-            return "Cotabby is disabled in \(focusSnapshot.applicationName)."
+            return "Tako Tab is disabled in \(focusSnapshot.applicationName)."
         }
 
         // Only focus snapshots with a resolved browser URL can match disabled domains.
         if let urlString = focusSnapshot.context?.focusedURLString,
            let host = BrowserDomain.host(fromURLString: urlString),
            BrowserDomain.isHostDisabled(host, disabledDomains: disabledDomains) {
-            return "Cotabby is disabled on \(host)."
+            return "Tako Tab is disabled on \(host)."
         }
 
         if TerminalAppDetector.isTerminal(bundleIdentifier: focusSnapshot.bundleIdentifier) {
-            return "Cotabby is not available in terminal apps."
+            return "Tako Tab is not available in terminal apps."
         }
 
         // Integrated terminals share the editor's bundle ID, so check their AX-derived flag.
         if !suggestInIntegratedTerminals, focusSnapshot.context?.isIntegratedTerminal == true {
-            return "Cotabby is not available in the integrated terminal."
+            return "Tako Tab is not available in the integrated terminal."
         }
 
         return nil

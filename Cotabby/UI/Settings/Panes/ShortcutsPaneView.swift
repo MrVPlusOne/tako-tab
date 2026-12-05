@@ -125,7 +125,7 @@ struct ShortcutsPaneView: View {
                         shouldShowReset: false,
                         onClear: { suggestionSettings.clearGlobalToggleKey() },
                         clearLabel: "Clear",
-                        clearHelp: "Unbind this shortcut. No key will toggle Cotabby on or off.",
+                        clearHelp: "Unbind this shortcut. No key will toggle Tako Tab on or off.",
                         conflictChecker: { keyCode, modifiers in
                             suggestionSettings.conflictingShortcutName(
                                 keyCode: keyCode,
@@ -136,8 +136,8 @@ struct ShortcutsPaneView: View {
                     )
                 } label: {
                     SettingsRowLabel(
-                        title: "Toggle Cotabby",
-                        description: "Turn Cotabby on or off globally without opening the menu bar.",
+                        title: "Toggle Tako Tab",
+                        description: "Turn Tako Tab on or off globally without opening the menu bar.",
                         systemImage: "power.circle"
                     )
                 }

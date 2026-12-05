@@ -7,8 +7,8 @@ notarizes and staples the DMG, then publishes the signed Sparkle appcast, GitHub
 site, and Homebrew cask update when publication is enabled.
 
 The existing secret names, environments, appcast signing key, update feed, bundle identifier,
-and tag-derived version / workflow-run build number remain unchanged. `Cotabby Dev` uses its
-own identity and disables Sparkle in every build configuration.
+and tag-derived version / workflow-run build number remain unchanged. `Tako Tab`, this fork's app,
+uses its own identity and disables Sparkle in every build configuration.
 
 The build stage first runs `scripts/prepare_cotabby_workspace.sh`, which checks out the
 CotabbyInference revision pinned in `project.yml` and pins every other package from

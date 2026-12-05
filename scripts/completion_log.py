@@ -3,7 +3,7 @@
 completions into benchmark corpora and an AI-judge sheet.
 
 The app records each completion (exact prompt, inputs, token probabilities, what was shown, what
-the user typed next) under ~/Library/Application Support/Cotabby Dev/CompletionLog: `recent/`
+the user typed next) under ~/Library/Application Support/Tako Tab/CompletionLog: `recent/`
 holds the last 100, `kept/` up to 1,000 older ones that know what the user typed next (thinned so
 older months keep fewer), and `saved/` the ones marked in the Recent Completions window or with
 ctrl-opt-B.
@@ -48,7 +48,7 @@ import json
 import pathlib
 import re
 
-DEFAULT_LOG = pathlib.Path.home() / "Library/Application Support/Cotabby Dev/CompletionLog"
+DEFAULT_LOG = pathlib.Path.home() / "Library/Application Support/Tako Tab/CompletionLog"
 CATEGORIES = ("conversation", "science", "entertainment", "work", "technology", "everyday", "travel")
 HAN = re.compile(r"[㐀-鿿]")
 WORD = re.compile(r"[^\W_]+(?:['’\-][^\W_]+)*", re.UNICODE)

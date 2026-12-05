@@ -156,7 +156,7 @@ struct MenuBarView: View {
             Button {
                 suggestionSettings.enableCotabby()
             } label: {
-                Label("Enable Cotabby", systemImage: "play.fill")
+                Label("Enable Tako Tab", systemImage: "play.fill")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.borderless)
@@ -166,7 +166,7 @@ struct MenuBarView: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             } else {
-                Text("Cotabby is turned off")
+                Text("Tako Tab is turned off")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -178,7 +178,7 @@ struct MenuBarView: View {
                     }
                 }
             } label: {
-                Label("Pause Cotabby", systemImage: "pause.fill")
+                Label("Pause Tako Tab", systemImage: "pause.fill")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .menuStyle(.borderlessButton)
@@ -316,7 +316,7 @@ struct MenuBarView: View {
         )
         .help("Keep the recent completions (prompt, suggestion, screen capture, what you typed next) and "
             + "the timing of model requests on this Mac, for debugging. ⌃⌥B saves the latest completion. "
-            + "Off: Cotabby keeps none of it.")
+            + "Off: Tako Tab keeps none of it.")
 
         Button {
             popoverDismisser.dismiss()
@@ -384,7 +384,7 @@ struct MenuBarView: View {
 
     // MARK: - Footer
 
-    /// No "Check for Updates": Sparkle is compiled out of Cotabby Dev, and in a release build of this
+    /// No "Check for Updates": Sparkle is compiled out of Tako Tab, and in a release build of this
     /// fork it would offer upstream's release in place of the fork. No "Report Bug" either: this is
     /// Jiayi's own fork.
     @ViewBuilder
@@ -632,7 +632,7 @@ private struct InlinePredictionReminderCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("You've been using Cotabby for a week")
+            Text("You've been using Tako Tab for a week")
                 .font(.subheadline.weight(.medium))
 
             Text(

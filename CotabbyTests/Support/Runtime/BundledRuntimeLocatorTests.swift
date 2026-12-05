@@ -335,9 +335,9 @@ final class BundledRuntimeLocatorTests: XCTestCase {
     }
 
     func test_userRuntimeDirectoryURL_keepsDevelopmentModelsSeparate() throws {
-        let bundle = try makeBundle(withInfo: ["CFBundleName": "Cotabby Dev"])
+        let bundle = try makeBundle(withInfo: ["CFBundleName": "Tako Tab"])
         let url = BundledRuntimeLocator.userRuntimeDirectoryURL(bundle: bundle)
-        XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, "Cotabby Dev")
+        XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, "Tako Tab")
         XCTAssertEqual(url.lastPathComponent, "LlamaRuntime")
     }
 

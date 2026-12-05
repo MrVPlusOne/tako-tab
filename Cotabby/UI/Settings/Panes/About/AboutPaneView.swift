@@ -35,7 +35,7 @@ struct AboutPaneView: View {
                 Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Cotabby")
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
 
-                Text("Local macOS AI Autocomplete")
+                Text("Local macOS AI Autocomplete, a fork of Cotabby")
                     .font(.system(size: 12, design: .rounded))
                     .foregroundStyle(.secondary)
 
@@ -87,10 +87,11 @@ struct AboutPaneView: View {
     }
 
     /// One row per resource (rather than one stacked row) so each link is a separate form row that
-    /// search can scroll to and pulse individually.
+    /// search can scroll to and pulse individually. The repository is Tako Tab's own; the wiki is
+    /// upstream Cotabby's, which still describes the shared architecture.
     @ViewBuilder
     private var resourceRows: some View {
-        if let repoURL = URL(string: "https://github.com/FuJacob/Cotabby") {
+        if let repoURL = URL(string: "https://github.com/MrVPlusOne/cotabby") {
             Link(destination: repoURL) {
                 Label("GitHub Repository", systemImage: "chevron.left.forwardslash.chevron.right")
             }
@@ -114,7 +115,7 @@ struct AboutPaneView: View {
     @ViewBuilder
     private var uninstallText: some View {
         let dataDirectory = BundledRuntimeLocator.userRuntimeDirectoryURL().deletingLastPathComponent().path
-        Text("Remove Cotabby from Applications. To fully clean up model data, delete \(dataDirectory).")
+        Text("Remove Tako Tab from Applications. To fully clean up model data, delete \(dataDirectory).")
         .font(.caption)
         .foregroundStyle(.secondary)
     }

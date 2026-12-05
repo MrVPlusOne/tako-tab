@@ -16,7 +16,7 @@ final class SuggestionPipelinePhaseTests: XCTestCase {
     }
 
     func test_reenableLeavesDisabledAndKeepsEveryOtherPhase() {
-        var disabled = SuggestionPipelinePhase.disabled("Cotabby is turned off.")
+        var disabled = SuggestionPipelinePhase.disabled("Tako Tab is turned off.")
         disabled.reenable()
         XCTAssertEqual(disabled, .idle)
 

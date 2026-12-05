@@ -20,7 +20,7 @@ struct MenuBarStatusLabelView: View {
                 .renderingMode(.template)
                 // Match the asset's 18-point canvas so macOS uses its native 1x/2x strokes.
                 .frame(width: 18, height: 18)
-                .accessibilityLabel("Cotabby")
+                .accessibilityLabel("Tako Tab")
 
             // One glyph in a fixed-width slot, so the icon never changes width (Jiayi, Dec 4): play
             // while Cotabby suggests in the app in front, pause while it is off there, a stop square
@@ -49,10 +49,10 @@ struct MenuBarStatusLabelView: View {
         /// VoiceOver tells a temporary pause from a global disable.
         var accessibilityLabel: String {
             switch self {
-            case .suggesting: "Cotabby on"
-            case .offInApp: "Cotabby off in this app"
-            case .paused: "Cotabby paused"
-            case .disabled: "Cotabby disabled"
+            case .suggesting: "Tako Tab on"
+            case .offInApp: "Tako Tab off in this app"
+            case .paused: "Tako Tab paused"
+            case .disabled: "Tako Tab disabled"
             }
         }
     }

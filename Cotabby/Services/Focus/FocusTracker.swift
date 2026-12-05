@@ -342,7 +342,7 @@ final class FocusTracker {
             return inactiveCapture(
                 applicationName: application.localizedName ?? "Cotabby",
                 bundleIdentifier: application.bundleIdentifier,
-                capability: .blocked("Cotabby is focused.")
+                capability: .blocked("Tako Tab is focused.")
             )
         }
 
@@ -356,7 +356,7 @@ final class FocusTracker {
             return inactiveCapture(
                 applicationName: application.localizedName ?? "?",
                 bundleIdentifier: application.bundleIdentifier,
-                capability: .blocked("Cotabby is disabled for this app.")
+                capability: .blocked("Tako Tab is disabled for this app.")
             )
         }
         noteCaptureResumedIfNeeded()

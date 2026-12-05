@@ -107,7 +107,7 @@ struct HomePaneView: View {
                 .opacity(hasAppeared ? 1 : 0)
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Cotabby")
+                Text("Tako Tab")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
                 if let version = Bundle.main.cotabbyDisplayVersion {
                     Text(version)
@@ -250,7 +250,7 @@ struct HomePaneView: View {
         HomeStatusCard(
             systemImage: "power",
             tint: suggestionSettings.isGloballyEnabled ? .green : .gray,
-            title: "Cotabby",
+            title: "Tako Tab",
             caption: suggestionSettings.isGloballyEnabled ? "Active" : "Paused"
         ) {
             Toggle("", isOn: suggestionSettings.binding(\.isGloballyEnabled) { $0.setGloballyEnabled($1) })
@@ -258,7 +258,7 @@ struct HomePaneView: View {
                 .controlSize(.small)
                 .labelsHidden()
                 .tint(.green)
-                .accessibilityLabel("Enable Cotabby globally")
+                .accessibilityLabel("Enable Tako Tab globally")
         }
     }
 

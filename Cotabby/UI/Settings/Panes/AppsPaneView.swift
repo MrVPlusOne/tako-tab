@@ -22,7 +22,7 @@ struct AppsPaneView: View {
                     .foregroundStyle(.secondary)
 
                 if suggestionSettings.perAppShortcutOverrides.isEmpty {
-                    Text("No per-app shortcuts. Cotabby uses the global accept key everywhere.")
+                    Text("No per-app shortcuts. Tako Tab uses the global accept key everywhere.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -37,7 +37,7 @@ struct AppsPaneView: View {
             }
 
             Section("Disabled Apps") {
-                Text("Cotabby won't autocomplete in these apps. Code editors with their own completion "
+                Text("Tako Tab won't autocomplete in these apps. Code editors with their own completion "
                     + "start on the list; remove one to get suggestions there. The menu bar's "
                     + "\"Suggest in\" switch turns the app you were just in on or off.")
                     .font(.caption)
@@ -45,7 +45,7 @@ struct AppsPaneView: View {
                     .settingsItem(.disabledApps)
 
                 if suggestionSettings.disabledAppRules.isEmpty {
-                    Text("No apps are disabled. Cotabby is active in every supported field.")
+                    Text("No apps are disabled. Tako Tab is active in every supported field.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -132,7 +132,7 @@ struct AppsPaneView: View {
                     suggestionSettings.removePerAppOverride(bundleIdentifier: override.bundleIdentifier)
                 }
                 .accessibilityLabel("Remove per-app shortcuts for \(override.displayName)")
-                .help("Remove this app's overrides. Cotabby will use the global accept keys here.")
+                .help("Remove this app's overrides. Tako Tab will use the global accept keys here.")
             }
 
             perAppBindingRow(
@@ -437,7 +437,7 @@ struct AppsPaneView: View {
     private func presentDisabledAppPicker() {
         let chosen = chooseApplications(
             prompt: "Disable",
-            message: "Choose apps where Cotabby should not autocomplete."
+            message: "Choose apps where Tako Tab should not autocomplete."
         )
         for metadata in chosen {
             suggestionSettings.disableApplication(

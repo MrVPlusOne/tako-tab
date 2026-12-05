@@ -21,7 +21,7 @@ struct GeneralPaneView: View {
                 Toggle(isOn: suggestionSettings.binding(\.isGloballyEnabled) { $0.setGloballyEnabled($1) }) {
                     SettingsRowLabel(
                         title: "Enable Globally",
-                        description: "Turn Cotabby off everywhere without quitting the app.",
+                        description: "Turn Tako Tab off everywhere without quitting the app.",
                         systemImage: "power"
                     )
                 }
@@ -33,7 +33,7 @@ struct GeneralPaneView: View {
                 LaunchAtLogin.Toggle {
                     SettingsRowLabel(
                         title: "Open at Login",
-                        description: "Start Cotabby automatically when you log in to your Mac.",
+                        description: "Start Tako Tab automatically when you log in to your Mac.",
                         systemImage: "arrow.right.circle"
                     )
                 }
@@ -144,7 +144,7 @@ struct GeneralPaneView: View {
                 } label: {
                     SettingsRowLabel(
                         title: "Reset All Settings",
-                        description: "Restore every Cotabby setting to its original default. This does not change " +
+                        description: "Restore every Tako Tab setting to its original default. This does not change " +
                             "macOS permissions, your Open at Login choice, or your accepted-word count.",
                         systemImage: "arrow.counterclockwise"
                     )
@@ -162,7 +162,7 @@ struct GeneralPaneView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every Cotabby setting returns to its original default. This can't be undone.")
+            Text("Every Tako Tab setting returns to its original default. This can't be undone.")
         }
     }
 

@@ -331,9 +331,10 @@ Build, run, and test with Xcode as documented in
 `scripts/prepare_cotabby_workspace.sh` first; it pins every package exactly, as CI and releases do.
 A plain `-project Cotabby.xcodeproj` build also compiles, but resolves non-native packages from a
 local, unpinned `Package.resolved`. Local launches use the developer's own signing
-team configured through `scripts/dev-setup.sh` and the isolated `Cotabby Dev` scheme; production
-uses `Cotabby`, its upstream bundle identity, and Sparkle updates. Shared CI uses unsigned compile checks and
-app-hosted tests.
+team configured through `scripts/dev-setup.sh` and the `Tako Tab` scheme (this fork's app, bundle
+identifier `com.mrvplusone.takotab`, Sparkle compiled out); the `Cotabby` target keeps upstream's
+bundle identity and is only the unit-test host and CI compile target. Shared CI uses unsigned
+compile checks and app-hosted tests.
 
 Use the narrowest meaningful validation first, then broaden if the change touches shared behavior.
 Keep DerivedData in `build/DerivedData`, avoid concurrent builds in the same checkout, and clean
@@ -370,18 +371,18 @@ Quote latency only from a Release build; Debug inflates per-token Swift work by 
 Any change to prompt content, context budgets, sampling, or the model should be justified with a
 before/after on both suites over identical cases.
 
-The dev app is a SEPARATE target and scheme, `Cotabby Dev` (product `Cotabby Dev.app`). Building the
-`Cotabby` scheme leaves the dev bundle stale, so build the dev app explicitly and confirm the binary
-timestamp moved before testing against it:
+The installed app is a SEPARATE target and scheme, `Tako Tab` (product `Tako Tab.app`). Building the
+`Cotabby` scheme leaves it stale, so build Tako Tab explicitly and confirm the binary timestamp moved
+before testing against it:
 
 ```bash
-xcodebuild -project Cotabby.xcodeproj -scheme "Cotabby Dev" -configuration Release \
+xcodebuild -project Cotabby.xcodeproj -scheme "Tako Tab" -configuration Release \
   -destination 'platform=macOS' build -derivedDataPath build/DerivedData
 ```
 
 Changes to what the ghost shows while typing (window length, streaming, refills, Tab, type-through)
 pass the end-to-end check before anyone is asked to try them: `scripts/e2e/run_ghost_e2e.sh` types a
-scenario into its own window with real keystrokes against the installed Cotabby Dev and its real
+scenario into its own window with real keystrokes against the installed Tako Tab and its real
 model, reads back every presented ghost (`GhostTrace`), and fails on missing or one-word ghosts,
 words that change once shown, Tabs that insert something other than what was shown, and missing
 refills. It takes the keyboard for about two minutes, so tell whoever uses the Mac first.

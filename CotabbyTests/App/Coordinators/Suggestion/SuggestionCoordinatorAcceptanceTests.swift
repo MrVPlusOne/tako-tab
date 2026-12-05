@@ -42,7 +42,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertFalse(rig.coordinator.acceptCurrentSuggestion())
         XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
         XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertEqual(rig.overlayController.hideReasons.last, "Cotabby is temporarily paused.")
+        XCTAssertEqual(rig.overlayController.hideReasons.last, "Tako Tab is temporarily paused.")
     }
 
     func test_acceptPassesThroughAndClearsTheSessionWhenAccessibilityIsRevoked() {
@@ -58,7 +58,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.coordinator.state, .idle)
         XCTAssertEqual(
             rig.overlayController.hideReasons.last,
-            "Accessibility permission is required before Cotabby can react to typing."
+            "Accessibility permission is required before Tako Tab can react to typing."
         )
     }
 

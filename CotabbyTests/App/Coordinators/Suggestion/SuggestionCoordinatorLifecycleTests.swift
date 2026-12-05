@@ -26,7 +26,7 @@ final class SuggestionCoordinatorLifecycleTests: SuggestionCoordinatorRigTestCas
 
         rig.coordinator.start()
 
-        XCTAssertEqual(rig.coordinator.state, .disabled("Cotabby is turned off."))
+        XCTAssertEqual(rig.coordinator.state, .disabled("Tako Tab is turned off."))
     }
 
     func test_stop_detachesEveryLongLivedCallbackAndHidesTheOverlay() async {
@@ -203,13 +203,13 @@ final class SuggestionCoordinatorLifecycleTests: SuggestionCoordinatorRigTestCas
     func test_losingScreenContextWhileDisabledKeepsTheDisabledState() {
         let rig = retained(makeCoordinatorRig())
         rig.visualContext.onStateChange?(.ready, "Previous conversation")
-        rig.coordinator.disablePredictions(reason: "Cotabby is turned off.")
+        rig.coordinator.disablePredictions(reason: "Tako Tab is turned off.")
 
         rig.visualContext.onStateChange?(.unavailable("Expired"), nil)
 
         XCTAssertEqual(
             rig.coordinator.state,
-            .disabled("Cotabby is turned off."),
+            .disabled("Tako Tab is turned off."),
             "Invalidated screen text must not re-enable a disabled pipeline"
         )
         XCTAssertNil(rig.coordinator.latestVisualContextText)

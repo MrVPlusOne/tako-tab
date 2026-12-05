@@ -8,13 +8,13 @@ import XCTest
 /// which makes guard *ordering* part of the contract too: the user should see the most actionable
 /// reason, not an incidental one.
 final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
-    private static let turnedOff = "Cotabby is turned off."
-    private static let paused = "Cotabby is temporarily paused."
-    private static let lowPower = "Cotabby is paused because Low Power Mode is on."
-    private static let terminalApp = "Cotabby is not available in terminal apps."
-    private static let integratedTerminal = "Cotabby is not available in the integrated terminal."
+    private static let turnedOff = "Tako Tab is turned off."
+    private static let paused = "Tako Tab is temporarily paused."
+    private static let lowPower = "Tako Tab is paused because Low Power Mode is on."
+    private static let terminalApp = "Tako Tab is not available in terminal apps."
+    private static let integratedTerminal = "Tako Tab is not available in the integrated terminal."
     private static let accessibility =
-        "Accessibility permission is required before Cotabby can react to typing."
+        "Accessibility permission is required before Tako Tab can react to typing."
 
     /// A focus snapshot for one gate axis. Context is nil unless a test needs field-level facts
     /// (URL, integrated-terminal flag, identity, preceding text).
@@ -124,7 +124,7 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
 
     func test_disabledApp_namesTheApplication() {
         assertGate(
-            "Cotabby is disabled in Safari.",
+            "Tako Tab is disabled in Safari.",
             disabledAppBundleIdentifiers: ["com.apple.Safari"],
             focusSnapshot: makeSnapshot(applicationName: "Safari", bundleIdentifier: "com.apple.Safari")
         )
@@ -140,12 +140,12 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
     /// domain are covered.
     func test_disabledDomain_matchesNormalizedHostAndSubdomains() {
         assertGate(
-            "Cotabby is disabled on bank.com.",
+            "Tako Tab is disabled on bank.com.",
             disabledDomains: ["bank.com"],
             focusSnapshot: makeBrowserSnapshot(url: "https://WWW.Bank.com/account")
         )
         assertGate(
-            "Cotabby is disabled on mail.bank.com.",
+            "Tako Tab is disabled on mail.bank.com.",
             disabledDomains: ["bank.com"],
             focusSnapshot: makeBrowserSnapshot(url: "https://mail.bank.com/inbox")
         )
@@ -229,19 +229,19 @@ final class SuggestionAvailabilityEvaluatorTests: XCTestCase {
             focusSnapshot: makeSnapshot()
         )
         assertGate(
-            "Cotabby is disabled in TestApp.",
+            "Tako Tab is disabled in TestApp.",
             disabledAppBundleIdentifiers: ["app.test"],
             disabledDomains: ["bank.com"],
             focusSnapshot: makeBrowserSnapshot(url: "https://bank.com")
         )
         assertGate(
-            "Cotabby is disabled in Terminal.",
+            "Tako Tab is disabled in Terminal.",
             disabledAppBundleIdentifiers: ["com.apple.Terminal"],
             focusSnapshot: makeSnapshot(applicationName: "Terminal", bundleIdentifier: "com.apple.Terminal")
         )
         // Location rules beat the permission prompt: granting Accessibility would not help here.
         assertGate(
-            "Cotabby is disabled in TestApp.",
+            "Tako Tab is disabled in TestApp.",
             disabledAppBundleIdentifiers: ["app.test"],
             accessibilityGranted: false,
             focusSnapshot: makeSnapshot()

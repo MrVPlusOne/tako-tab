@@ -84,7 +84,7 @@ struct AppearancePaneView: View {
                 Toggle(isOn: suggestionSettings.binding(\.showIndicator) { $0.setShowIndicator($1) }) {
                     SettingsRowLabel(
                         title: "Show Model Status",
-                        description: "Show a small mark beside the field while Cotabby is thinking, and when it has nothing to suggest.",
+                        description: "Show a small mark beside the field while Tako Tab is thinking, and when it has nothing to suggest.",
                         systemImage: "dot.viewfinder"
                     )
                 }
@@ -92,8 +92,8 @@ struct AppearancePaneView: View {
 
                 Toggle(isOn: suggestionSettings.binding(\.isMenuBarIconVisible) { $0.setMenuBarIconVisible($1) }) {
                     SettingsRowLabel(
-                        title: "Show Cotabby in Menu Bar",
-                        description: "Keep Cotabby's icon in the menu bar. If hidden, open Cotabby again to show Settings.",
+                        title: "Show Tako Tab in Menu Bar",
+                        description: "Keep Tako Tab's icon in the menu bar. If hidden, open Tako Tab again to show Settings.",
                         systemImage: "menubar.rectangle"
                     )
                 }

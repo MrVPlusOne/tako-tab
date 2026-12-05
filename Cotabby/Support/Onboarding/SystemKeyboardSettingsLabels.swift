@@ -27,7 +27,7 @@ struct SystemKeyboardSettingsLabels: Equatable {
     /// The sentence both the onboarding callout and the week-later reminder use.
     var turnOffInstruction: String {
         "In Keyboard settings, choose \(textInput) \u{203A} \(edit) and turn off "
-            + "\u{201C}\(showInlinePredictiveText)\u{201D} so only Cotabby suggests."
+            + "\u{201C}\(showInlinePredictiveText)\u{201D} so only Tako Tab suggests."
     }
 
     /// Resolves each English label through `lookup`; a nil or empty result keeps the English one.

@@ -78,12 +78,12 @@ cat > "$local_xcconfig" <<EOF
 // Your Apple Development team id, used to sign local builds.
 DEVELOPMENT_TEAM = $team
 
-// Optional: uncomment and set if your personal team rejects the shared dev bundle id
-// (Xcode: "Failed to register bundle identifier"). Gives the "Cotabby Dev" build its own id.
-// COTABBY_DEV_BUNDLE_ID = com.yourname.tabby.dev
+// Optional: uncomment and set if your personal team rejects Tako Tab's bundle id
+// (Xcode: "Failed to register bundle identifier"). Gives the "Tako Tab" build your own id.
+// TAKO_TAB_BUNDLE_ID = com.yourname.takotab
 EOF
 
 echo "Wrote $local_xcconfig"
 echo "  DEVELOPMENT_TEAM = $team"
 echo
-echo "Next: run scripts/prepare_cotabby_workspace.sh, open build/cotabby-dependencies/Cotabby.xcworkspace, select the \"Cotabby Dev\" scheme, and run."
+echo "Next: run scripts/prepare_cotabby_workspace.sh, open build/cotabby-dependencies/Cotabby.xcworkspace, select the \"Tako Tab\" scheme, and run."

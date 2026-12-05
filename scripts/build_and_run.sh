@@ -7,8 +7,8 @@ case "$MODE" in run|--debug|debug|--logs|logs|--telemetry|telemetry|--verify|ver
   echo "usage: $0 [run|debug|logs|telemetry|verify] [Debug|Release]" >&2; exit 2;;
 esac
 case "$CONFIGURATION" in Debug|Release) ;; *) echo 'Use Debug or Release' >&2; exit 2;; esac
-APP_NAME="Cotabby Dev"
-BUNDLE_ID="com.jacobfu.tabby.dev"
+APP_NAME="Tako Tab"
+BUNDLE_ID="com.mrvplusone.takotab"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # The runnable app lives outside DerivedData; keep generated build products checkout-scoped.
 # This run owns a private DerivedData directory, so cleanup (including after an early failure)
@@ -22,12 +22,12 @@ BUILT_APP="$DERIVED_DATA/Build/Products/$CONFIGURATION/$APP_NAME.app"
 # provider can reattach FinderInfo after verification and invalidate nested code.
 # Scope by checkout so worktrees do not overwrite one another's runnable product.
 CHECKOUT_ID=$(printf '%s' "$ROOT_DIR" | shasum -a 256 | cut -c1-12)
-# Stage under the dev app's own support folder, never the production app's "Cotabby" folder.
+# Stage under the app's own support folder, never upstream Cotabby's "Cotabby" folder.
 RUN_DIR="$HOME/Library/Application Support/$APP_NAME/Development/$CHECKOUT_ID/$CONFIGURATION"
 APP_BUNDLE="$RUN_DIR/$APP_NAME.app"
 APP_BINARY="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
-# The dev target owns a separate identity and never replaces the released app.
+# Tako Tab owns a separate identity and never replaces an installed upstream Cotabby.
 # Sign outside Documents/iCloud to keep file-provider metadata out of the signature.
 INSTALLED_APP="$APP_BUNDLE"
 SIGNING_IDENTITY="${COTABBY_SIGNING_IDENTITY:-Apple Development}"
@@ -77,7 +77,7 @@ codesign --verify --deep --strict "$candidate"
 if [[ -n "$INSTALLED_REQUIREMENT" ]]; then
   codesign --verify -R "=$INSTALLED_REQUIREMENT" "$candidate"
 fi
-# Select only the development identity; never terminate the production app.
+# Select only this identity; never terminate upstream Cotabby.
 dev_pids() {
   local pid executable app_path process_bundle_id
   while IFS= read -r pid; do
@@ -98,7 +98,7 @@ for attempt in {1..40}; do
   sleep 0.25
 done
 if [[ -n "$(dev_pids)" ]]; then
-  echo 'Existing Cotabby did not stop; leaving its app bundle intact.' >&2
+  echo "Existing $APP_NAME did not stop; leaving its app bundle intact." >&2
   exit 1
 fi
 if [[ -d "$APP_BUNDLE" ]]; then mv "$APP_BUNDLE" "$staging_root/previous.app"; fi
@@ -113,7 +113,7 @@ wait_for_app() {
   local attempt
   for attempt in {1..20}; do
     if [[ -n "$(dev_pids)" ]]; then
-      echo "Cotabby is running from: $APP_BUNDLE"
+      echo "$APP_NAME is running from: $APP_BUNDLE"
       return 0
     fi
     sleep 0.25

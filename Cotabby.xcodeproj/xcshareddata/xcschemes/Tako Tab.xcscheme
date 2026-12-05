@@ -15,9 +15,9 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "59F15B162977174E700D0CAA"
-               BuildableName = "Cotabby Dev.app"
-               BlueprintName = "Cotabby Dev"
+               BlueprintIdentifier = "F5750BB00BF04FB05A80025F"
+               BuildableName = "Tako Tab.app"
+               BlueprintName = "Tako Tab"
                ReferencedContainer = "container:Cotabby.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -32,9 +32,9 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "59F15B162977174E700D0CAA"
-            BuildableName = "Cotabby Dev.app"
-            BlueprintName = "Cotabby Dev"
+            BlueprintIdentifier = "F5750BB00BF04FB05A80025F"
+            BuildableName = "Tako Tab.app"
+            BlueprintName = "Tako Tab"
             ReferencedContainer = "container:Cotabby.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
@@ -55,9 +55,9 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "59F15B162977174E700D0CAA"
-            BuildableName = "Cotabby Dev.app"
-            BlueprintName = "Cotabby Dev"
+            BlueprintIdentifier = "F5750BB00BF04FB05A80025F"
+            BuildableName = "Tako Tab.app"
+            BlueprintName = "Tako Tab"
             ReferencedContainer = "container:Cotabby.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -78,9 +78,9 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "59F15B162977174E700D0CAA"
-            BuildableName = "Cotabby Dev.app"
-            BlueprintName = "Cotabby Dev"
+            BlueprintIdentifier = "F5750BB00BF04FB05A80025F"
+            BuildableName = "Tako Tab.app"
+            BlueprintName = "Tako Tab"
             ReferencedContainer = "container:Cotabby.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

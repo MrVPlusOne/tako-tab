@@ -185,9 +185,9 @@ struct PerformancePaneView: View {
         } footer: {
             Text(
                 "Updated every second while this pane is open. CPU can exceed 100% across multiple " +
-                "cores. Memory is the app's physical footprint. GPU is Cotabby's own share of the " +
+                "cores. Memory is the app's physical footprint. GPU is Tako Tab's own share of the " +
                 "GPU, where the Open Source engine runs its model. Apple Intelligence and endpoint " +
-                "servers such as Ollama run outside Cotabby, so they don't count toward it. The " +
+                "servers such as Ollama run outside Tako Tab, so they don't count toward it. The " +
                 "line below the GPU graph covers every app on this Mac."
             )
             .font(.caption)
@@ -236,7 +236,7 @@ struct PerformancePaneView: View {
     /// is not coming. The wording claims nothing about the Mac: a driver without the counters and a
     /// Cotabby process that has not opened the GPU yet both end up here.
     private var gpuEmptyMessage: String {
-        systemMetricsStore.samples.count >= 3 ? "No GPU readings for Cotabby" : "Collecting…"
+        systemMetricsStore.samples.count >= 3 ? "No GPU readings for Tako Tab" : "Collecting…"
     }
 
     private var gpuCurrentLabel: String {

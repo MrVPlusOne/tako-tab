@@ -94,9 +94,10 @@ settings:
 configFiles:
   Debug: Config/Signing.xcconfig
   Release: Config/Signing.xcconfig
-# Shared application target body. `Cotabby` (prod) and `Cotabby Dev` both build the same sources
-# from this template and differ only in identity-bearing settings below, so the dev build can hold
-# its own Accessibility/TCC grant without ever clobbering the released app's.
+# Shared application target body. `Tako Tab` (this fork's app) and `Cotabby` (upstream's identity,
+# kept as the unit-test host and CI compile target) build the same sources from this template and
+# differ only in identity-bearing settings below, so Tako Tab holds its own Accessibility/TCC grant
+# and never touches an installed upstream Cotabby.
 targetTemplates:
   CotabbyApp:
     type: application
@@ -137,9 +138,9 @@ targetTemplates:
           - $(inherited)
           - "@executable_path/../Frameworks"
         MARKETING_VERSION: "1.0"
-        # PRODUCT_NAME follows the target name, so the prod target ships "Cotabby.app" while the dev
-        # target ships "Cotabby Dev.app" — two products that can coexist in /Applications, each with
-        # its own row in System Settings > Privacy. The per-target bundle identifier is set below.
+        # PRODUCT_NAME follows the target name, so the targets ship "Tako Tab.app" and "Cotabby.app":
+        # two products that can coexist, each with its own row in System Settings > Privacy. The
+        # per-target bundle identifier is set below.
         PRODUCT_NAME: $(TARGET_NAME)
         REGISTER_APP_GROUPS: YES
         SPARKLE_PUBLIC_ED_KEY: efJeZNfUISOs6npbxI2MLLe7sBB5tT/sVnTk9t/qBSY=
@@ -151,29 +152,32 @@ targetTemplates:
         SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
         SWIFT_VERSION: "5.0"
 targets:
+  # Upstream's identity. The fork never installs it: it stays so CotabbyTests has a host app and CI
+  # keeps compiling the upstream-shaped build.
   Cotabby:
     templates:
       - CotabbyApp
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jacobfu.tabby
-  # Local development build. Distinct bundle identifier + product name means a separate, stable
-  # TCC identity (Accessibility and Screen Recording survive rebuilds), the dev app
-  # icon makes it visually distinct, and the COTABBY_DEV compilation condition disables Sparkle so
-  # the prod appcast never replaces it.
-  "Cotabby Dev":
+  # The fork's app, the one that gets installed and used. Its own bundle identifier and product
+  # name give it a separate, stable TCC identity (Accessibility and Screen Recording survive
+  # rebuilds) and its own settings domain and Application Support folder, so it never collides with
+  # an installed upstream Cotabby. The COTABBY_DEV compilation condition disables Sparkle, whose
+  # feed is upstream's: it would replace this app with upstream's release.
+  "Tako Tab":
     templates:
       - CotabbyApp
     settings:
       base:
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIconDev
-        # Overridable so a contributor whose personal team rejects the shared id can set their own
-        # COTABBY_DEV_BUNDLE_ID in Signing.local.xcconfig; defaults to the canonical dev identity.
-        PRODUCT_BUNDLE_IDENTIFIER: "$(COTABBY_DEV_BUNDLE_ID:default=com.jacobfu.tabby.dev)"
+        ASSETCATALOG_COMPILER_APPICON_NAME: TakoTabAppIcon
+        # Overridable so a contributor whose personal team rejects this id can set their own
+        # TAKO_TAB_BUNDLE_ID in Signing.local.xcconfig.
+        PRODUCT_BUNDLE_IDENTIFIER: "$(TAKO_TAB_BUNDLE_ID:default=com.mrvplusone.takotab)"
         # Keep this under `base:` so COTABBY_DEV is defined in EVERY configuration, Release included.
-        # Do not scope it to `configs: Debug:`. A Release-config dev build (the scheme's Profile and
-        # Archive actions) must still compile Sparkle out; otherwise it could pull the prod appcast
-        # and replace itself with the released bundle, the exact identity collapse this target exists
+        # Do not scope it to `configs: Debug:`. A Release build of Tako Tab (the scheme's Profile and
+        # Archive actions) must still compile Sparkle out; otherwise it could pull upstream's appcast
+        # and replace itself with upstream's release, the exact identity collapse this target exists
         # to prevent.
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: COTABBY_DEV $(inherited)
   CotabbyTests:
@@ -223,20 +227,20 @@ schemes:
       config: Debug
     archive:
       config: Release
-  # Daily-driver scheme. Builds the dev-identity target so running from Xcode never touches the
-  # released app's permissions. No test action here: CotabbyTests is bound to the prod `Cotabby`
-  # target (its TEST_HOST points at "Cotabby.app"), so tests continue to run from the Cotabby scheme.
-  "Cotabby Dev":
+  # Daily-driver scheme. Builds Tako Tab, so running from Xcode never touches upstream Cotabby's
+  # permissions. No test action here: CotabbyTests is bound to the `Cotabby` target (its TEST_HOST
+  # points at "Cotabby.app"), so tests continue to run from the Cotabby scheme.
+  "Tako Tab":
     build:
       targets:
-        "Cotabby Dev": all
+        "Tako Tab": all
     run:
       config: Debug
       commandLineArguments:
         -cotabby-debug: true
     # Profile/Archive intentionally stay on Release for representative optimized timings. Versus a
-    # prod Release build the only difference is COTABBY_DEV (Sparkle compiled out), which is not on
-    # any hot path, so dev profiling stays representative while the artifact is never shippable.
+    # Cotabby Release build the only difference is COTABBY_DEV (Sparkle compiled out), which is not
+    # on any hot path.
     profile:
       config: Release
     analyze:

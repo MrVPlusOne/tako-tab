@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# End-to-end check of what Cotabby Dev's ghost shows while someone types.
+# End-to-end check of what Tako Tab's ghost shows while someone types.
 #
 # Builds the small "Cotabby E2E" test app (GhostE2E.swift with the shared scenario in
-# CotabbyTests/Evals/GhostTypingScenario.swift), restarts the installed Cotabby Dev with
+# CotabbyTests/Evals/GhostTypingScenario.swift), restarts the installed Tako Tab with
 # its ghost trace on, and lets the test app type a scenario into its own window with real keystrokes
-# and the real model, then prints what it saw and whether it passed. Cotabby Dev is restarted once
+# and the real model, then prints what it saw and whether it passed. Tako Tab is restarted once
 # more afterwards without the trace.
 #
 # It takes the keyboard focus for about two minutes: do not type or click meanwhile (a click in
@@ -13,8 +13,8 @@
 #
 # Usage: COTABBY_SIGNING_IDENTITY='Apple Development: …' scripts/e2e/run_ghost_e2e.sh
 #   GHOST_E2E_PHRASES=2    run only the first phrases (a quick check)
-#   GHOST_E2E_DEBUG=1      launch Cotabby Dev with -cotabby-debug (full JSONL logs and LLM I/O)
-#   COTABBY_APP=<path>     the Cotabby Dev.app to test (default: the running one)
+#   GHOST_E2E_DEBUG=1      launch Tako Tab with -cotabby-debug (full JSONL logs and LLM I/O)
+#   COTABBY_APP=<path>     the Tako Tab.app to test (default: the running one)
 #   GHOST_E2E_OUT=<dir>    where the trace and report go (default: ~/tmp/cotabby-e2e)
 set -euo pipefail
 
@@ -25,11 +25,11 @@ e2e_bundle_id=com.mrvplusone.cotabby.e2e
 
 running_app() {
     local pid
-    pid=$(pgrep -x 'Cotabby Dev' | head -1) || return 1
+    pid=$(pgrep -x 'Tako Tab' | head -1) || return 1
     ps -o comm= -p "$pid" | sed 's#\(\.app\)/Contents/MacOS/.*#\1#'
 }
 app=${COTABBY_APP:-$(running_app || true)}
-[[ -d "$app" ]] || { echo "Cotabby Dev is not running; set COTABBY_APP to its .app" >&2; exit 2; }
+[[ -d "$app" ]] || { echo "Tako Tab is not running; set COTABBY_APP to its .app" >&2; exit 2; }
 dev_bundle_id=$(defaults read "$app/Contents/Info" CFBundleIdentifier)
 
 e2e_app=$("$root/scripts/e2e/build_e2e_app.sh")
@@ -41,8 +41,8 @@ if ! defaults read "$dev_bundle_id" cotabbyTypingHistoryExcludedApps 2>/dev/null
 fi
 
 restart_cotabby() {
-    pkill -x 'Cotabby Dev' || true
-    while pgrep -x 'Cotabby Dev' >/dev/null; do sleep 0.2; done
+    pkill -x 'Tako Tab' || true
+    while pgrep -x 'Tako Tab' >/dev/null; do sleep 0.2; done
     # Launch Services can refuse a relaunch that follows a quit too closely (-600); retry once.
     open "$@" || { sleep 1; open "$@"; }
 }

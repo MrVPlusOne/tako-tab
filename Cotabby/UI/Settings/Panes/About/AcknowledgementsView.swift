@@ -63,7 +63,7 @@ struct AcknowledgementsView: View {
         ),
         AcknowledgementEntry(
             name: "LaunchAtLogin",
-            summary: "Login-item integration for starting Cotabby with macOS.",
+            summary: "Login-item integration for starting Tako Tab with macOS.",
             url: "https://github.com/sindresorhus/LaunchAtLogin-Modern"
         ),
         AcknowledgementEntry(
@@ -73,7 +73,7 @@ struct AcknowledgementsView: View {
         ),
         AcknowledgementEntry(
             name: "swift-log",
-            summary: "Logging façade Cotabby uses across runtime, focus, and suggestion subsystems.",
+            summary: "Logging façade Tako Tab uses across runtime, focus, and suggestion subsystems.",
             url: "https://github.com/apple/swift-log"
         ),
         AcknowledgementEntry(
@@ -86,7 +86,7 @@ struct AcknowledgementsView: View {
         ),
         AcknowledgementEntry(
             name: "CotabbyInference",
-            summary: "Swift wrapper around llama.cpp that exposes the inference API Cotabby links against.",
+            summary: "Swift wrapper around llama.cpp that exposes the inference API Tako Tab links against.",
             url: "https://github.com/FuJacob/cotabbyinference"
         )
     ]

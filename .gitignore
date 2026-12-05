@@ -52,3 +52,7 @@ posts.txt
 *.p12
 *.p8
 *.keychain-db
+
+# Takode links these into each worktree; they are machine-local.
+.claude/settings.json
+.claude/settings.local.json

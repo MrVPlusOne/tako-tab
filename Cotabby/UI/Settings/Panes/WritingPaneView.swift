@@ -110,7 +110,7 @@ struct WritingPaneView: View {
                             .font(.system(size: 13, weight: .medium))
 
                         TextField(
-                            "What should Cotabby call you?",
+                            "What should Tako Tab call you?",
                             text: suggestionSettings.binding(\.userName) { $0.setUserName($1) }
                         )
                         .textFieldStyle(.roundedBorder)

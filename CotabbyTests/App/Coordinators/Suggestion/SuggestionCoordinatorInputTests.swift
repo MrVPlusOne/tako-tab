@@ -38,7 +38,7 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
         let consumed = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "a"))
 
         XCTAssertFalse(consumed)
-        XCTAssertEqual(rig.coordinator.state, .disabled("Cotabby is turned off."))
+        XCTAssertEqual(rig.coordinator.state, .disabled("Tako Tab is turned off."))
     }
 
     func test_otherKeysWithoutASessionLeavePendingWorkAlone() {
@@ -271,7 +271,7 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
 
         rig.coordinator.handleFocusSnapshotChange(rig.focusProvider.snapshot)
 
-        XCTAssertEqual(rig.coordinator.state, .disabled("Cotabby is disabled in TestApp."))
+        XCTAssertEqual(rig.coordinator.state, .disabled("Tako Tab is disabled in TestApp."))
         XCTAssertEqual(rig.visualContext.cancelCount, 0, "Focus-level disables are transient; keep the OCR session")
     }
 
@@ -399,7 +399,7 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
 
         XCTAssertEqual(
             rig.coordinator.state,
-            .disabled("Accessibility permission is required before Cotabby can react to typing.")
+            .disabled("Accessibility permission is required before Tako Tab can react to typing.")
         )
         XCTAssertEqual(rig.visualContext.cancelCount, 1)
 
@@ -426,7 +426,7 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
 
         rig.lowPowerModeProvider.setLowPowerModeEnabled(true)
 
-        XCTAssertEqual(rig.coordinator.state, .disabled("Cotabby is paused because Low Power Mode is on."))
+        XCTAssertEqual(rig.coordinator.state, .disabled("Tako Tab is paused because Low Power Mode is on."))
         XCTAssertEqual(rig.visualContext.cancelCount, 1)
     }
 

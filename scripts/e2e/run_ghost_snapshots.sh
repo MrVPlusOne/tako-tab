@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Pictures of Cotabby Dev's ghost in a real app, for reviewing how it looks.
+# Pictures of Tako Tab's ghost in a real app, for reviewing how it looks.
 #
-# Builds the "Cotabby E2E" app (it holds the Accessibility grant), restarts Cotabby Dev with its ghost
+# Builds the "Cotabby E2E" app (it holds the Accessibility grant), restarts Tako Tab with its ghost
 # trace and ghost pictures on, and lets the E2E app type each phrase into the target app's focused
 # field with real keystrokes. For each phrase Cotabby captures the settled ghost
 # (`GhostSnapshotRecorder`), then once more after one Tab. Pictures land in GHOST_SNAPSHOT_OUT as
@@ -10,7 +10,7 @@
 #
 # It takes the keyboard focus while it types (about ten seconds a phrase): do not type or click
 # meanwhile (a click in another app stops it). Typing history recording is off for the run (a
-# launch argument, nothing saved). Cotabby Dev is restarted afterwards as it was before.
+# launch argument, nothing saved). Tako Tab is restarted afterwards as it was before.
 #
 # Usage: COTABBY_SIGNING_IDENTITY='Apple Development: …' GHOST_SNAPSHOT_TARGET=com.apple.TextEdit \
 #          GHOST_SNAPSHOT_PHRASES=$'Thank you for your\nI will send the' scripts/e2e/run_ghost_snapshots.sh
@@ -18,7 +18,7 @@
 #   GHOST_SNAPSHOT_FIELD_HINT=<text>   placeholder text of the field to focus if focus is elsewhere
 #   GHOST_SNAPSHOT_CLOSE_TITLE=<text>  close the front window at the end when its title has this text
 #   GHOST_SNAPSHOT_OUT=<dir>           default ~/tmp/cotabby-ghost-snapshots
-#   COTABBY_APP=<path>                 the Cotabby Dev.app to picture (default: the running one)
+#   COTABBY_APP=<path>                 the Tako Tab.app to picture (default: the running one)
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -31,19 +31,19 @@ e2e_bundle_id=com.mrvplusone.cotabby.e2e
 
 running_app() {
     local pid
-    pid=$(pgrep -x 'Cotabby Dev' | head -1) || return 1
+    pid=$(pgrep -x 'Tako Tab' | head -1) || return 1
     ps -o comm= -p "$pid" | sed 's#\(\.app\)/Contents/MacOS/.*#\1#'
 }
 previous_app=$(running_app || true)
 app=${COTABBY_APP:-$previous_app}
-[[ -d "$app" ]] || { echo "Cotabby Dev is not running; set COTABBY_APP to its .app" >&2; exit 2; }
+[[ -d "$app" ]] || { echo "Tako Tab is not running; set COTABBY_APP to its .app" >&2; exit 2; }
 
 e2e_app=$("$root/scripts/e2e/build_e2e_app.sh")
 mkdir -p "$out"
 
 restart() {
-    pkill -x 'Cotabby Dev' || true
-    while pgrep -x 'Cotabby Dev' >/dev/null; do sleep 0.2; done
+    pkill -x 'Tako Tab' || true
+    while pgrep -x 'Tako Tab' >/dev/null; do sleep 0.2; done
     open "$@"
 }
 

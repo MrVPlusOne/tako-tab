@@ -20,7 +20,7 @@ struct WelcomePermissionStepView: View {
             OnboardingStepHeader(
                 systemImage: "lock.shield.fill",
                 title: "Two quick permissions",
-                subtitle: "Cotabby needs to read the field you're typing in and watch for the accept key.\n"
+                subtitle: "Tako Tab needs to read the field you're typing in and watch for the accept key.\n"
                     + "The optional one unlocks smarter, screen-aware suggestions."
             )
             .onboardingReveal(0)

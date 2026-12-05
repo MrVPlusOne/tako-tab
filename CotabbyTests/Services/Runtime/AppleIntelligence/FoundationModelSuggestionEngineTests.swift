@@ -40,7 +40,7 @@ final class FoundationModelSuggestionEngineTests: XCTestCase {
 
         await assertUnavailable(
             engine,
-            message: "Apple Intelligence reported available, but Cotabby could not access the system language model."
+            message: "Apple Intelligence reported available, but Tako Tab could not access the system language model."
         )
         #else
         throw XCTSkip("FoundationModels is unavailable in this SDK")

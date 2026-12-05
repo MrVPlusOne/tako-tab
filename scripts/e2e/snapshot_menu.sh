@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A picture of Cotabby Dev's menu bar menu as it is now, for reviewing its layout.
+# A picture of Tako Tab's menu bar menu as it is now, for reviewing its layout.
 #
 # Builds the "Cotabby E2E" app (it holds the Accessibility grant), which opens the running Cotabby
 # Dev's menu through the Accessibility tree, without moving the mouse or typing; this script then
@@ -12,7 +12,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${1:?Give the PNG to write}
-pgrep -x 'Cotabby Dev' >/dev/null || { echo "Cotabby Dev is not running" >&2; exit 2; }
+pgrep -x 'Tako Tab' >/dev/null || { echo "Tako Tab is not running" >&2; exit 2; }
 e2e_app=$("$root/scripts/e2e/build_e2e_app.sh")
 
 work=$(mktemp -d)

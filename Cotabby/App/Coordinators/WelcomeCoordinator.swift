@@ -113,7 +113,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         // Size the window for the step the wizard actually opens on (the resume point) so it never
         // flashes at one size and immediately animates to another.
         let windowController = makeOnboardingWindowController(
-            title: "Welcome to Cotabby",
+            title: "Welcome to Tako Tab",
             contentSize: progress.resumeStep.preferredWindowSize,
             contentViewController: hostingController
         )
@@ -200,7 +200,7 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         )
 
         let windowController = makeOnboardingWindowController(
-            title: "Cotabby — Permissions",
+            title: "Tako Tab — Permissions",
             contentSize: NSSize(width: 540, height: 420),
             contentViewController: hostingController
         )

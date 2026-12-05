@@ -23,7 +23,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAccessibilityUsageDescription</key>
-	<string>Cotabby needs Accessibility access to read and insert text in other apps.</string>
+	<string>$(PRODUCT_NAME) needs Accessibility access to read and insert text in other apps.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

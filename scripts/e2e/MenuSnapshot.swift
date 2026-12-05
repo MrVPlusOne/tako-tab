@@ -2,11 +2,11 @@ import AppKit
 import ApplicationServices
 
 /// File overview:
-/// Opens Cotabby Dev's menu bar menu for a picture, run by `scripts/e2e/snapshot_menu.sh`.
+/// Opens Tako Tab's menu bar menu for a picture, run by `scripts/e2e/snapshot_menu.sh`.
 ///
 /// The menu is the real SwiftUI panel with the real settings, so a picture of it shows exactly what
 /// the user sees. Opening it from a script needs the Accessibility permission, which this app (the
-/// "Cotabby E2E" test app) already holds: it presses Cotabby Dev's status item through the
+/// "Cotabby E2E" test app) already holds: it presses Tako Tab's status item through the
 /// Accessibility tree, without moving the mouse or typing. It then writes the panel's window number
 /// to a file for the script, which captures that one window with `screencapture -l` (the script's
 /// own Screen Recording grant), waits for the script to say it is done, and closes the menu again.
@@ -22,7 +22,7 @@ final class MenuSnapshotDriver: NSObject, NSApplicationDelegate {
         init?(environment: [String: String]) {
             guard let window = environment["MENU_SNAPSHOT_WINDOW_FILE"], let done = environment["MENU_SNAPSHOT_DONE_FILE"]
             else { return nil }
-            cotabbyBundleID = environment["MENU_SNAPSHOT_BUNDLE"] ?? "com.mrvplusone.tabby.dev"
+            cotabbyBundleID = environment["MENU_SNAPSHOT_BUNDLE"] ?? "com.mrvplusone.takotab"
             windowFile = URL(fileURLWithPath: window)
             doneFile = URL(fileURLWithPath: done)
         }

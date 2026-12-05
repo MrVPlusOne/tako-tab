@@ -19,10 +19,10 @@ class LaunchIdentityTests(unittest.TestCase):
     def test_only_development_processes_are_selected(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for folder, bundle_id in (("dev", "com.jacobfu.tabby.dev"),
+            for folder, bundle_id in (("dev", "com.mrvplusone.takotab"),
                                       ("production", "com.jacobfu.tabby"),
                                       ("other", "org.example.other")):
-                name = "Cotabby Dev"
+                name = "Tako Tab"
                 contents = root / folder / f"{name}.app" / "Contents"
                 contents.mkdir(parents=True)
                 (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": bundle_id}))
@@ -30,19 +30,19 @@ class LaunchIdentityTests(unittest.TestCase):
             commands.mkdir()
             (commands / "pgrep").write_text(
                 '#!/bin/bash\ncase "$2" in\n'
-                '"Cotabby Dev") printf "101\\n102\\n103\\n104\\n";;\n'
+                '"Tako Tab") printf "101\\n102\\n103\\n104\\n";;\n'
                 'esac\n')
             (commands / "ps").write_text(
                 '#!/bin/bash\ncase "$3" in\n'
-                '101) echo "$FIXTURE_ROOT/dev/Cotabby Dev.app/Contents/MacOS/Cotabby Dev";;\n'
-                '102) echo "$FIXTURE_ROOT/production/Cotabby Dev.app/Contents/MacOS/Cotabby Dev";;\n'
-                '103) echo "$FIXTURE_ROOT/other/Cotabby Dev.app/Contents/MacOS/Cotabby Dev";;\n'
+                '101) echo "$FIXTURE_ROOT/dev/Tako Tab.app/Contents/MacOS/Tako Tab";;\n'
+                '102) echo "$FIXTURE_ROOT/production/Tako Tab.app/Contents/MacOS/Tako Tab";;\n'
+                '103) echo "$FIXTURE_ROOT/other/Tako Tab.app/Contents/MacOS/Tako Tab";;\n'
                 '104) exit 1;;\nesac\n')
             for command in commands.iterdir():
                 command.chmod(0o755)
             script = (ROOT / "scripts/build_and_run.sh").read_text()
             function = script.split("dev_pids() {", 1)[1].split("\n}", 1)[0]
-            probe = 'set -euo pipefail\nAPP_NAME="Cotabby Dev"\nBUNDLE_ID=com.jacobfu.tabby.dev\n'
+            probe = 'set -euo pipefail\nAPP_NAME="Tako Tab"\nBUNDLE_ID=com.mrvplusone.takotab\n'
             probe += "dev_pids() {" + function + "\n}\ndev_pids\n"
             result = subprocess.run(["bash", "-c", probe], check=True, capture_output=True, text=True,
                                     env={**os.environ, "FIXTURE_ROOT": str(root),

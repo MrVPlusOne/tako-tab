@@ -64,10 +64,10 @@ Accounts (a free account is enough), then re-run the script. To set the team by 
 You do not need a paid Apple Developer account to build or run Cotabby locally; a free personal
 team can sign and launch it. The paid program is only needed to distribute notarized builds.
 
-For everyday local work, use the **Cotabby Dev** scheme rather than `Cotabby`. It builds a separate
-app identity (`com.jacobfu.tabby.dev`, its own icon, auto-update disabled), so the permissions you
-grant your dev build never collide with a released copy of Cotabby you have installed, and your
-Accessibility grant survives rebuilds. See [Run](#run).
+For everyday local work, use the **Tako Tab** scheme rather than `Cotabby`. It builds this fork's
+app identity (`com.mrvplusone.takotab`, its own icon, auto-update disabled), so the permissions you
+grant it never collide with a released copy of Cotabby you have installed, and your Accessibility
+grant survives rebuilds. See [Run](#run).
 
 ## The Xcode Project Is Generated
 
@@ -136,11 +136,11 @@ launch the app locally.
 
 From Xcode:
 
-1. Select the **Cotabby Dev** scheme (see [Local Setup](#local-setup) for why).
+1. Select the **Tako Tab** scheme (see [Local Setup](#local-setup) for why).
 2. Choose your Mac as the run destination.
-3. Build and run. The dev build is named "Cotabby Dev" and has its own menu bar icon.
+3. Build and run. The app is named "Tako Tab" and has its own menu bar icon.
 4. Complete onboarding.
-5. Grant **Accessibility** to "Cotabby Dev" when prompted, and optionally
+5. Grant **Accessibility** to "Tako Tab" when prompted, and optionally
    **Screen Recording** for visual context. These map to the features in
    [README.md](README.md#permissions).
 6. Pick Apple Intelligence if available, or use the Open Source engine with a downloaded GGUF

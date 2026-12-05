@@ -12,14 +12,14 @@ struct PermissionsPaneView: View {
     var body: some View {
         SettingsPaneScaffold(callout: callout) {
             Section("Permissions") {
-                Text("Cotabby needs Accessibility for autocomplete. " +
+                Text("Tako Tab needs Accessibility for autocomplete. " +
                     "Screen Recording is optional and adds on-screen visual context.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
                 SettingsPermissionRow(
                     permission: .accessibility,
-                    description: "Lets Cotabby see which text field has focus, read its contents " +
+                    description: "Lets Tako Tab see which text field has focus, read its contents " +
                         "so it knows what to continue, and notice your typing and accept keys.",
                     granted: permissionManager.accessibilityGranted,
                     permissionGuidanceController: permissionGuidanceController
@@ -28,7 +28,7 @@ struct PermissionsPaneView: View {
 
                 SettingsPermissionRow(
                     permission: .screenRecording,
-                    description: "Optional. Lets Cotabby screenshot the focused window for extra " +
+                    description: "Optional. Lets Tako Tab screenshot the focused window for extra " +
                         "context. Without it, suggestions still work, but screen context is unavailable.",
                     granted: permissionManager.screenRecordingGranted,
                     permissionGuidanceController: permissionGuidanceController
@@ -55,7 +55,7 @@ struct PermissionsPaneView: View {
         }
         return SettingsPaneCallout(
             tone: .warning,
-            message: "Cotabby needs more access to run. Grant the permissions below to enable autocomplete."
+            message: "Tako Tab needs more access to run. Grant the permissions below to enable autocomplete."
         )
     }
 

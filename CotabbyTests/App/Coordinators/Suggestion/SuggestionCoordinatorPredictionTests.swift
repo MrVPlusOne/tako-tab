@@ -46,7 +46,7 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
 
         rig.coordinator.schedulePrediction()
 
-        XCTAssertEqual(rig.coordinator.state, .disabled("Cotabby is disabled in TestApp."))
+        XCTAssertEqual(rig.coordinator.state, .disabled("Tako Tab is disabled in TestApp."))
         XCTAssertTrue(rig.engine.requests.isEmpty)
         // The hard-disable path tears down the field-scoped OCR session too.
         XCTAssertEqual(rig.visualContext.cancelCount, 1)
@@ -356,7 +356,7 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         // With a real blocker present the same call must keep predictions disabled.
         rig.coordinator.settingsSnapshot = CotabbyTestFixtures.settingsSnapshot(isGloballyEnabled: false)
         rig.coordinator.reconcileWithCurrentEnvironment()
-        XCTAssertEqual(rig.coordinator.state, .disabled("Cotabby is turned off."))
+        XCTAssertEqual(rig.coordinator.state, .disabled("Tako Tab is turned off."))
     }
 
     func test_disablePredictions_preservingVisualContext_keepsTheOCRSessionAlive() {
@@ -603,27 +603,27 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
     func test_disablePredictions_repeatedReasonSkipsTheRedundantTeardown() async {
         let rig = retained(makeCoordinatorRig())
 
-        rig.coordinator.disablePredictions(reason: "Cotabby is disabled in TestApp.")
-        rig.coordinator.disablePredictions(reason: "Cotabby is disabled in TestApp.")
+        rig.coordinator.disablePredictions(reason: "Tako Tab is disabled in TestApp.")
+        rig.coordinator.disablePredictions(reason: "Tako Tab is disabled in TestApp.")
         XCTAssertEqual(
             rig.visualContext.cancelCount,
             1,
             "Every keystroke in a blocked field routes here; the second call must be a no-op"
         )
 
-        rig.coordinator.disablePredictions(reason: "Cotabby is turned off.")
+        rig.coordinator.disablePredictions(reason: "Tako Tab is turned off.")
         XCTAssertEqual(rig.visualContext.cancelCount, 2, "A new reason is a real transition")
-        XCTAssertEqual(rig.coordinator.state, .disabled("Cotabby is turned off."))
+        XCTAssertEqual(rig.coordinator.state, .disabled("Tako Tab is turned off."))
         await rig.coordinator.awaitCachedGenerationContextResetIfNeeded()
         XCTAssertEqual(rig.engine.resetCount, 1, "Superseded resets are cancelled; only the newest barrier runs")
     }
 
     func test_disablePredictions_sameReasonStillTearsDownAVisibleSession() {
         let rig = retained(makeCoordinatorRig())
-        rig.coordinator.disablePredictions(reason: "Cotabby is disabled in TestApp.")
+        rig.coordinator.disablePredictions(reason: "Tako Tab is disabled in TestApp.")
         startVisibleSession(in: rig)
 
-        rig.coordinator.disablePredictions(reason: "Cotabby is disabled in TestApp.")
+        rig.coordinator.disablePredictions(reason: "Tako Tab is disabled in TestApp.")
 
         XCTAssertNil(rig.interactionState.activeSession)
         XCTAssertFalse(rig.coordinator.overlayState.isVisible)

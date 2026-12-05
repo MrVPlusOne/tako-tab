@@ -80,7 +80,7 @@ struct SettingsSidebarView: View {
     /// search field. The top padding clears the title bar.
     private var appHeader: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("Cotabby")
+            Text("Tako Tab")
                 .font(.title3.weight(.semibold))
             if let version = Bundle.main.cotabbyDisplayVersion {
                 Text(version)
@@ -101,7 +101,7 @@ struct SettingsSidebarView: View {
             Divider()
 
             Button(action: onQuit) {
-                Label("Quit Cotabby", systemImage: "power")
+                Label("Quit Tako Tab", systemImage: "power")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)

@@ -4,7 +4,7 @@ import Security
 /// Stores the optional endpoint bearer token in the user's Keychain.
 ///
 /// The settings model owns this service for the app lifetime. The service name includes the bundle
-/// identifier so Cotabby and Cotabby Dev do not silently share credentials, and the token is never
+/// identifier so Cotabby and Tako Tab do not silently share credentials, and the token is never
 /// copied into UserDefaults or diagnostic logs.
 @MainActor
 final class KeychainOpenAICompatibleCredentialStore: OpenAICompatibleCredentialStoring {

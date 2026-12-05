@@ -42,7 +42,7 @@ struct ContextPaneView: View {
     private var livePreviewSection: some View {
         Section("Live preview") {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Type below and Cotabby completes as you go, using the same engine and settings " +
+                Text("Type below and Tako Tab completes as you go, using the same engine and settings " +
                     "it uses everywhere. Press Tab to accept the gray suggestion, Esc to dismiss.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -85,7 +85,7 @@ struct ContextPaneView: View {
         case .appleIntelligence, .llamaOpenSource:
             return "Nothing here is saved or shared; it only exercises the on-device model."
         case .openAICompatible:
-            return "Cotabby doesn't save this text, but like any other field it's sent to your configured endpoint, "
+            return "Tako Tab doesn't save this text, but like any other field it's sent to your configured endpoint, "
                 + "which may keep it."
         }
     }
@@ -153,7 +153,7 @@ struct ContextPaneView: View {
                     "Sent on every suggestion as reference material, not as instructions."
                 )
                 bulletLine(
-                    "Subordinate to Cotabby's base autocomplete rules, so it cannot override " +
+                    "Subordinate to Tako Tab's base autocomplete rules, so it cannot override " +
                         "core behavior."
                 )
                 bulletLine(

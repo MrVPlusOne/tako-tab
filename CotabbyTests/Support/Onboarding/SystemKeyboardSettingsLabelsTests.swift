@@ -22,7 +22,7 @@ final class SystemKeyboardSettingsLabelsTests: XCTestCase {
         XCTAssertEqual(
             SystemKeyboardSettingsLabels.english.turnOffInstruction,
             "In Keyboard settings, choose Text Input \u{203A} Edit\u{2026} and turn off "
-                + "\u{201C}Show inline predictive text\u{201D} so only Cotabby suggests."
+                + "\u{201C}Show inline predictive text\u{201D} so only Tako Tab suggests."
         )
     }
 }

@@ -26,7 +26,7 @@ struct TypingHistorySectionView: View {
             Toggle(isOn: Binding(get: { store.preferences.isRecording }, set: { store.setRecording($0) })) {
                 SettingsRowLabel(
                     title: "Record What I Type",
-                    description: "Saves the text of fields where Cotabby is active, encrypted on this Mac. " +
+                    description: "Saves the text of fields where Tako Tab is active, encrypted on this Mac. " +
                         "Password fields, terminals, and disabled apps are never recorded.",
                     systemImage: "record.circle"
                 )
