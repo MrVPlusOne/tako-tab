@@ -57,6 +57,8 @@ final class SuggestionInteractionState {
         clearSuggestion()
     }
 
+    /// Builds a session from its parts and installs it (see `install`).
+    @discardableResult
     func startSession(
         fullText: String,
         initialVisibleCharacterCount: Int? = nil,
@@ -67,74 +69,78 @@ final class SuggestionInteractionState {
         latency: TimeInterval,
         kind: SuggestionKind = .continuation
     ) -> ActiveSuggestionSession {
-        // The next state of a suggestion already on screen at this caret (a streamed partial
-        // followed by more of it, or by the final result) keeps showing at least what was shown.
-        var shown: Int?
-        if let previous = tracked?.session, previous.consumedCharacterCount == 0, !previous.kind.isCorrection,
-           previous.baseContext.precedingText == liveContext.precedingText,
-           fullText.hasPrefix(previous.fullText.prefix(previous.shownEnd)) {
-            shown = previous.shownEnd
-        }
-        let session = ActiveSuggestionSession(
+        install(ActiveSuggestionSession(
             baseContext: liveContext,
             fullText: fullText,
             initialVisibleCharacterCount: initialVisibleCharacterCount,
             length: length,
             tokens: tokens,
             isOpen: isOpen,
-            shownCharacterCount: shown,
             latency: latency,
             kind: kind
-        )
-        tracked = TrackedSession(session: session, lag: .settled)
-        return session
+        ))
     }
 
-    /// Adds a monotonic prediction extension without restarting an interaction already in flight.
-    /// The coordinator captures the expected session before async lookahead; equality rejects an
-    /// answer for an old anchor or consumed position. The existing publication lag remains
-    /// valid because no characters before the extended suffix change.
-    func extendPrediction(
-        fullText: String,
-        expectedSession: ActiveSuggestionSession
-    ) -> ActiveSuggestionSession? {
-        guard let activeSession,
-              activeSession == expectedSession,
-              let extendedSession = activeSession.extendingPrediction(to: fullText) else {
-            return nil
+    /// Makes `session` the active session. This is the one place the rule "a suggestion never shows
+    /// less than it showed" lives: when `session` continues the suggestion on screen (see
+    /// `continuesShownText`), it shows at least everything shown so far, wherever its caret is. That
+    /// covers every way a suggestion grows or is answered again: the next partial or the final result,
+    /// a refill, a stream's final result after the user typed into it, and a lookahead answer rebased
+    /// to a moved caret. A piece that looked whole can become the start of a longer one once more text
+    /// arrives ("tomorrow." before ". I'll", "<http" before "://…"), and without this the ghost
+    /// dropped its end. The publication lag carries over when the anchor and typed position are
+    /// unchanged; it was measured for exactly that session.
+    @discardableResult
+    func install(_ session: ActiveSuggestionSession) -> ActiveSuggestionSession {
+        guard let previous = tracked?.session, let shownEnd = shownEnd(of: previous, continuedBy: session) else {
+            tracked = TrackedSession(session: session, lag: .settled)
+            return session
         }
-        tracked?.session = extendedSession
-        return extendedSession
+        let installed = session.showing(atLeast: shownEnd)
+        let keepsLag = previous.baseContext == session.baseContext
+            && previous.consumedCharacterCount == session.consumedCharacterCount
+        tracked = TrackedSession(session: installed, lag: keepsLag ? publicationLag : .settled)
+        return installed
     }
 
-    /// Appends a refill: text decoded after the whole buffer of the session that asked for it. The
-    /// user may have accepted or typed through part of that session meanwhile, so it matches by
-    /// anchor and buffer rather than by equality; the consumed position and publication lag stay.
-    func appendRefill(
-        _ text: String, tokens: [SuggestionToken], isOpen: Bool, to requestedSession: ActiveSuggestionSession
+    /// True when `session` keeps every word on screen: nothing is shown in its writing session, or
+    /// it continues what is. A streamed partial that does not is late or rewritten and is skipped.
+    func continuesShownText(_ session: ActiveSuggestionSession) -> Bool {
+        guard let previous = tracked?.session, !previous.kind.isCorrection,
+              session.baseContext.sessionIdentity.continues(previous.baseContext.sessionIdentity) else { return true }
+        return shownEnd(of: previous, continuedBy: session) != nil
+    }
+
+    /// Replaces the active session, while it is still the suggestion `requested` names (same anchor and
+    /// buffer, wherever the user has typed or accepted to since), with what `update` makes of it.
+    /// Refills, prepared following words and a stream's final result grow a suggestion this way.
+    @discardableResult
+    func update(
+        _ requested: ActiveSuggestionSession, _ update: (ActiveSuggestionSession) -> ActiveSuggestionSession?
     ) -> ActiveSuggestionSession? {
-        guard let activeSession,
-              activeSession.baseContext == requestedSession.baseContext,
-              activeSession.fullText == requestedSession.fullText,
-              let extendedSession = activeSession.extendingPrediction(
-                  to: activeSession.fullText + text, addedTokens: tokens, isOpen: isOpen
-              ) else {
-            return nil
-        }
-        tracked?.session = extendedSession
-        return extendedSession
+        guard let activeSession, activeSession.baseContext == requested.baseContext,
+              activeSession.fullText == requested.fullText, let updated = update(activeSession) else { return nil }
+        return install(updated)
     }
 
-    /// Replaces the active session with `extended`, the same suggestion grown in place (same anchor
-    /// and typed position, a longer buffer), keeping the publication lag. False when the active
-    /// session is no longer `session` or `extended` would change any text already there.
-    func replaceExtending(_ session: ActiveSuggestionSession, with extended: ActiveSuggestionSession) -> Bool {
-        guard let activeSession, activeSession.baseContext == session.baseContext,
-              activeSession.fullText == session.fullText,
-              extended.baseContext == session.baseContext, extended.fullText.hasPrefix(session.fullText),
-              extended.consumedCharacterCount == activeSession.consumedCharacterCount else { return false }
-        tracked?.session = extended
-        return true
+    /// Appends `text` to the buffer of the suggestion `requested` names (see `update`).
+    @discardableResult
+    func append(
+        _ text: String, tokens: [SuggestionToken]? = nil, isOpen: Bool? = nil, to requested: ActiveSuggestionSession
+    ) -> ActiveSuggestionSession? {
+        update(requested) { $0.extendingPrediction(to: $0.fullText + text, addedTokens: tokens, isOpen: isOpen) }
+    }
+
+    /// The end of what `previous` shows, counted in `session`'s text, when `session` continues it: the
+    /// same writing session, neither a correction, the caret of `session` within or at the end of the
+    /// shown text, and the text after that caret starting with the rest of it. Nil otherwise.
+    private func shownEnd(of previous: ActiveSuggestionSession, continuedBy session: ActiveSuggestionSession) -> Int? {
+        guard !previous.kind.isCorrection, !session.kind.isCorrection,
+              session.baseContext.sessionIdentity.continues(previous.baseContext.sessionIdentity) else { return nil }
+        let shown = previous.baseContext.precedingText + previous.fullText.prefix(previous.shownEnd)
+        let anchor = session.baseContext.precedingText
+        guard shown.hasPrefix(anchor), (anchor + session.fullText).hasPrefix(shown) else { return nil }
+        return shown.count - anchor.count
     }
 
     /// A conversation switch invalidates work even when both composers contain identical text.

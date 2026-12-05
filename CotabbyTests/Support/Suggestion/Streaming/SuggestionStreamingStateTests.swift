@@ -24,11 +24,9 @@ final class SuggestionStreamingStateTests: XCTestCase {
         var state = SuggestionStreamingState()
         XCTAssertTrue(state.enqueue(result(text: " old"), workID: 1))
 
-        state.recordRendered(" old")
         state.spellingAssessments["world"] = .known
         state.beginGeneration()
 
-        XCTAssertNil(state.renderedText)
         XCTAssertNil(state.pendingPartial)
         XCTAssertTrue(state.spellingAssessments.isEmpty)
         XCTAssertTrue(state.isDrainScheduled)
@@ -42,27 +40,15 @@ final class SuggestionStreamingStateTests: XCTestCase {
     func test_clearSessionLetsAlreadyScheduledEmptyDrainSelfHeal() {
         var state = SuggestionStreamingState()
         state.enqueue(result(text: " pending"), workID: 4)
-        state.recordRendered(" pending")
         state.spellingAssessments["wrold"] = .correctableTypo
 
         state.clearSession()
 
-        XCTAssertNil(state.renderedText)
         XCTAssertNil(state.pendingPartial)
         XCTAssertTrue(state.spellingAssessments.isEmpty)
         XCTAssertTrue(state.isDrainScheduled)
         XCTAssertNil(state.drain())
         XCTAssertFalse(state.isDrainScheduled)
-    }
-
-    func test_renderedTextOnlyAdmitsStrictMonotonicExtensions() {
-        var state = SuggestionStreamingState()
-
-        XCTAssertTrue(state.canRender(" wor"))
-        state.recordRendered(" wor")
-        XCTAssertTrue(state.canRender(" world"))
-        XCTAssertFalse(state.canRender(" wor"))
-        XCTAssertFalse(state.canRender(" wild"))
     }
 
     func test_eachDrainReopensSchedulingForTheNextPartial() throws {
@@ -76,23 +62,6 @@ final class SuggestionStreamingStateTests: XCTestCase {
         // Once the scheduled callback has run, the next partial needs a fresh drain.
         XCTAssertTrue(state.enqueue(result(text: " world"), workID: 1))
         XCTAssertTrue(state.isDrainScheduled)
-    }
-
-    func test_resetRenderedTextRebasesMonotonicityWithoutDroppingPendingWork() {
-        // Typing through the ghost moves the anchor: the remaining tail is shorter than what was
-        // rendered, yet it must be renderable at the new caret.
-        var state = SuggestionStreamingState()
-        state.enqueue(result(text: " world again"), workID: 3)
-        state.recordRendered(" world again")
-        XCTAssertFalse(state.canRender(" again"))
-
-        state.resetRenderedText()
-
-        XCTAssertNil(state.renderedText)
-        XCTAssertTrue(state.canRender(" again"))
-        XCTAssertTrue(state.isDrainScheduled)
-        XCTAssertEqual(state.pendingPartial?.workID, 3)
-        XCTAssertFalse(state.isFinalized)
     }
 
     func test_clearSessionRejectsLatePartialsUntilTheNextGeneration() {

@@ -73,7 +73,8 @@ final class LlamaTypingSessionEvalTests: XCTestCase {
 private final class TypingSessionProbe {
     var measurement: TypingSessionStepMeasurement
     var isCurrent = true
-    var streaming = SuggestionStreamingState()
+    /// The text shown so far for this revision.
+    var shown: String?
 
     nonisolated deinit {}
 
@@ -98,9 +99,10 @@ private final class TypingSessionProbe {
             if final { measurement.recordHidden() }
             return
         case let .show(text, _):
-            guard final || streaming.canRender(text) else { return }
+            // A streamed partial shows only when it extends what is shown (the session's rule).
+            guard final || shown.map({ text.count > $0.count && text.hasPrefix($0) }) ?? true else { return }
             if final { measurement.finalVisibleMilliseconds = milliseconds }
-            streaming.recordRendered(text)
+            shown = text
             measurement.recordVisible(text, at: milliseconds)
         }
     }

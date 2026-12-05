@@ -36,9 +36,6 @@ extension SuggestionCoordinator {
               candidate.append(characters, in: raw, at: ProcessInfo.processInfo.systemUptime) else { return false }
         typingPrediction = candidate
         cancelDelayedStreamPresentation()
-        // A previous partial was measured from an earlier caret. Reset only display monotonicity;
-        // request identity and the finalization guard must survive the user's matching letters.
-        suggestionStreamingState.resetRenderedText()
         scheduleTypingPredictionExpiry()
         schedulePredictionAfterHostPublishDelay()
         logStage("typing-prediction-retained", workID: currentWorkID,

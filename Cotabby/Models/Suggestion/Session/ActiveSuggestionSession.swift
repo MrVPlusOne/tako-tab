@@ -27,11 +27,9 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     /// streaming): its last word may be cut off, so the window does not offer it yet.
     let isOpen: Bool
     let consumedCharacterCount: Int
-    /// Absolute end of the text the ghost has already shown, carried when the buffer grows or the
-    /// caret advances. The window never offers less than that: a piece that looked whole can turn
-    /// into the start of a longer one once more text arrives ("tomorrow." before ". I'll",
-    /// "<http" before "://…"), and without this floor the ghost dropped its end while streaming
-    /// or after a refill (the ghost keyboard test, Dec 4).
+    /// Absolute end of the text the ghost has already shown, carried by every derived session and by
+    /// `SuggestionInteractionState.install` into the next one of the same suggestion. The window never
+    /// offers less than that.
     let shownCharacterCount: Int?
     let latency: TimeInterval
     /// `.continuation` for normal forward suggestions; `.correction(typoWord:)` when the session
@@ -122,6 +120,23 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         let unit = SuggestionUnits.next(in: String(fullText.dropFirst(visibleEnd)))
         guard !unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         return SuggestionWindow.tokenCount(tokens, from: consumedCharacterCount, to: visibleEnd + unit.count) > length.tokenLimit
+    }
+
+    /// The same session showing at least `count` characters of its buffer from its start (the floor
+    /// `SuggestionInteractionState.install` carries over).
+    func showing(atLeast count: Int) -> ActiveSuggestionSession {
+        ActiveSuggestionSession(
+            baseContext: baseContext,
+            fullText: fullText,
+            initialVisibleCharacterCount: initialVisibleCharacterCount,
+            length: length,
+            tokens: tokens,
+            isOpen: isOpen,
+            consumedCharacterCount: consumedCharacterCount,
+            shownCharacterCount: max(shownCharacterCount ?? 0, count),
+            latency: latency,
+            kind: kind
+        )
     }
 
     /// Returns a new session advanced by the accepted or typed character count.

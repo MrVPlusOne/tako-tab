@@ -695,9 +695,6 @@ extension SuggestionCoordinator {
             return true
         }
 
-        if keptTypingPrediction {
-            suggestionStreamingState.recordRendered(advancedSession.remainingText)
-        }
         state = .ready
         refillIfRunningLow(advancedSession)
         if isHoldingForHostMarkedText {

@@ -133,7 +133,7 @@ extension SuggestionCoordinator {
             // model's own last token like any suggestion; without it they end the buffer.
             let extended: ActiveSuggestionSession?
             if let continuation = prepared.continuation {
-                extended = interactionState.appendRefill(
+                extended = interactionState.append(
                     text, tokens: SuggestionToken.spans(for: text, from: prepared.modelTokens), isOpen: true, to: active
                 )
                 if let extended {
@@ -141,7 +141,7 @@ extension SuggestionCoordinator {
                     refillIfRunningLow(extended)
                 }
             } else {
-                extended = interactionState.extendPrediction(fullText: active.fullText + text, expectedSession: active)
+                extended = interactionState.append(text, to: active)
             }
             guard let extended else { return }
             cancelPreparedContinuation()

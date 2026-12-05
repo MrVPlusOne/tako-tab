@@ -370,7 +370,7 @@ extension SuggestionCoordinator {
             return
         }
         let shownBefore = interactionState.activeSession?.remainingText
-        guard let extended = interactionState.appendRefill(
+        guard let extended = interactionState.append(
             result.text, tokens: SuggestionToken.spans(for: result.text, from: result.tokens),
             isOpen: result.reachedTokenLimit, to: session
         ) else { return }
@@ -679,23 +679,20 @@ extension SuggestionCoordinator {
             }
             return
         }
-        let buffered = bufferedCompletionText(spacedText, visibleText: text, context: liveContext, isFinal: false)
-        let candidate = ActiveSuggestionSession(baseContext: liveContext, fullText: buffered,
-            initialVisibleCharacterCount: wordOnly ? text.count : nil, length: suggestionLength,
-            tokens: SuggestionToken.spans(for: buffered, from: presentedPartial.tokens),
-            isOpen: !settingsSnapshot.streamSuggestionsWhileGenerating, latency: partial.latency)
-        let visible = candidate.remainingText
-        let growsBuffer = interactionState.activeSession.map {
-            $0.remainingText == visible && buffered.count > $0.fullText.count && buffered.hasPrefix($0.fullText)
-        } ?? false
-        guard suggestionStreamingState.canRender(visible) || growsBuffer else { return }
-        let session = startCompletionSession(prediction: spacedText, visibleText: text, context: liveContext,
+        let candidate = completionSession(prediction: spacedText, visibleText: text, context: liveContext,
             latency: partial.latency, isFinal: false, wordEndingOnly: wordOnly, modelTokens: presentedPartial.tokens)
+        // A partial never takes back a word on screen. Partials hop to the main actor as independent
+        // tasks, so an older, shorter one can land after a longer one, and the normalizer may rewrite a
+        // fragment; either is skipped, and the next partial or the final result follows. One that would
+        // show nothing yet starts no session.
+        guard interactionState.continuesShownText(candidate),
+              !candidate.remainingText.isEmpty || interactionState.activeSession != nil else { return }
+        let session = interactionState.install(candidate)
         // A typing candidate rebases its own stream over matching keys; only a stream without one
         // needs its first word kept alive (`extendStreamedSession`).
         streamedSessionWorkID = typingPrediction == nil ? workID : nil
-        if growsBuffer { return }
-        suggestionStreamingState.recordRendered(session.remainingText)
+        // Usually only the hidden buffer grew: leave the ghost as it is.
+        if case let .visible(shown, _, _) = overlayState, shown == session.remainingText { return }
         presentSessionOverlay(session, context: liveContext)
     }
 
@@ -1114,13 +1111,14 @@ extension SuggestionCoordinator {
             return true
         }
         let isOpen = result.reachedTokenLimit
-        let extended = ActiveSuggestionSession(
-            baseContext: session.baseContext, fullText: fullText,
-            initialVisibleCharacterCount: wordOnly || visible != fullText ? visible.count : nil, length: suggestionLength,
-            tokens: SuggestionToken.spans(for: fullText, from: result.tokens), isOpen: isOpen,
-            consumedCharacterCount: session.consumedCharacterCount, latency: result.latency, kind: session.kind
-        )
-        guard interactionState.replaceExtending(session, with: extended) else { return false }
+        guard let extended = interactionState.update(session, { active in
+            ActiveSuggestionSession(
+                baseContext: active.baseContext, fullText: fullText,
+                initialVisibleCharacterCount: wordOnly || visible != fullText ? visible.count : nil, length: suggestionLength,
+                tokens: SuggestionToken.spans(for: fullText, from: result.tokens), isOpen: isOpen,
+                consumedCharacterCount: active.consumedCharacterCount, latency: result.latency, kind: active.kind
+            )
+        }) else { return false }
         if isOpen, let continuation = result.continuation { refillSource = (fullText, continuation) }
         latestGenerationNumber = liveContext.generation
         state = .ready

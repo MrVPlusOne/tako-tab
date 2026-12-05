@@ -313,7 +313,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
             liveContext: FocusedInputContext(snapshot: snapshot, generation: 1), latency: 0
         )
         let typed = try XCTUnwrap(state.advanceIfTypedCharactersMatch(" w", expectedSession: session))
-        let extended = try XCTUnwrap(state.extendPrediction(fullText: " world again", expectedSession: typed))
+        let extended = try XCTUnwrap(state.append(" again", to: typed))
 
         XCTAssertEqual(extended.remainingText, "orld")
         XCTAssertEqual(extended.predictedRemainingText, "orld again")
@@ -332,9 +332,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         _ = state.commitAcceptedChunk(" world", session: session)
         let accepted = try XCTUnwrap(state.activeSession)
 
-        let extended = try XCTUnwrap(state.extendPrediction(
-            fullText: " world again today", expectedSession: accepted
-        ))
+        let extended = try XCTUnwrap(state.append(" today", to: accepted))
 
         XCTAssertEqual(extended.remainingText, " again today")
         XCTAssertEqual(state.publicationLag, .awaitingSyntheticInsert(consumedCount: 6))
@@ -421,25 +419,87 @@ final class SuggestionInteractionStateTests: XCTestCase {
         XCTAssertGreaterThan(state.materializeContext(from: snapshot).generation, context.generation)
     }
 
-    func test_extendPredictionWithoutAnActiveSessionIsRejected() {
+    func test_appendWithoutAnActiveSessionIsRejected() {
         let state = makeState()
         let orphan = CotabbyTestFixtures.activeSession(fullText: " world")
 
-        XCTAssertNil(state.extendPrediction(fullText: " world again", expectedSession: orphan))
+        XCTAssertNil(state.append(" again", to: orphan))
         XCTAssertNil(state.activeSession)
     }
 
-    func test_predictionExtensionRejectsRevisionsAndAnOutdatedExpectedSession() throws {
+    /// A refill or prepared words grow the suggestion that asked for them, wherever the user has typed
+    /// to since, and nothing else.
+    func test_appendFollowsTypingButNotAnotherSuggestion() throws {
         let state = makeState()
         let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello")
-        let session = state.startSession(
-            fullText: " world", liveContext: FocusedInputContext(snapshot: snapshot, generation: 1), latency: 0
-        )
-        XCTAssertNil(state.extendPrediction(fullText: " there", expectedSession: session))
+        let context = FocusedInputContext(snapshot: snapshot, generation: 1)
+        let session = state.startSession(fullText: " world", liveContext: context, latency: 0)
+        let other = ActiveSuggestionSession(baseContext: context, fullText: " there", latency: 0)
+        XCTAssertNil(state.append(" again", to: other))
         _ = try XCTUnwrap(state.advanceIfTypedCharactersMatch(" ", expectedSession: session))
 
-        XCTAssertNil(state.extendPrediction(fullText: " world again", expectedSession: session))
-        XCTAssertEqual(state.activeSession?.fullText, " world")
+        let extended = try XCTUnwrap(state.append(" again", to: session))
+        XCTAssertEqual(extended.fullText, " world again")
+        XCTAssertEqual(extended.consumedCharacterCount, 1)
+    }
+
+    // MARK: - Shown text only grows
+
+    /// "tomorrow." shown, then the buffer grows into ". I'll go": the window alone would stop before
+    /// ". I'll", which does not fit the limit, but the shown period stays.
+    func test_installKeepsWhatIsShownWhenTheSuggestionGrows() {
+        let state = makeState()
+        let context = CotabbyTestFixtures.focusedInputContext(precedingText: "See you")
+        let length = SuggestionLength(tokenLimit: 3)
+        let first = state.startSession(
+            fullText: " tomorrow.", length: length, tokens: tokens([" tom", "orrow", "."]), liveContext: context, latency: 0
+        )
+        XCTAssertEqual(first.remainingText, " tomorrow.")
+
+        let grown = state.install(ActiveSuggestionSession(
+            baseContext: context, fullText: " tomorrow. I'll", length: length,
+            tokens: tokens([" tom", "orrow", ".", " I", "'ll"]), latency: 0
+        ))
+        XCTAssertEqual(grown.remainingText, " tomorrow.")
+    }
+
+    /// The same suggestion answered again at a caret the user has typed to keeps what was shown.
+    func test_installKeepsWhatIsShownAtAMovedCaret() throws {
+        let state = makeState()
+        let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "See you")
+        let length = SuggestionLength(tokenLimit: 3)
+        let session = state.startSession(
+            fullText: " tomorrow.", length: length, tokens: tokens([" tom", "orrow", "."]),
+            liveContext: FocusedInputContext(snapshot: snapshot, generation: 1), latency: 0
+        )
+        _ = try XCTUnwrap(state.advanceIfTypedCharactersMatch(" t", expectedSession: session))
+
+        let moved = CotabbyTestFixtures.focusedInputContext(precedingText: "See you t")
+        let rebased = state.install(ActiveSuggestionSession(
+            baseContext: moved, fullText: "omorrow. I'll", length: length,
+            tokens: tokens(["omorrow", ".", " I", "'ll"]), latency: 0
+        ))
+        XCTAssertEqual(rebased.remainingText, "omorrow.")
+    }
+
+    /// A late or rewritten partial does not continue what is shown; a different suggestion starts over.
+    func test_continuesShownTextRejectsShorterAndRewrittenText() {
+        let state = makeState()
+        let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello")
+        state.startSession(fullText: " world", liveContext: context, latency: 0)
+        for (text, continues) in [(" world again", true), (" world", true), (" wor", false), (" wild", false),
+                                  (" worl\u{301}d", false)] {
+            XCTAssertEqual(
+                state.continuesShownText(ActiveSuggestionSession(baseContext: context, fullText: text, latency: 0)),
+                continues, text
+            )
+        }
+        let replaced = state.install(ActiveSuggestionSession(baseContext: context, fullText: " there", latency: 0))
+        XCTAssertEqual(replaced.remainingText, " there")
+    }
+
+    private func tokens(_ pieces: [String]) -> [SuggestionToken] {
+        pieces.map { SuggestionToken(characterCount: $0.count) }
     }
 
     func test_startSessionStoresActiveSessionAndClearsPendingInsertionSentinel() {

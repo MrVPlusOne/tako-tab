@@ -35,15 +35,27 @@ extension SuggestionCoordinator {
                                 latency: TimeInterval, isFinal: Bool, wordEndingOnly: Bool = false,
                                 modelTokens: [GenerationTrace.Token] = [],
                                 reachedTokenLimit: Bool = false) -> ActiveSuggestionSession {
+        interactionState.install(completionSession(
+            prediction: prediction, visibleText: visibleText, context: context, latency: latency, isFinal: isFinal,
+            wordEndingOnly: wordEndingOnly, modelTokens: modelTokens, reachedTokenLimit: reachedTokenLimit
+        ))
+    }
+
+    /// The session `startCompletionSession` installs, without installing it.
+    func completionSession(prediction: String, visibleText: String, context: FocusedInputContext,
+                           latency: TimeInterval, isFinal: Bool, wordEndingOnly: Bool = false,
+                           modelTokens: [GenerationTrace.Token] = [],
+                           reachedTokenLimit: Bool = false) -> ActiveSuggestionSession {
         let fullText = bufferedCompletionText(prediction, visibleText: visibleText, context: context, isFinal: isFinal)
         // A partial is still growing unless streaming shows its words as they form; a final result
         // may continue only if it ran to the budget and nothing after the seam check was dropped.
         let isOpen = isFinal ? reachedTokenLimit && fullText == prediction : !settingsSnapshot.streamSuggestionsWhileGenerating
-        return interactionState.startSession(fullText: fullText,
+        return ActiveSuggestionSession(
+            baseContext: context, fullText: fullText,
             initialVisibleCharacterCount: wordEndingOnly || fullText != visibleText ? visibleText.count : nil,
-            length: suggestionLength,
-            tokens: SuggestionToken.spans(for: fullText, from: modelTokens),
-            isOpen: isOpen, liveContext: context, latency: latency)
+            length: suggestionLength, tokens: SuggestionToken.spans(for: fullText, from: modelTokens),
+            isOpen: isOpen, latency: latency
+        )
     }
 
     /// The configured window: the settings' token limit.
