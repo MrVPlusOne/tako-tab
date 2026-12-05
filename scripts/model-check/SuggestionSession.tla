@@ -71,7 +71,9 @@ CONSTANTS
     EnterFixNeedsHold, \* ... but only while a marked-text hold is on (the shipped fix)
     FixImeSpace,       \* Space that picks a candidate is not a typed space for the ghost
     FixReleaseAwait,   \* the end of a marked-text hold waits for keys still in transit
-    FixHoldBlocksPresent \* no path shows a ghost during a marked-text hold (refills included)
+    FixHoldBlocksPresent, \* no path shows a ghost during a marked-text hold (refills included)
+    ContentPlacement   \* one rule decides where a result fits, by its text and the keys still in
+                       \* transit (SuggestionPlacement, TextInTransit); replaces the speculative bet
 
 VARIABLES
     field,   \* the field's text before the caret as the user sees it
@@ -358,6 +360,8 @@ Init ==
          hold |-> FALSE,           \* isHoldingForHostMarkedText
          dm |-> <<>>,              \* SuggestionDismissalMemory: [pre, target] entries
          nothing |-> NoText,       \* the text whose last generation had nothing to show
+         tit |-> [path |-> <<>>, unk |-> FALSE, before |-> <<>>, after |-> <<>>],  \* TextInTransit
+         parked |-> [on |-> FALSE],  \* a result waiting for the host to publish its text
          replay |-> FALSE          \* the publish poll replays a parked result
        ]
     /\ hist = [tabs |-> 0, typed |-> 0, viol |-> "none", hostTabs |-> 0, notes |-> {}, last |-> "none"]
@@ -396,12 +400,85 @@ Materialize(k, t) ==
 CancelWork(k) ==
     [k EXCEPT !.deb = FALSE, !.dec = NoDecode, !.pq = NoPartial, !.poll = NoPoll,
               !.swid = IF k.swid \in {"cur", "typ"} THEN "stale" ELSE k.swid,
-              !.bet = [k |-> "idle"], !.replay = FALSE, !.typ = NoTyp, !.dl = [on |-> FALSE]]
+              !.bet = [k |-> "idle"], !.replay = FALSE, !.typ = NoTyp, !.dl = [on |-> FALSE],
+              !.parked = [on |-> FALSE]]
+
+\* TextInTransit: the texts the field will pass through as the keys and inserts the event tap
+\* saw publish (`path`, oldest first), or an edit whose result no key tells (Return, a candidate)
+\* still to show (`unk`: the texts before it, and the keys typed after it, NoText when unknown).
+NoTit == [path |-> <<>>, unk |-> FALSE, before |-> <<>>, after |-> <<>>]
+\* Where `live` is on `path`: equal to an entry, or between it and the next. 0 when not on it.
+TitPos(live, path) ==
+    LET ok == {i \in 1..Len(path) : path[i] = live
+                 \/ (i < Len(path) /\ IsPrefix(path[i], live) /\ IsPrefix(live, path[i + 1])
+                     /\ Len(live) < Len(path[i + 1]))}
+    IN IF ok = {} THEN 0 ELSE CHOOSE i \in ok : \A j \in ok : i <= j
+TitRebase(t, pub) == IF t.path = <<>> \/ TitPos(pub, t.path) = 0 THEN [t EXCEPT !.path = <<pub>>] ELSE t
+TitNote(t, text, pub) ==
+    IF text = <<>> THEN t
+    ELSE IF t.unk THEN [t EXCEPT !.after = IF @ = NoText THEN NoText ELSE @ \o text]
+    ELSE LET t1 == TitRebase(t, pub) IN [t1 EXCEPT !.path = Append(@, @[Len(@)] \o text)]
+TitDelete(t, pub) ==
+    IF t.unk THEN [t EXCEPT !.after = NoText]
+    ELSE LET t1 == TitRebase(t, pub)
+             last == t1.path[Len(t1.path)]
+         IN IF last = <<>> THEN NoTit ELSE [t1 EXCEPT !.path = Append(@, Pre(last, Len(last) - 1))]
+TitUnknown(t, pub) ==
+    IF t.unk THEN [t EXCEPT !.after = NoText]
+    ELSE LET t1 == TitRebase(t, pub)
+         IN [path |-> <<>>, unk |-> TRUE, before |-> t1.path, after |-> <<>>]
+\* The host published `live`.
+TitObserve(t, live) ==
+    IF t.unk
+    THEN IF TitPos(live, t.before) # 0 THEN t                 \* still on the way to the edit
+         ELSE LET a == t.after
+                  shown == IF a = NoText THEN 0
+                           ELSE CHOOSE m \in 0..Len(a) :
+                                  (Len(live) >= m /\ Drop(live, Len(live) - m) = Pre(a, m))
+                                  /\ \A j \in (m + 1)..Len(a) : ~(Len(live) >= j /\ Drop(live, Len(live) - j) = Pre(a, j))
+              IN [path |-> IF a # NoText /\ shown < Len(a) THEN <<live, live \o Drop(a, shown)>> ELSE <<live>>,
+                  unk |-> FALSE, before |-> <<>>, after |-> <<>>]
+    ELSE IF t.path = <<>> THEN t
+    ELSE LET i == TitPos(live, t.path)
+         IN IF i = 0 THEN NoTit ELSE [t EXCEPT !.path = <<live>> \o Drop(@, i)]
+\* TextInTransit.target: published, reads(the text it will read), or unknown.
+Target(t, live) ==
+    LET t2 == TitObserve(t, live)
+    IN IF t2.unk THEN [k |-> "unknown", t |-> <<>>]
+       ELSE IF t2.path = <<>> \/ t2.path[Len(t2.path)] = live THEN [k |-> "published", t |-> <<>>]
+       ELSE [k |-> "reads", t |-> t2.path[Len(t2.path)]]
+InTransit(t, live) == Target(t, live).k # "published"
+
+\* SuggestionPlacement.fit: where `text`, written after `anchor`, belongs. With nothing in
+\* transit, at the live text; otherwise it waits (pending) if it will fit where the caret will be.
+Place(text, anchor, at) ==
+    IF IsPrefix(anchor, at) /\ IsPrefix(Drop(at, Len(anchor)), text)
+    THEN [k |-> "fits", n |-> Len(at) - Len(anchor)] ELSE [k |-> "stale", n |-> 0]
+Fit(text, anchor, live, tgt) ==
+    CASE tgt.k = "published" -> Place(text, anchor, live)
+      [] tgt.k = "reads" -> IF Place(text, anchor, tgt.t).k = "fits" THEN [k |-> "pending", n |-> 0]
+                            ELSE [k |-> "stale", n |-> 0]
+      [] OTHER -> [k |-> "pending", n |-> 0]
+
+\* The text a speculative request is built for: what the field will read, or the snapshot plus
+\* `extra` when nothing is in transit; NoText (no speculation) after an edit of unknown result.
+SpecOpt(k, extra) ==
+    LET tg == Target(k.tit, ax)
+    IN IF ~ContentPlacement THEN ax \o extra
+       ELSE IF tg.k = "reads" THEN tg.t
+       ELSE IF tg.k = "published" THEN ax \o extra
+       ELSE NoText
 
 \* dispatchSpeculativeGeneration: generate now against the text the host is expected to
 \* publish (`opt`); the bet lets the publish poll validate the result by content.
 SpecDispatch(k, opt) ==
-    IF ~Speculation \/ ~ShouldGenerate(opt) THEN k
+    IF ~Speculation \/ opt = NoText \/ ~ShouldGenerate(opt) THEN k
+    ELSE IF ContentPlacement
+    THEN [k EXCEPT !.deb = FALSE, !.pq = NoPartial, !.parked = [on |-> FALSE],
+                   !.swid = IF k.swid \in {"cur", "typ"} THEN "stale" ELSE k.swid,
+                   !.dec = [on |-> TRUE, anchor |-> opt, genOK |-> FALSE, out |-> <<>>,
+                            done |-> FALSE, spec |-> TRUE],
+                   !.phase = "generating", !.fin = FALSE, !.rendered = NoText]
     ELSE LET k1 == Materialize(k, opt)
          IN [k1 EXCEPT !.bet = [k |-> "await", exp |-> opt],
                        !.deb = FALSE, !.pq = NoPartial,
@@ -659,7 +736,7 @@ AcceptWord(k, live) ==
             THEN [k |-> PassThrough(k0), ins |-> <<>>, consumed |-> FALSE,
                   viol |-> IF k.ov.vis THEN "TabLeakedWithGhostShown" ELSE "none"]
             ELSE LET ins == TrimAfter(chunk, IF FixInsertSpace THEN s1.base \o Pre(s1.full, s1.consumed) ELSE live)
-                     k1 == [k0 EXCEPT !.sess = s1, !.lag = r.lag]
+                     k1 == [k0 EXCEPT !.sess = s1, !.lag = r.lag, !.tit = TitNote(k0.tit, ins, live)]
                      adv == Advancing(s1, Len(chunk))
                      waits == Exhausted(adv) /\ IsAwaitingExtension(k1, s1)
                      k2 == IF k1.swid = "cur" /\ SessionTail
@@ -683,7 +760,8 @@ AcceptWord(k, live) ==
                        IF Exhausted(adv) /\ ~waits
                        THEN \* final chunk: retire, keep owning Tab, wait for the publish
                             SchedulePoll(SpecDispatch([Retire(k2) EXCEPT !.armed = ShouldGenerate(live \o ins)],
-                                                      IF FixSpecBase THEN adv.base \o Pre(adv.full, adv.consumed)
+                                                      IF ContentPlacement THEN SpecOpt(k2, ins)
+                                                      ELSE IF FixSpecBase THEN adv.base \o Pre(adv.full, adv.consumed)
                                                       ELSE live \o ins), live)
                        ELSE LET k3 == [k2 EXCEPT !.sess = adv, !.lag = synth, !.pir = TRUE]
                             IN IF Exhausted(adv) THEN WaitForExtension(k3, adv)
@@ -718,7 +796,8 @@ Finish(k) ==
 \* The coordinator's handling of a key whose characters are `ch` (handleInputEvent for a text
 \* mutation). An input method's keys reach it the same way: the event tap sees the key first.
 KeyEvent(ch) ==
-       LET k == [c EXCEPT !.armed = FALSE, !.queued = FALSE]  \* releasePostExhaustionAcceptanceWindow
+       LET k == [c EXCEPT !.armed = FALSE, !.queued = FALSE,  \* releasePostExhaustionAcceptanceWindow
+                          !.tit = TitNote(c.tit, <<ch>>, ax)]  \* noteTextInTransit
            s == k.sess
            t2 == IF k.typ.on THEN TypAppend(k.typ, ch, ax) ELSE NoTyp
            kept == t2.on                                          \* retainTypingPrediction
@@ -751,12 +830,13 @@ KeyEvent(ch) ==
                     LET known == s.base \o Pre(s.full, s.consumed)
                         base == IF IsPrefix(ax, known) THEN known ELSE ax
                         k1 == Invalidate(k)
-                    IN c' = SchedulePoll(IF (FixSpecBase /\ pend # <<>>) \/ AxMarked THEN k1 ELSE SpecDispatch(k1, Append(base, ch)), ax)
+                        opt == IF ContentPlacement THEN SpecOpt(k1, <<ch>>) ELSE Append(base, ch)
+                    IN c' = SchedulePoll(IF (FixSpecBase /\ pend # <<>>) \/ AxMarked THEN k1 ELSE SpecDispatch(k1, opt), ax)
           ELSE IF kept
           THEN c' = kr                                            \* the request lives on
           ELSE \* schedulePredictionForInputWithoutSession
                LET k1 == Retire(CancelWork(k))
-               IN c' = SchedulePoll(IF (FixSpecBase /\ pend # <<>>) \/ AxMarked THEN k1 ELSE SpecDispatch(k1, Append(ax, ch)), ax)
+               IN c' = SchedulePoll(IF (FixSpecBase /\ pend # <<>>) \/ AxMarked THEN k1 ELSE SpecDispatch(k1, SpecOpt(k1, <<ch>>)), ax)
 
 TypeChar(ch) ==
     /\ hist.typed < MaxTyped
@@ -776,7 +856,12 @@ ImeKey(ch) ==
     /\ EditM(Append(field, ch), TRUE, Append(ime.comp, ch))
     /\ UNCHANGED ax
     /\ hist' = [hist EXCEPT !.typed = @ + 1, !.last = "compose"]
-    /\ KeyEvent(ch)
+    /\ IF FixImeSpace /\ ~(c.sess.on /\ PredictedRemaining(c.sess) # <<>> /\ PredictedRemaining(c.sess)[1] = ch)
+       THEN \* handleComposingKey: the spelling is not text; nothing is asked for it
+            LET k == [c EXCEPT !.tit = TitNote(c.tit, <<ch>>, ax)]
+            IN c' = IF k.sess.on THEN Invalidate(k)
+                    ELSE [Retire(CancelWork(k)) EXCEPT !.phase = "idle"]
+       ELSE KeyEvent(ch)
 
 \* handleInputEvent for a dismissal (Return): remember the dismissed suggestion, then retire it;
 \* with no session, clear and go idle. Nothing is scheduled.
@@ -797,10 +882,12 @@ ImeEnter ==
                                /\ (~FixEnterCommit \/ (EnterFixNeedsHold /\ ~c.hold))
                             THEN "EnterCommitDroppedFollowedSuggestion" ELSE "none")
                  EXCEPT !.last = "commit"]
-    /\ c' = IF ~FixEnterCommit \/ (EnterFixNeedsHold /\ ~c.hold) THEN Dismiss(c)
-            ELSE IF EnterFixNeedsHold THEN c                               \* the input method's key
-            ELSE IF c.sess.on \/ c.dec.on \/ c.deb \/ c.poll.on THEN c   \* what follows the text stays
-            ELSE SchedulePoll(c, ax)                                       \* otherwise ask, after the publish
+    /\ LET k == IF FixEnterCommit /\ ~EnterFixNeedsHold THEN c      \* commits letters already noted
+               ELSE [c EXCEPT !.tit = TitUnknown(c.tit, ax)] IN
+       c' = IF ~FixEnterCommit \/ (EnterFixNeedsHold /\ ~k.hold) THEN Dismiss(k)
+            ELSE IF EnterFixNeedsHold THEN k                               \* the input method's key
+            ELSE IF k.sess.on \/ k.dec.on \/ k.deb \/ k.poll.on THEN k   \* what follows the text stays
+            ELSE SchedulePoll(k, ax)                                       \* otherwise ask, after the publish
 
 \* Space picks the menu's Chinese candidate: the composition becomes Han text. The event tap
 \* sees a Space key.
@@ -810,7 +897,8 @@ ImePick ==
     /\ UNCHANGED ax
     /\ hist' = [hist EXCEPT !.last = "commit"]
     /\ IF FixImeSpace
-       THEN c' = SchedulePoll(Invalidate([c EXCEPT !.armed = FALSE, !.queued = FALSE]), ax)
+       THEN c' = SchedulePoll(Invalidate([c EXCEPT !.armed = FALSE, !.queued = FALSE,
+                                               !.tit = TitUnknown(c.tit, ax)]), ax)
        ELSE KeyEvent(" ")
 
 \* The user deletes the last character (a text mutation with no characters): the session
@@ -823,7 +911,7 @@ Backspace ==
     /\ UNCHANGED ax
     /\ ime.comp = <<>>
     /\ hist' = [hist EXCEPT !.typed = @ + 1, !.last = "delete"]
-    /\ LET k == [c EXCEPT !.armed = FALSE, !.queued = FALSE]
+    /\ LET k == [c EXCEPT !.armed = FALSE, !.queued = FALSE, !.tit = TitDelete(c.tit, ax)]
        IN c' = SchedulePoll(IF k.sess.on THEN Invalidate(k) ELSE Retire(CancelWork(k)), ax)
 
 \* Tab. The accept tap routes it to the coordinator only while a ghost shows or the window
@@ -852,13 +940,15 @@ Publish ==
          /\ ax' = pend[n]
          /\ pend' = Drop(pend, n)
          /\ ime' = [ime EXCEPT !.axm = ime.pendm[n], !.pendm = Drop(ime.pendm, n)]
-         /\ c' = IF HostReportsMarked /\ ime.pendm[n]
-                 THEN Hold(c)                          \* updateHostMarkedTextHold
-                 ELSE LET k1 == IF ~c.hold THEN c
-                                ELSE IF c.sess.on THEN [c EXCEPT !.hold = FALSE]
-                                ELSE IF FixReleaseAwait /\ Drop(pend, n) # <<>>
-                                THEN SchedulePoll([c EXCEPT !.hold = FALSE], pend[n])
-                                ELSE Schedule([c EXCEPT !.hold = FALSE])   \* the release asks again
+         /\ LET c0 == [c EXCEPT !.tit = TitObserve(c.tit, pend[n])] IN
+            c' = IF HostReportsMarked /\ ime.pendm[n]
+                 THEN Hold(c0)                         \* updateHostMarkedTextHold
+                 ELSE LET k1 == IF ~c0.hold THEN c0
+                                ELSE IF c0.sess.on THEN [c0 EXCEPT !.hold = FALSE]
+                                ELSE IF (FixReleaseAwait /\ Drop(pend, n) # <<>>)
+                                        \/ (ContentPlacement /\ InTransit(c0.tit, pend[n]))
+                                THEN SchedulePoll([c0 EXCEPT !.hold = FALSE], pend[n])
+                                ELSE Schedule([c0 EXCEPT !.hold = FALSE])   \* the release asks again
                       IN IF k1.typ.on /\ ~TypAccepts(k1.typ, pend[n])
                          THEN RestartTyp(k1, pend[n])           \* handleSupportedSnapshot
                          ELSE ReconcileActive(k1, pend[n])
@@ -880,13 +970,19 @@ WindowExpires ==
     /\ hist' = [hist EXCEPT !.notes = @ \cup (IF c.queued THEN {"QueuedTabExpired"} ELSE {})]
     /\ UNCHANGED <<field, ax, pend, ime>>
 
+\* inFlightRequestCovers: the request in flight (or parked) was built for exactly this text.
+Req(k) == IF k.dec.on THEN k.dec.anchor ELSE IF k.parked.on THEN k.parked.anchor ELSE NoText
+Covers(k) == Req(k) # NoText /\ Fit(<<>>, Req(k), ax, Target(k.tit, ax)) = [k |-> "fits", n |-> 0]
+
 \* pollForHostPublish: once the snapshot moved past the baseline, schedule; at the ceiling
 \* (nothing published), schedule anyway.
 PollTick ==
     /\ c.poll.on
-    /\ SlowHost \/ ax # c.poll.base \/ pend = <<>>
+    /\ SlowHost \/ (ax # c.poll.base /\ ~(ContentPlacement /\ InTransit(c.tit, ax))) \/ pend = <<>>
     /\ FixPollBaseline => pend = <<>>
-    /\ LET k == [c EXCEPT !.poll = NoPoll]
+    /\ LET published == ax # c.poll.base /\ ~(ContentPlacement /\ InTransit(c.tit, ax))
+           k == [c EXCEPT !.poll = NoPoll,
+                          !.tit = IF published THEN c.tit ELSE NoTit]   \* the ceiling gives up on it
            t == k.typ
        IN IF t.on /\ t.typed # <<>> /\ TypAccepts(t, ax)
           THEN \* keepTypingPredictionAfterHostPublish: replay the latest partial at the new caret
@@ -894,6 +990,8 @@ PollTick ==
                     THEN [k EXCEPT !.pq = [on |-> TRUE, out |-> t.lout, genOK |-> FALSE, spec |-> FALSE],
                                    !.drainSched = TRUE]
                     ELSE k
+          ELSE IF ContentPlacement /\ published /\ Covers(k)
+          THEN c' = k                                \* the request in flight was built for this text
           ELSE IF ax # c.poll.base /\ BetPaid(k, ax)
           THEN \* the publish matches the speculation: keep it; replay a parked result
                c' = IF k.bet.k = "parked" THEN [k EXCEPT !.replay = TRUE] ELSE k
@@ -983,13 +1081,26 @@ DrainPartial ==
            \* Without: the live generation, or the bet's own request once the live text reads what
            \* it speculated (coversStreamedPartial).
            reqText == LiveAdjusted(raw, IF t.on THEN t.ctx ELSE live)
-           presented == IF t.on THEN Drop(reqText, Len(t.typed)) ELSE reqText
+           anchor0 == IF c.dec.on THEN c.dec.anchor ELSE live
+           ptg == Target(k.tit, live)
+           pfit == Fit(LiveAdjusted(raw, anchor0), anchor0, live, ptg)
+           pn == IF pfit.k = "fits" THEN pfit.n ELSE 0
+           pok == c.dec.on /\ (pfit.k = "fits"
+                               \/ (ptg.k = "reads" /\ live = anchor0 /\ IsPrefix(live, ptg.t)))
+                  /\ ~(pn > 0 /\ AllSpace(Drop(LiveAdjusted(raw, anchor0), pn)))
+           presented == IF t.on THEN Drop(reqText, Len(t.typed))
+                        ELSE IF ContentPlacement /\ ~(p.genOK /\ live = k.lastSig)
+                        THEN Drop(LiveAdjusted(raw, IF c.dec.on THEN c.dec.anchor ELSE live), pn)
+                        ELSE reqText
            current == p.on /\
                       IF t.on THEN TypPublished(t, live) /\ IsPrefix(t.typed, reqText)
                                    /\ ~(t.typed # <<>> /\ AllSpace(presented))
+                      ELSE IF ContentPlacement THEN (p.genOK /\ live = k.lastSig) \/ pok
                       ELSE (p.genOK /\ live = k.lastSig) \/ (p.spec /\ BetPaid(k, live))
            spaced == LiveAdjusted(presented, live)
-           pspans == IF t.on THEN DropSpans(Spans(p.out), Len(t.typed)) ELSE Spans(p.out)
+           pspans == IF t.on THEN DropSpans(Spans(p.out), Len(t.typed))
+                     ELSE IF ContentPlacement /\ ~(p.genOK /\ live = k.lastSig) THEN DropSpans(Spans(p.out), pn)
+                     ELSE Spans(p.out)
            a0 == k0.sess
        IN IF ~p.on \/ k.fin \/ ~(UnitModule \/ HasCompleteFirstWord(raw)) \/ ~current
           THEN c' = k0
@@ -1081,18 +1192,41 @@ ApplyOut(kin, out, drop, genOK, spec, req) ==
                           k4 == IF FixRefillOnShow THEN RefillIfLow(k3, s2) ELSE k3
                       IN Finish(Flush(IF AxMarked THEN Hold(k4) ELSE Present(k4, Rem(s2), live)))
 
+\* apply(result:) with SuggestionPlacement: the stream's own extension first, then a result for
+\* the live generation as is, else by its text: parked while the field has not published what
+\* it follows, rebased past what the user typed into it, or dropped as stale.
+PlaceOut(kin, out, genOK, req) ==
+    LET text == LiveAdjusted(Concat(out), req)
+        f == Fit(text, req, ax, Target(kin.tit, ax))
+        rawDrop == f.n + (Len(Concat(out)) - Len(text))
+    IN IF (c.swid = "cur" /\ kin.sess.on /\ kin.sess.consumed > 0) \/ (genOK /\ ax = kin.lastSig)
+       THEN ApplyOut(kin, out, 0, genOK, FALSE, req)
+       ELSE IF f.k = "pending"
+       THEN /\ c' = [kin EXCEPT !.parked = [on |-> TRUE, out |-> out, anchor |-> req],
+                                !.fin = TRUE, !.pq = NoPartial]
+            /\ UNCHANGED <<field, pend, ime, hist>>
+       ELSE IF f.k = "fits" /\ f.n > 0 /\ AllSpace(Drop(text, f.n))
+       THEN Finish(Schedule(Retire([kin EXCEPT !.poll = NoPoll])))
+       ELSE IF f.k = "fits"
+       THEN ApplyOut(Materialize([kin EXCEPT !.poll = NoPoll, !.parked = [on |-> FALSE]], ax), out, rawDrop, TRUE, FALSE, req)
+       ELSE ApplyOut(kin, out, 0, FALSE, FALSE, req)                     \* stale-drop
+
 \* apply(result:) for the finished generation.
 ApplyResult ==
     /\ c.dec.on /\ c.dec.done
     /\ LET k == [c EXCEPT !.dec = NoDecode]
            t == c.typ
            text == LiveAdjusted(Concat(c.dec.out), c.dec.anchor)
-       IN IF ~t.on
+       IN IF ~t.on /\ ContentPlacement
+          THEN PlaceOut(k, c.dec.out, c.dec.genOK, c.dec.anchor)
+          ELSE IF ~t.on
           THEN ApplyOut(k, c.dec.out, 0, c.dec.genOK, c.dec.spec, c.dec.anchor)
           \* finishTypingPrediction: the final answer must cover what was typed
           ELSE IF ~IsPrefix(t.typed, text)
           THEN /\ c' = RestartTyp(k, ax)
                /\ UNCHANGED <<field, pend, ime, hist>>
+          ELSE IF t.typed = <<>> /\ ContentPlacement
+          THEN PlaceOut([k EXCEPT !.typ = NoTyp], c.dec.out, c.dec.genOK, c.dec.anchor)
           ELSE IF t.typed = <<>>
           THEN ApplyOut([k EXCEPT !.typ = NoTyp], c.dec.out, 0, c.dec.genOK, c.dec.spec, c.dec.anchor)
           ELSE \* deliverTypingPredictionWhenReady: wait for the host to publish the typed path
@@ -1134,6 +1268,21 @@ TypExpires ==
     /\ c.typ.behind \/ (SlowHost /\ ~TypPublished(c.typ, ax)) \/ ~TypAccepts(c.typ, ax)
     /\ c' = RestartTyp(c, ax)
     /\ UNCHANGED <<field, ax, pend, ime, hist>>
+
+\* noteUnknownEditInTransit's timer: an unknown edit not shown within the host's publish ceiling
+\* is forgotten, and a parked result is tried again.
+TransitCeiling ==
+    /\ ContentPlacement /\ c.tit.unk
+    /\ pend = <<>> \/ SlowHost                \* the host is given its ceiling to publish
+    /\ c' = [c EXCEPT !.tit = NoTit]
+    /\ UNCHANGED <<field, ax, pend, ime, hist>>
+
+\* replayParkedResultIfPublished: once nothing is in transit, a parked result is applied again.
+ApplyParkedText ==
+    /\ ContentPlacement /\ c.parked.on
+    /\ ~InTransit(c.tit, ax)
+    /\ PlaceOut([c EXCEPT !.parked = [on |-> FALSE]], c.parked.out, FALSE, c.parked.anchor)
+    /\ UNCHANGED ax
 
 \* The publish poll replays a parked speculative result (takeParked, then apply).
 ApplyParked ==
@@ -1177,6 +1326,8 @@ Next ==
     \/ DrainPartial
     \/ ApplyResult
     \/ ApplyParked
+    \/ ApplyParkedText
+    \/ TransitCeiling
     \/ TypDeliver
     \/ TypExpires
     \/ RefillDone
@@ -1209,6 +1360,8 @@ GhostIsOffer == c.ov.vis => (c.sess.on /\ c.ov.text = Rem(c.sess))
 Pending ==
     \/ c.deb \/ c.dec.on \/ c.drainSched \/ c.rf.on \/ c.poll.on \/ c.pir \/ c.flush \/ c.replay
     \/ c.typ.on /\ c.typ.behind
+    \/ c.parked.on
+    \/ c.tit.unk
     \/ c.dl.on
     \/ pend # <<>>
 

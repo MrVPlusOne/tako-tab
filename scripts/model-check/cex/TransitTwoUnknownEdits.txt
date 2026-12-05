@@ -1,0 +1,12 @@
+0 Init: field=H ax=H ghost=hidden sess=- phase=debouncing | debounce
+1 ImeKey(a): field=Ha ax=H ghost=hidden sess=- phase=idle
+2 ImePick: field=HH ax=H ghost=hidden sess=- phase=idle | poll(H)
+3 ImeKey(a): field=HHa ax=H ghost=hidden sess=- phase=idle
+4 ImePick: field=HHH ax=H ghost=hidden sess=- phase=idle | poll(H)
+5 Publish: field=HHH ax=HH ghost=hidden sess=- phase=idle | poll(H)
+6 Publish: field=HHH ax=HHa ghost=hidden sess=- phase=idle | poll(H)
+7 PollTick: field=HHH ax=HHa ghost=hidden sess=- phase=debouncing | debounce
+8 StartGeneration: field=HHH ax=HHa ghost=hidden sess=- phase=generating | decode(HHa:) typ(HHa+)
+9 DecodeToken: field=HHH ax=HHa ghost=hidden sess=- phase=generating | decode(HHa:a) drain(a) typ(HHa+)
+10 DecodeToken: field=HHH ax=HHa ghost=hidden sess=- phase=generating | decode(HHa:a/_a) drain(a/_a) typ(HHa+)
+11 DrainPartial: field=HHH ax=HHa ghost=HHa[a] sess=HHa+[|a_a] open phase=generating | decode(HHa:a/_a) typ(HHa+) stream=cur

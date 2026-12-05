@@ -63,13 +63,15 @@ acceptance, and timing beyond "this can happen before that".
 Feature switches choose what a run includes: `Speculation`, `PredictAhead`, `AnchorCache`,
 `Backspaces`, `SlideNondet` (the overlay's slide may fail and fall back), `SeamNondet` and
 `SlowHost` (the host may publish after the poll's ceiling). Design switches choose the
-restructured design: `UnitModule` (one text-unit module), `InstallRule` (one never-shrink rule)
-and `SessionTail` (the session owns where its next words come from).
+restructured design: `UnitModule` (one text-unit module), `InstallRule` (one never-shrink rule),
+`SessionTail` (the session owns where its next words come from) and `ContentPlacement` (one rule
+decides where a result fits, by its text and the keys still in transit, `SuggestionPlacement` and
+`TextInTransit`; it replaces the speculative bet, and with it `FixPollBaseline` and `FixSpecBase`).
 
 Each `Fix…` switch is the fix for one counterexample TLC found. Turn one off and TLC finds that
 bug again. `cex/<switch>.txt` keeps the trace that found it, printed by the model version of
 that day (`InstallRule.txt` is the floor dropped by Predict Ahead's answer at a moved caret). Status as of the fork's main
-at `682487ed` (the restructuring and its input-method fixes):
+at `1bdc31e3` (the restructuring, its input-method fixes, and content-addressed placement):
 
 | Switch | The bug it fixes | In the code |
 |---|---|---|
@@ -89,13 +91,18 @@ at `682487ed` (the restructuring and its input-method fixes):
 | `FixRebasedExtend` | Predict Ahead's final answer, rebased past typed letters, never extended its stream session (compared with the session's older anchor). | yes |
 | `FixEnterCommit` | Return that commits an input method's composition was taken as a dismissal: the ghost went, its words were remembered as turned down, and nothing asked again. | yes (composition followed from the keyboard input source, so also for hosts that report no marked text; `EnterFixNeedsHold` models the earlier fix that needed a marked-text hold) |
 | `FixHoldBlocksPresent` | During a marked-text hold, a refill or a stream's end drew the ghost over the composition, and a Tab (or a queued one) inserted a word nobody could see. | yes |
-| `FixReleaseAwait` | The hold's release asked for a suggestion at once, with keys typed after the commit still unpublished. | no |
+| `FixReleaseAwait` | The hold's release asked for a suggestion at once, with keys typed after the commit still unpublished. | yes (the release waits for keys in transit) |
 | `FixImeSpace` | With no marked text reported, the Space that picks a Chinese candidate advanced a ghost that started with a space. | yes (composition followed from the keyboard input source) |
-| `FixPollBaseline` | An earlier key's publish satisfied a later key's poll, so a suggestion was built one letter behind the caret. Needs freshness that counts the keys in transit. | no |
-| `FixSpecBase` | Speculation built from a lagging snapshot paid off on an intermediate publish (a double letter). Needs the same freshness. | no |
+| `FixPollBaseline` | An earlier key's publish satisfied a later key's poll, so a suggestion was built one letter behind the caret. Needs freshness that counts the keys in transit. | yes (content placement: the poll waits for keys in transit) |
+| `FixSpecBase` | Speculation built from a lagging snapshot paid off on an intermediate publish (a double letter). Needs the same freshness. | yes (content placement: speculation is built for the text in transit) |
 
-The configurations turn every fix on, so a run checks the design as it should be. To check the
-code as it is, turn off the switches whose fix it lacks.
+The configurations turn every fix on and `ContentPlacement` with it, so a run checks the code as it
+is on main. Two counterexamples against main are still open, and `MC_en.cfg` and `MC_ime.cfg` find
+them within a minute until they are fixed (`cex/TransitRepeatedText.txt`: the text in transit passes
+through the same text twice, after a Tab and a typed-then-deleted letter, and its first copy reads as
+published; `cex/TransitTwoUnknownEdits.txt`: two candidate picks before the host publishes the
+first, and only one unknown edit is tracked). `cex/ContentPlacement-*.txt` are two earlier gaps of
+content placement that the code has since fixed.
 
 ## Running
 
@@ -128,8 +135,8 @@ shows the field, what the host published, the ghost drawn after its anchor, the 
 The model found 15 counterexamples in the code before the restructuring (`506ae438`), two more in
 the restructuring itself (the `FixDeliverAfterTab` and `FixRebasedExtend` rows) and five in
 input-method composition (the `FixEnterCommit`, `FixHoldBlocksPresent`, `FixReleaseAwait` and
-`FixImeSpace` rows). All but `FixPollBaseline`, `FixSpecBase` and `FixReleaseAwait` are fixed in
-the code. With every fix
+`FixImeSpace` rows). All of these are fixed in the code. Content-addressed placement then brought four
+more (two fixed, two open; see Switches). With every fix
 on and the restructured design modelled, 45-minute runs on a 128-core host explored 135M
 (`MC_en`), 123M (`MC_en_L2`) and 109M (`MC_zh`) distinct states without a violation, without
 finishing. This is bounded evidence: the field holds at most 5-6 characters, and a run explores at

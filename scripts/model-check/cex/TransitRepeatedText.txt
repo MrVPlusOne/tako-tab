@@ -1,0 +1,12 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:) typ(a+)
+2 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a) drain(a) typ(a+)
+3 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a/_a) drain(a/_a) typ(a+)
+4 DrainPartial: field=a ax=a ghost=a[a] sess=a+[|a_a] open phase=generating | decode(a:a/_a) typ(a+) stream=cur
+5 Tab: field=aa ax=a ghost=hidden sess=a+[a|_a] floor=1 open lag=synth(0..1) phase=generating | decode(a:a/_a) postInsertRefresh tabWindow stream=cur
+6 TypeChar( ): field=aa_ ax=a ghost=hidden sess=a+[a_|a] floor=1 open lag=synth(0..2) phase=generating | decode(a:a/_a) postInsertRefresh tabWindow stream=cur
+7 Backspace: field=aa ax=a ghost=hidden sess=- phase=idle | poll(a) postInsertRefresh
+8 Publish: field=aa ax=aa ghost=hidden sess=- phase=idle | poll(a) postInsertRefresh
+9 PollTick: field=aa ax=aa ghost=hidden sess=- phase=debouncing | debounce postInsertRefresh
+10 Publish: field=aa ax=aa_ ghost=hidden sess=- phase=debouncing | debounce postInsertRefresh
+11 StartGeneration: field=aa ax=aa_ ghost=aa_[a] sess=aa_+[|a] closed phase=ready | postInsertRefresh
