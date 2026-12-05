@@ -1,0 +1,10 @@
+0 Init: field=H ax=H ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=H ax=H ghost=hidden sess=- phase=generating | decode(H:) typ(H+)
+2 DecodeToken: field=H ax=H ghost=hidden sess=- phase=generating | decode(H:a) drain(a) typ(H+)
+3 DecodeToken: field=H ax=H ghost=hidden sess=- phase=generating | decode(H:a/a) drain(a/a) typ(H+)
+4 DecodeDone: field=H ax=H ghost=hidden sess=- phase=generating | decode(H:a/a done) drain(a/a) typ(H+)
+5 DrainPartial: field=H ax=H ghost=hidden sess=- phase=generating | decode(H:a/a done) typ(H+)
+6 ApplyResult: field=H ax=H ghost=hidden sess=H+[|aa] open phase=ready | refill refillSrc=aa
+7 ImeKey(a): field=Ha ax=H ghost=hidden sess=H+[a|a] floor=0 open lag=typed(0..1) phase=generating | refill tabWindow refillSrc=aa
+8 Publish: field=Ha ax=Ha ghost=hidden sess=H+[a|a] floor=0 open lag=typed(0..1) phase=generating | refill tabWindow refillSrc=aa
+9 RefillDone: field=Ha ax=Ha ghost=Ha[a] sess=H+[a|a] floor=2 closed phase=ready | refillSrc=aa

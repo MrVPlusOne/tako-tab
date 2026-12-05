@@ -1,0 +1,7 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 TypeChar(a): field=aa ax=a ghost=hidden sess=- phase=generating | decode(aa:) poll(a) bet=await(aa)
+2 TypeChar(a): field=aaa ax=a ghost=hidden sess=- phase=generating | decode(aa:) poll(a) bet=await(aa)
+3 Publish: field=aaa ax=aa ghost=hidden sess=- phase=generating | decode(aa:) poll(a) bet=await(aa)
+4 DecodeToken: field=aaa ax=aa ghost=hidden sess=- phase=generating | decode(aa:.) drain(.) poll(a) bet=await(aa)
+5 DecodeDone: field=aaa ax=aa ghost=hidden sess=- phase=generating | decode(aa:. done) drain(.) poll(a) bet=await(aa)
+6 ApplyResult: field=aaa ax=aa ghost=aa[.] sess=aa+[|.] closed phase=ready | drain poll(a)

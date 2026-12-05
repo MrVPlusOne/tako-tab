@@ -1,0 +1,7 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:)
+2 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a) drain(a)
+3 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a/a) drain(a/a)
+4 DecodeDone: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a/a done) drain(a/a)
+5 DrainPartial: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a/a done)
+6 ApplyResult: field=a ax=a ghost=hidden sess=a+[|aa] open phase=ready | refillSrc=aa

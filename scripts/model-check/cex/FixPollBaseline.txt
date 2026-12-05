@@ -1,0 +1,9 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 TypeChar(a): field=aa ax=a ghost=hidden sess=- phase=idle | poll(a)
+2 TypeChar(a): field=aaa ax=a ghost=hidden sess=- phase=idle | poll(a)
+3 Publish: field=aaa ax=aa ghost=hidden sess=- phase=idle | poll(a)
+4 PollTick: field=aaa ax=aa ghost=hidden sess=- phase=debouncing | debounce
+5 StartGeneration: field=aaa ax=aa ghost=hidden sess=- phase=generating | decode(aa:)
+6 DecodeToken: field=aaa ax=aa ghost=hidden sess=- phase=generating | decode(aa:a) drain(a)
+7 DecodeToken: field=aaa ax=aa ghost=hidden sess=- phase=generating | decode(aa:a/.) drain(a/.)
+8 DrainPartial: field=aaa ax=aa ghost=aa[a] sess=aa+[|a.] open phase=generating | decode(aa:a/.) stream=cur

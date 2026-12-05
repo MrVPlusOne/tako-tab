@@ -391,6 +391,13 @@ model, reads back every presented ghost (`GhostTrace`), and fails on missing or 
 words that change once shown, Tabs that insert something other than what was shown, and missing
 refills. It takes the keyboard for about two minutes, so tell whoever uses the Mac first.
 
+Changes to how a suggestion is shown, grown, refilled, streamed, speculated, restored or accepted
+(the coordinator's suggestion extensions, `SuggestionInteractionState`, `ActiveSuggestionSession`,
+`HostPublicationLag`, the reconciler, the window) also update and rerun the TLA+ model in
+`scripts/model-check/` (see its README): it checks every interleaving of typing, Tab, partials,
+refills and the host's late Accessibility publish, which is where most of this code's bugs were.
+A new counterexample there is a regression test before it is a fix.
+
 Ghost placement changes are verified against the pixels the user sees, not against log counts: type
 a fragment at the end of a field, capture the ghost, accept it, capture the host's own rendering of the
 same words, and compare the two, the ghost's dx/dy in points per line. A placement fix is done when

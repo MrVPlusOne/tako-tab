@@ -1,0 +1,11 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:) typ(a+)
+2 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a) drain(_a) typ(a+)
+3 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a/.) drain(_a/.) typ(a+)
+4 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a/./_a) drain(_a/./_a) typ(a+)
+5 DecodeDone: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a/./_a done) drain(_a/./_a) typ(a+)
+6 DrainPartial: field=a ax=a ghost=a[_a.] sess=a+[|_a._] first=4 open phase=generating | decode(a:_a/./_a done) typ(a+) stream=typ
+7 TypeChar( ): field=a_ ax=a ghost=a_[a.] sess=a+[_|a._] floor=3 first=4 open lag=typed(0..1) phase=ready | decode(a:_a/./_a done) poll(a) typ(a+_) stream=typ
+8 Publish: field=a_ ax=a_ ghost=a_[a.] sess=a+[_|a._] floor=3 first=4 open phase=ready | decode(a:_a/./_a done stale) poll(a) typ(a+_) stream=typ
+9 ApplyResult: field=a_ ax=a_ ghost=a_[a.] sess=a+[_|a._] floor=3 first=4 open phase=ready | poll(a) typ(a+_ final deliver) stream=typ
+10 TypDeliver: field=a_ ax=a_ ghost=a_[a] sess=a_+[|a._a] open phase=ready | refillSrc=a._a | SHRUNK a_a. -> a_a

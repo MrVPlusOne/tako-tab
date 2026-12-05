@@ -1,0 +1,13 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 TypeChar(a): field=aa ax=a ghost=hidden sess=- phase=generating | decode(aa:) poll(a) bet=await(aa)
+2 Publish: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(aa:) poll(a) bet=await(aa)
+3 DecodeToken: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(aa:_a) drain(_a) poll(a) bet=await(aa)
+4 DecodeToken: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(aa:_a/_a) drain(_a/_a) poll(a) bet=await(aa)
+5 DecodeToken: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(aa:_a/_a/.) drain(_a/_a/.) poll(a) bet=await(aa)
+6 DrainPartial: field=aa ax=aa ghost=aa[_a_a] sess=aa+[|_a_a.] open phase=generating | decode(aa:_a/_a/.) poll(a) bet=await(aa) stream=cur
+7 Tab: field=aa_a ax=aa ghost=aa_a[_a] sess=aa+[_a|_a.] floor=4 open lag=synth(0..2) phase=ready | decode(aa:_a/_a/.) poll(a) postInsertRefresh bet=await(aa) stream=cur
+8 Publish: field=aa_a ax=aa_a ghost=aa_a[_a] sess=aa+[_a|_a.] floor=4 open phase=ready | decode(aa:_a/_a/. stale) poll(a) postInsertRefresh bet=await(aa) stream=cur
+9 PollTick: field=aa_a ax=aa_a ghost=aa_a[_a] sess=aa+[_a|_a.] floor=4 open phase=debouncing | debounce postInsertRefresh stream=stale
+10 TypeChar( ): field=aa_a_ ax=aa_a ghost=aa_a_[a] sess=aa+[_a_|a.] floor=4 open lag=typed(2..3) phase=ready | postInsertRefresh stream=stale
+11 Publish: field=aa_a_ ax=aa_a_ ghost=aa_a_[a] sess=aa+[_a_|a.] floor=4 open phase=ready | postInsertRefresh stream=stale
+12 PostInsertionRefresh: field=aa_a_ ax=aa_a_ ghost=aa_a_[a] sess=aa+[_a_|a.] floor=4 open phase=ready | stream=stale

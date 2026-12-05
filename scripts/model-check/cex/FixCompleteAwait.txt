@@ -1,0 +1,12 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:)
+2 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a) drain(a)
+3 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a/.) drain(a/.)
+4 DecodeDone: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a/. done) drain(a/.)
+5 DrainPartial: field=a ax=a ghost=a[a] sess=a+[|a.] open phase=generating | decode(a:a/. done) stream=cur
+6 TypeChar(a): field=aa ax=a ghost=hidden sess=a+[a|.] floor=1 open lag=typed(0..1) phase=generating | decode(a:a/. done) tabWindow stream=cur
+7 ApplyResult: field=aa ax=a ghost=hidden sess=- phase=debouncing | debounce tabWindow
+8 StartGeneration: field=aa ax=a ghost=hidden sess=- phase=generating | decode(a:) tabWindow
+9 DecodeToken: field=aa ax=a ghost=hidden sess=- phase=generating | decode(a:.) drain(.) tabWindow
+10 DecodeDone: field=aa ax=a ghost=hidden sess=- phase=generating | decode(a:. done) drain(.) tabWindow
+11 ApplyResult: field=aa ax=a ghost=a[.] sess=a+[|.] closed phase=ready | drain

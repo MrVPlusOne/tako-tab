@@ -1,0 +1,3 @@
+# TLC writes these next to the model on a violation
+*_TTrace_*
+*.out

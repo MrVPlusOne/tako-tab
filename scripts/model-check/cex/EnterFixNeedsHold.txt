@@ -1,0 +1,4 @@
+0 Init: field=H ax=H ghost=hidden sess=- phase=debouncing | debounce
+1 ImeKey(a): field=Ha ax=H ghost=hidden sess=- phase=generating | decode(Ha:) poll(H) bet=await(Ha)
+2 ImeEnter: field=Ha ax=H ghost=hidden sess=- phase=idle
+3 Publish: field=Ha ax=Ha ghost=hidden sess=- phase=idle

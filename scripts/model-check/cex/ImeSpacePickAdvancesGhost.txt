@@ -1,0 +1,7 @@
+0 Init: field=H ax=H ghost=hidden sess=- phase=debouncing | debounce
+1 ImeKey(a): field=Ha ax=H ghost=hidden sess=- phase=generating | decode(Ha:) poll(H) bet=await(Ha)
+2 Publish: field=Ha ax=Ha ghost=hidden sess=- phase=generating | decode(Ha:) poll(H) bet=await(Ha)
+3 DecodeToken: field=Ha ax=Ha ghost=hidden sess=- phase=generating | decode(Ha:_a) drain(_a) poll(H) bet=await(Ha)
+4 DecodeToken: field=Ha ax=Ha ghost=hidden sess=- phase=generating | decode(Ha:_a/_a) drain(_a/_a) poll(H) bet=await(Ha)
+5 DrainPartial: field=Ha ax=Ha ghost=Ha[_a] sess=Ha+[|_a_a] open phase=generating | decode(Ha:_a/_a) poll(H) bet=await(Ha) stream=cur
+6 ImePick: field=HH ax=Ha ghost=Ha_[a] sess=Ha+[_|a_a] floor=2 open lag=typed(0..1) phase=ready | decode(Ha:_a/_a) bet=await(Ha) stream=cur

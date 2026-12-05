@@ -1,0 +1,13 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:)
+2 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a) drain(a)
+3 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a/a) drain(a/a)
+4 DecodeDone: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a/a done) drain(a/a)
+5 ApplyResult: field=a ax=a ghost=hidden sess=a+[|aa] open phase=ready | drain refill refillSrc=aa
+6 TypeChar(a): field=aa ax=a ghost=hidden sess=a+[a|a] floor=0 open lag=typed(0..1) phase=generating | drain refill tabWindow refillSrc=aa
+7 Tab: field=aa ax=a ghost=hidden sess=a+[a|a] floor=0 open lag=typed(0..1) phase=generating | drain refill tabWindow+queued refillSrc=aa
+8 RefillDone: field=aaa ax=a ghost=hidden sess=- phase=generating | decode(aa:) drain poll(a) tabWindow bet=await(aa)
+9 DecodeToken: field=aaa ax=a ghost=hidden sess=- phase=generating | decode(aa:.) drain(.) poll(a) tabWindow bet=await(aa)
+10 Publish: field=aaa ax=aa ghost=hidden sess=- phase=generating | decode(aa:.) drain(.) poll(a) tabWindow bet=await(aa)
+11 DecodeDone: field=aaa ax=aa ghost=hidden sess=- phase=generating | decode(aa:. done) drain(.) poll(a) tabWindow bet=await(aa)
+12 ApplyResult: field=aaa ax=aa ghost=aa[.] sess=aa+[|.] closed phase=ready | drain poll(a)

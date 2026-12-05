@@ -1,0 +1,10 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:)
+2 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a) drain(_a)
+3 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a/_a) drain(_a/_a)
+4 DecodeDone: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a/_a done) drain(_a/_a)
+5 ApplyResult: field=a ax=a ghost=a[_a] sess=a+[|_a_a] open phase=ready | drain refillSrc=_a_a
+6 Tab: field=a_a ax=a ghost=hidden sess=a+[_a|_a] floor=2 open lag=synth(0..2) phase=generating | drain refill postInsertRefresh tabWindow refillSrc=_a_a
+7 Tab: field=a_a ax=a ghost=hidden sess=a+[_a|_a] floor=2 open lag=synth(0..2) phase=generating | drain refill postInsertRefresh tabWindow+queued refillSrc=_a_a
+8 Publish: field=a_a ax=a_ ghost=hidden sess=a+[_a|_a] floor=2 open lag=synth(0..2) phase=generating | drain refill postInsertRefresh tabWindow+queued refillSrc=_a_a
+9 RefillDone: field=a_aa ax=a_ ghost=hidden sess=- phase=idle | drain poll(a_) postInsertRefresh tabWindow | VIOLATION TabInsertedOtherText

@@ -1,0 +1,14 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:) typ(a+)
+2 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a) drain(_a) typ(a+)
+3 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a/.) drain(_a/.) typ(a+)
+4 DecodeDone: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a/. done) drain(_a/.) typ(a+)
+5 DrainPartial: field=a ax=a ghost=a[_a] sess=a+[|_a.] open phase=generating | decode(a:_a/. done) typ(a+) stream=cur
+6 TypeChar( ): field=a_ ax=a ghost=a_[a] sess=a+[_|a.] floor=2 open lag=typed(0..1) phase=ready | decode(a:_a/. done) poll(a) typ(a+_) stream=cur
+7 ApplyResult: field=a_ ax=a ghost=a_[a] sess=a+[_|a.] floor=2 open lag=typed(0..1) phase=ready | poll(a) typ(a+_ final deliver) stream=cur
+8 Tab: field=a_a ax=a ghost=hidden sess=a+[_a|.] floor=2 open lag=synth(0..2) phase=generating | postInsertRefresh tabWindow stream=cur
+9 TypDeliver: field=a_a ax=a ghost=hidden sess=- phase=debouncing | debounce postInsertRefresh tabWindow
+10 StartGeneration: field=a_a ax=a ghost=hidden sess=- phase=generating | decode(a:) postInsertRefresh tabWindow typ(a+)
+11 DecodeToken: field=a_a ax=a ghost=hidden sess=- phase=generating | decode(a:a) drain(a) postInsertRefresh tabWindow typ(a+)
+12 DecodeToken: field=a_a ax=a ghost=hidden sess=- phase=generating | decode(a:a/.) drain(a/.) postInsertRefresh tabWindow typ(a+)
+13 DrainPartial: field=a_a ax=a ghost=a[a] sess=a+[|a.] open phase=generating | decode(a:a/.) postInsertRefresh tabWindow typ(a+) stream=cur

@@ -1,0 +1,13 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:) typ(a+)
+2 TypeChar(a): field=aa ax=a ghost=hidden sess=- phase=generating | decode(a:) poll(a) typ(a+a behind)
+3 Publish: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(a:) poll(a) typ(a+a behind)
+4 DecodeToken: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(a:a) drain(a) poll(a) typ(a+a)
+5 DecodeToken: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(a:a/_a) drain(a/_a) poll(a) typ(a+a)
+6 DecodeToken: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(a:a/_a/.) drain(a/_a/.) poll(a) typ(a+a)
+7 DecodeDone: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(a:a/_a/. done) drain(a/_a/.) poll(a) typ(a+a)
+8 DrainPartial: field=aa ax=aa ghost=aa[_a] sess=aa+[|_a.] open phase=generating | decode(a:a/_a/. done stale) poll(a) typ(a+a) stream=cur
+9 TypeChar( ): field=aa_ ax=aa ghost=aa_[a] sess=aa+[_|a.] floor=2 open lag=typed(0..1) phase=ready | decode(a:a/_a/. done stale) poll(aa) typ(a+a_) stream=cur
+10 Publish: field=aa_ ax=aa_ ghost=aa_[a] sess=aa+[_|a.] floor=2 open phase=ready | decode(a:a/_a/. done stale) poll(aa) typ(a+a_) stream=cur
+11 ApplyResult: field=aa_ ax=aa_ ghost=aa_[a] sess=aa+[_|a.] floor=2 open phase=ready | poll(aa) typ(a+a_ final deliver) stream=cur
+12 TypDeliver: field=aa_ ax=aa_ ghost=aa_[a] sess=aa+[_|a.] floor=2 open phase=ready

@@ -1,0 +1,13 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 TypeChar(a): field=aa ax=a ghost=hidden sess=- phase=generating | decode(aa:) poll(a) bet=await(aa)
+2 Publish: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(aa:) poll(a) bet=await(aa)
+3 DecodeToken: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(aa:_a) drain(_a) poll(a) bet=await(aa)
+4 DecodeToken: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(aa:_a/_a) drain(_a/_a) poll(a) bet=await(aa)
+5 DrainPartial: field=aa ax=aa ghost=aa[_a] sess=aa+[|_a_] first=3 open phase=generating | decode(aa:_a/_a) poll(a) bet=await(aa) stream=cur
+6 TypeChar( ): field=aa_ ax=aa ghost=aa_[a] sess=aa+[_|a_] floor=2 first=3 open lag=typed(0..1) phase=ready | decode(aa:_a/_a) poll(a) bet=await(aa) stream=cur
+7 Publish: field=aa_ ax=aa_ ghost=aa_[a] sess=aa+[_|a_] floor=2 first=3 open phase=ready | decode(aa:_a/_a stale) poll(a) bet=await(aa) stream=cur
+8 PollTick: field=aa_ ax=aa_ ghost=aa_[a] sess=aa+[_|a_] floor=2 first=3 open phase=debouncing | debounce stream=stale
+9 StartGeneration: field=aa_ ax=aa_ ghost=aa_[a] sess=aa+[_|a_] floor=2 first=3 open phase=generating | decode(aa_:) stream=stale
+10 DecodeToken: field=aa_ ax=aa_ ghost=aa_[a] sess=aa+[_|a_] floor=2 first=3 open phase=generating | decode(aa_:.) drain(.) stream=stale
+11 DecodeDone: field=aa_ ax=aa_ ghost=aa_[a] sess=aa+[_|a_] floor=2 first=3 open phase=generating | decode(aa_:. done) drain(.) stream=stale
+12 ApplyResult: field=aa_ ax=aa_ ghost=aa_[.] sess=aa_+[|.] closed phase=ready | drain | SHRUNK aa_a -> aa_.
