@@ -21,9 +21,10 @@ caret in almost any app, running models on the Mac, and inserting what you accep
 of that and reworks what the model sees, how a suggestion behaves while you type, and how its quality
 is measured, aimed at writing in English and Chinese with a small local model.
 
-The name is the octopus (*tako*) and the key that accepts a suggestion. It installs as its own app
-(`com.mrvplusone.takotab`), next to an official Cotabby without sharing its settings or permissions.
-For signed releases, Homebrew and the full feature tour, use [Cotabby](https://cotabby.app).
+It is named after Tako, the maintainer's cat, who peeks over the Tab key in its icon. It installs as
+its own app (`com.mrvplusone.takotab`), next to an official Cotabby without sharing its settings or
+permissions. For signed releases, Homebrew and the full feature tour, use
+[Cotabby](https://cotabby.app).
 
 ## What this fork changes
 

@@ -291,7 +291,7 @@ extension WelcomeView {
             Spacer(minLength: 0)
 
             VStack(spacing: 24) {
-                Image("CotabbyLogo")
+                Image("TakoTabLogo")
                     .resizable()
                     .scaledToFit()
                     .frame(width: 84, height: 84)
