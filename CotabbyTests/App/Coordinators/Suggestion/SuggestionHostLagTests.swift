@@ -349,6 +349,38 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
+    /// Predict Ahead's final answer waits for the host to publish a letter the user typed into the
+    /// stream; a Tab comes first. The answer is the stream's final result for the suggestion Tabbed
+    /// into: it extends it, rather than the waiting delivery restarting and dropping that suggestion.
+    func testTabWhileTheTypingCandidatesAnswerWaitsForThePublishKeepsTheSuggestion() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello"),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+                suggestionTokenLimit: 6, debounceMilliseconds: 1, predictAheadWhileTyping: true
+            )
+        ))
+        let final = AsyncGate()
+        rig.engine.partialTexts = [" so on"]
+        rig.engine.resultProvider = { request in
+            await final.wait()
+            return SuggestionResult(generation: request.generation, rawText: " so on and more", text: " so on and more",
+                                    latency: 0.01, spacingIsExact: true)
+        }
+        defer { final.open() }
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " so" }
+
+        type(" ", into: rig)
+        final.open()
+        await waitUntil { rig.coordinator.typingPrediction?.isFinal == true }
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        XCTAssertEqual(rig.inserter.insertedChunks.last, "so")
+
+        await waitUntil { rig.interactionState.activeSession?.fullText == " so on and more" }
+        XCTAssertEqual(rig.interactionState.activeSession?.consumedCharacterCount, 3)
+        XCTAssertEqual(rig.engine.requests.count, 1)
+    }
+
     /// A suggestion on screen at the caret is kept when a prediction runs again there (a late publish,
     /// a poll): an older cached suggestion one letter back, which the cache prefers, must not replace it.
     func testSuggestionOnScreenIsKeptOverAnOlderCachedOne() async {

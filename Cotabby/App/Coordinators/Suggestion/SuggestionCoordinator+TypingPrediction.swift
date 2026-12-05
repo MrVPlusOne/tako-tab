@@ -109,6 +109,13 @@ extension SuggestionCoordinator {
         while workController.isCurrent(workID), !Task.isCancelled {
             focusModel.refreshIfStale(maxAgeMilliseconds: Self.freshSnapshotReuseWindowMilliseconds)
             guard workController.isCurrent(workID), !Task.isCancelled else { return }
+            // A Tab into this stream dropped the candidate while its answer waited here: the answer is
+            // the stream's final result for the suggestion Tabbed into, whose anchor is the request's,
+            // so it extends that suggestion (`extendStreamedSession`) instead of starting over.
+            if typingPrediction == nil, interactionState.activeSession?.tail == .streaming(workID: workID) {
+                await apply(result: result, workID: workID)
+                return
+            }
             guard let current = typingPrediction, let raw = focusModel.snapshot.context,
                   current.accepts(raw) else {
                 restartTypingPrediction(reason: "The focused text changed before prediction delivery.")
