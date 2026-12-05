@@ -162,14 +162,15 @@ extension SuggestionGenerating {
 /// `LlamaRuntimeManager` is the production conformer.
 @MainActor
 protocol LlamaRuntimeGenerating: AnyObject {
-    /// `onPartialRawText`, when non-nil, receives the cumulative raw completion after each sampled
-    /// token, called from the decode thread (hence `@Sendable`); callers own hopping to their actor.
+    /// `onPartialRawText`, when non-nil, receives the cumulative raw completion and the tokens
+    /// decoded so far after each sampled token, called from the decode thread (hence `@Sendable`);
+    /// callers own hopping to their actor.
     /// The returned output's text is still the authoritative final completion, and its confidence
     /// fields describe the whole generation (partials are pre-gate by nature).
     func generate(
         prompt: String,
         options: LlamaGenerationOptions,
-        onPartialRawText: (@Sendable (String) -> Void)?
+        onPartialRawText: (@Sendable (String, [GenerationTrace.Token]) -> Void)?
     ) async throws -> LlamaGenerationOutput
     func resetPromptCache()
     /// Decodes `prompt` into the native prompt cache without sampling any tokens, so the next

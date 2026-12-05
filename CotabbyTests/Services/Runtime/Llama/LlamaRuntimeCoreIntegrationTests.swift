@@ -71,7 +71,7 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         // next token after a complete word; it does not force another letter onto every word.
         for prompt in ["Please send me the sched", "Please send me the schedule", "The café serves "] {
             var partials: [String] = []
-            let result = try core.generate(prompt: prompt, options: options) { partials.append($0) }
+            let result = try core.generate(prompt: prompt, options: options) { raw, _ in partials.append(raw) }
             XCTAssertFalse(result.text.isEmpty)
             XCTAssertFalse(result.text.contains("\u{FFFD}"))
             XCTAssertEqual(partials.last, result.text)
@@ -210,7 +210,7 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         let prompt = "Hi Alex, thanks for sending the project update. I will review the schedule and send you my"
         let operationID = UUID()
         var didCancel = false
-        _ = try core.generate(prompt: prompt, options: options, operationID: operationID) { _ in
+        _ = try core.generate(prompt: prompt, options: options, operationID: operationID) { _, _ in
             // This deterministic native cancellation happens after visible generation began,
             // exercising restoration of a retained tail and a still-set cancellation flag.
             if !didCancel {

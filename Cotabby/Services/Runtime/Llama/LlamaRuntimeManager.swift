@@ -123,7 +123,7 @@ final class LlamaRuntimeManager: ObservableObject {
     func generate(
         prompt: String,
         options: LlamaGenerationOptions,
-        onPartialRawText: (@Sendable (String) -> Void)?
+        onPartialRawText: (@Sendable (String, [GenerationTrace.Token]) -> Void)?
     ) async throws -> LlamaGenerationOutput {
         _ = try await preparedRuntime()
 

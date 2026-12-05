@@ -35,8 +35,8 @@ struct AppearancePaneView: View {
                 ) {
                     SettingsRowLabel(
                         title: "Stream Suggestions While Generating",
-                        description: "Reveal ghost text token-by-token as the model writes it, and let you accept " +
-                            "early. Off shows each suggestion once it's fully written.",
+                        description: "Reveal ghost text token-by-token as the model writes it, half-written " +
+                            "words included. Off shows each word once it's finished.",
                         systemImage: "text.append"
                     )
                 }

@@ -27,13 +27,13 @@ final class FakeLlamaRuntime: LlamaRuntimeGenerating {
     func generate(
         prompt: String,
         options: LlamaGenerationOptions,
-        onPartialRawText: (@Sendable (String) -> Void)?
+        onPartialRawText: (@Sendable (String, [GenerationTrace.Token]) -> Void)?
     ) async throws -> LlamaGenerationOutput {
         generateCalls.append(Call(prompt: prompt, options: options))
         if let onPartialRawText {
             partialHookCallCount += 1
             for partial in partialRawTexts {
-                onPartialRawText(partial)
+                onPartialRawText(partial, [])
             }
         }
         return try generateResult.get()

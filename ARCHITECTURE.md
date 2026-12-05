@@ -146,12 +146,15 @@ and cohesive mutable sub-state to smaller boundaries:
   The length setting is a token limit: one generation decodes it plus a three-token lookahead,
   and the ghost shows the whole words that fit within it from the caret
   ([SuggestionWindow.swift](Cotabby/Support/Suggestion/Session/SuggestionWindow.swift)).
-  Accepting a word reveals the next decoded ones without changing any already shown. Once
+  The ghost grows word by word while the model decodes: each finished word shows as soon as it is
+  decoded, counted with the same window over the tokens decoded so far, so the final result only
+  adds to what streamed. Accepting a word reveals the next decoded ones without changing any
+  already shown. Once
   accepts use up the lookahead, the model keeps decoding from its own last token with the
   suggestion's prompt unchanged (`refillIfRunningLow`, `LlamaRuntimeCore.continueGeneration`):
   the prompt stays frozen while the user accepts or types what is shown, and is rebuilt only
   when they type something else or leave the field. A suggestion used up while more of it is on
-  its way (a refill, or the stream behind an early first word) waits for it, holding the accept
+  its way (a refill, or the stream behind the words shown so far) waits for it, holding the accept
   key, instead of asking again from the caret. Across requests in one field the screen text and
   the writing samples stay pinned; a pause in typing refreshes them and reads the new prompt in
   ahead of time.

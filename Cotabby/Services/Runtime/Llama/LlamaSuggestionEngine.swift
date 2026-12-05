@@ -136,9 +136,9 @@ final class LlamaSuggestionEngine {
             let timer = DecodeTimer()
             // Nil for a single-shot request, so the decode loop schedules no per-token main-actor
             // work that nobody would receive (its tokens go untimed).
-            let onPartialRawText: (@Sendable (String) -> Void)?
+            let onPartialRawText: (@Sendable (String, [GenerationTrace.Token]) -> Void)?
             if let onPartial {
-                onPartialRawText = { raw in
+                onPartialRawText = { raw, tokens in
                     timer.note(raw)
                     // Decode-thread callback; normalization and delivery hop to the main actor.
                     // Hops are independent tasks, so a shorter cumulative can land after a longer
@@ -148,13 +148,17 @@ final class LlamaSuggestionEngine {
                         guard !normalized.isEmpty else {
                             return
                         }
-                        onPartial(SuggestionResult(
+                        var partial = SuggestionResult(
                             generation: request.generation,
                             rawText: raw,
                             text: normalized,
                             latency: Date().timeIntervalSince(startTime),
                             spacingIsExact: true
-                        ))
+                        )
+                        // The window counts a partial's tokens as it counts the final result's, so
+                        // the words a partial shows are always among the ones the final one shows.
+                        partial.tokens = tokens
+                        onPartial(partial)
                     }
                 }
             } else {

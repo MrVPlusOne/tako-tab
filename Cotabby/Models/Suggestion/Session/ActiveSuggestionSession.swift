@@ -27,6 +27,12 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     /// streaming): its last word may be cut off, so the window does not offer it yet.
     let isOpen: Bool
     let consumedCharacterCount: Int
+    /// Absolute end of the text the ghost has already shown, carried when the buffer grows or the
+    /// caret advances. The window never offers less than that: a piece that looked whole can turn
+    /// into the start of a longer one once more text arrives ("tomorrow." before ". I'll",
+    /// "<http" before "://…"), and without this floor the ghost dropped its end while streaming
+    /// or after a refill (the ghost keyboard test, Dec 4).
+    let shownCharacterCount: Int?
     let latency: TimeInterval
     /// `.continuation` for normal forward suggestions; `.correction(typoWord:)` when the session
     /// represents a typo fix. The acceptance path branches on this so corrections always commit the
@@ -41,6 +47,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         tokens: [SuggestionToken]? = nil,
         isOpen: Bool = false,
         consumedCharacterCount: Int = 0,
+        shownCharacterCount: Int? = nil,
         latency: TimeInterval,
         kind: SuggestionKind = .continuation
     ) {
@@ -51,6 +58,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         self.tokens = SuggestionToken.covering(fullText, tokens ?? [])
         self.isOpen = isOpen
         self.consumedCharacterCount = min(max(consumedCharacterCount, 0), fullText.count)
+        self.shownCharacterCount = shownCharacterCount.map { min(max($0, 0), fullText.count) }
         self.latency = latency
         self.kind = kind
     }
@@ -79,9 +87,16 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             isOpen = false
         }
         guard let length else { return availableText.droppingLeadingCharacters(consumedCharacterCount) }
-        return SuggestionWindow.visibleText(
+        let window = SuggestionWindow.visibleText(
             in: availableText, from: consumedCharacterCount, tokens: tokens, length: length, isOpen: isOpen
         )
+        guard let shownCharacterCount, shownCharacterCount > consumedCharacterCount + window.count else { return window }
+        return String(fullText.leadingCharacters(shownCharacterCount).dropFirst(consumedCharacterCount))
+    }
+
+    /// The end of what the ghost shows now, kept as the floor for the next state of this suggestion.
+    var shownEnd: Int {
+        consumedCharacterCount + remainingText.count
     }
 
     /// Nothing left to offer. A whitespace-only tail counts: "ghost spaces" are confusing and not
@@ -126,6 +141,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             tokens: tokens,
             isOpen: isOpen,
             consumedCharacterCount: consumedCharacters,
+            shownCharacterCount: shownEnd,
             latency: latency,
             kind: kind
         )
@@ -149,6 +165,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             tokens: tokens + SuggestionToken.covering(added, addedTokens ?? []),
             isOpen: isOpen ?? self.isOpen,
             consumedCharacterCount: consumedCharacterCount,
+            shownCharacterCount: shownEnd,
             latency: latency,
             kind: kind
         )

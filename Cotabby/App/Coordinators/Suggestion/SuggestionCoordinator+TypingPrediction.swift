@@ -55,8 +55,7 @@ extension SuggestionCoordinator {
               candidate.expiration(in: raw).map({ $0 > ProcessInfo.processInfo.systemUptime }) ?? true
         else { return false }
         scheduleTypingPredictionExpiry()
-        if settingsSnapshot.streamSuggestionsWhileGenerating, !candidate.isFinal,
-           let result = candidate.latestResult {
+        if !candidate.isFinal, let result = candidate.latestResult {
             queueStreamedPartial(result, workID: currentWorkID)
         }
         return true

@@ -134,13 +134,14 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
 
     /// Prepares the prompt context, reusing cached KV state when safe, then samples a short completion.
     /// Holds `autocompleteLock` for the full call to prevent concurrent KV cache mutation.
-    /// `onPartialRawText` receives the cumulative raw completion after each sampled token, on the
-    /// calling (detached) thread, so the UI can render ghost text before the decode finishes.
+    /// `onPartialRawText` receives the cumulative raw completion and the tokens decoded so far after
+    /// each sampled token, on the calling (detached) thread, so the UI can render ghost text before
+    /// the decode finishes.
     func generate(
         prompt: String,
         options: LlamaGenerationOptions,
         operationID: UUID = UUID(),
-        onPartialRawText: ((String) -> Void)? = nil
+        onPartialRawText: ((String, [GenerationTrace.Token]) -> Void)? = nil
     ) throws -> LlamaGenerationOutput {
         try withActiveOperation {
             // Tokenization reads native vocabulary; lifecycle ownership must begin before that
@@ -404,7 +405,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         healingPrefix: [UInt8],
         promptTokens: [Int32],
         continuing continuation: GenerationContinuation? = nil,
-        onPartialRawText: ((String) -> Void)? = nil
+        onPartialRawText: ((String, [GenerationTrace.Token]) -> Void)? = nil
     ) -> LlamaGenerationOutput {
         var buffer = TokenHealingBuffer(replayedPrefix: healingPrefix, continuing: continuation?.outputBytes ?? [])
         var generatedText = buffer.text
@@ -453,7 +454,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             sumLogprob += Double(result.logprob)
             // Cumulative text, not the delta: consumers render whole partials, and cumulative
             // semantics make late or reordered deliveries harmless downstream.
-            if let partial { onPartialRawText?(partial) }
+            if let partial { onPartialRawText?(partial, tokens) }
 
             // Stop as soon as the text contains a chat-template stop marker: the normalizer
             // truncates at the first marker, so the rest of the budget would be discarded work.

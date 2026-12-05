@@ -331,10 +331,11 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         XCTAssertNotEqual(rig.coordinator.currentWorkID, workID)
     }
 
-    /// The local model's first word shows as soon as it is complete, even when no typing candidate
+    /// The local model's finished words show as they are decoded, even when no typing candidate
     /// collects partials (lookahead off here; speculative requests, which most typing starts, keep
-    /// none either). Round 10 lost this when partials were tied to the candidate.
-    func testLocalModelShowsItsFirstWordBeforeDecodingEnds() async {
+    /// none either), and the half-decoded word after them waits. Round 10 lost this when partials
+    /// were tied to the candidate.
+    func testLocalModelShowsItsFinishedWordsBeforeDecodingEnds() async {
         let engine = ControlledTypingEngine()
         let rig = makeRig(engine, predictAhead: false, engineKind: .llamaOpenSource)
         defer { rig.coordinator.stop(); engine.finishAll() }
@@ -344,8 +345,8 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         XCTAssertTrue(engine.hasPartialCallback(request: 0))
 
         engine.emit("you the rep")
-        await waitUntil { rig.interactionState.activeSession?.remainingText == "you" }
-        XCTAssertEqual(rig.overlayController.shownTexts, ["you"])
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "you the" }
+        XCTAssertEqual(rig.overlayController.shownTexts, ["you the"])
     }
 
     func testDisabledPredictionRestartsOnTypingWithoutChangingStreamingPreference() async {

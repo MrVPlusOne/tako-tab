@@ -155,9 +155,16 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// macOS only lets an app take the focus another app holds when that app yields it, so a run
+    /// started while, say, a browser window is frontmost stays in the background (measured
+    /// 2026-12-04, macOS 26). The Accessibility permission this app already has for posting keys
+    /// lets it make itself frontmost the way assistive apps do.
     private func waitForFocus() async throws {
+        let ownApplication = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
         for _ in 0..<50 where !(NSApp.isActive && window.isKeyWindow) {
             NSApp.activate(ignoringOtherApps: true)
+            AXUIElementSetAttributeValue(ownApplication, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            window.makeKeyAndOrderFront(nil)
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         guard NSApp.isActive, window.isKeyWindow else { throw GhostE2EError.focusLost }

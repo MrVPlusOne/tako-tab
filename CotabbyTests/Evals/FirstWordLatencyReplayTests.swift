@@ -73,7 +73,7 @@ final class FirstWordLatencyReplayTests: XCTestCase {
             options.singleLine = true
             _ = try await manager.generate(prompt: record.prompt, options: options, onPartialRawText: nil)
             let clock = FirstWordClock()
-            let output = try await manager.generate(prompt: record.prompt, options: options) { clock.note($0) }
+            let output = try await manager.generate(prompt: record.prompt, options: options) { raw, _ in clock.note(raw) }
             let (firstWord, total) = clock.milliseconds
             rows.append(["id": record.id, "text": output.text, "firstWordMs": firstWord ?? NSNull(), "totalMs": total,
                          "liveMs": record.output.latencyMilliseconds, "length": record.inputs.lengthPreset ?? ""])

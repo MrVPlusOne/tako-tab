@@ -202,6 +202,26 @@ final class ActiveSuggestionSessionTests: XCTestCase {
         XCTAssertFalse(waiting.isCutAtTokenLimit)
     }
 
+    /// A refill can turn a piece already shown into the start of a longer one: a final "." binds to
+    /// the word after it once that word arrives. The ghost keeps what it showed instead of dropping
+    /// the period, and taking or typing words never lowers that floor.
+    func test_activeSuggestionSession_neverShowsLessThanItShowed() throws {
+        let session = ActiveSuggestionSession(
+            baseContext: CotabbyTestFixtures.focusedInputContext(),
+            fullText: " you tomorrow.",
+            length: SuggestionLength(tokenLimit: 3),
+            tokens: [unit(4), unit(9), unit(1)],
+            latency: 0
+        )
+        XCTAssertEqual(session.remainingText, " you tomorrow.")
+
+        let refilled = try XCTUnwrap(session.extendingPrediction(
+            to: " you tomorrow. I'll go", addedTokens: [unit(2), unit(3), unit(3)], isOpen: true
+        ))
+        XCTAssertEqual(refilled.remainingText, " you tomorrow.", "the period stays shown, though it now leads ' I'll'")
+        XCTAssertEqual(refilled.advancing(by: 4).remainingText, " tomorrow.")
+    }
+
     private func unit(_ characterCount: Int) -> SuggestionToken {
         SuggestionToken(characterCount: characterCount)
     }

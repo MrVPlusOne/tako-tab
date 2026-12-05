@@ -67,6 +67,14 @@ final class SuggestionInteractionState {
         latency: TimeInterval,
         kind: SuggestionKind = .continuation
     ) -> ActiveSuggestionSession {
+        // The next state of a suggestion already on screen at this caret (a streamed partial
+        // followed by more of it, or by the final result) keeps showing at least what was shown.
+        var shown: Int?
+        if let previous = tracked?.session, previous.consumedCharacterCount == 0, !previous.kind.isCorrection,
+           previous.baseContext.precedingText == liveContext.precedingText,
+           fullText.hasPrefix(previous.fullText.prefix(previous.shownEnd)) {
+            shown = previous.shownEnd
+        }
         let session = ActiveSuggestionSession(
             baseContext: liveContext,
             fullText: fullText,
@@ -74,6 +82,7 @@ final class SuggestionInteractionState {
             length: length,
             tokens: tokens,
             isOpen: isOpen,
+            shownCharacterCount: shown,
             latency: latency,
             kind: kind
         )

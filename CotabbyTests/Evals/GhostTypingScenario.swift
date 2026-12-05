@@ -176,10 +176,25 @@ final class GhostTypingScenario {
         return String(lead + word)
     }
 
-    /// Reads the ghost once it has stopped changing and records it.
+    /// Reads the ghost once it has stopped changing and records it. While it settles after the last
+    /// key the ghost may only grow: streamed words, the final result and refills each add to the
+    /// end, and a word once shown never changes.
     private func checkpoint(_ label: String) async {
         let lastKey = lastKeyTime
         let ghost = await settle()
+        let shownSince = surface.presentations.filter { $0.time >= lastKey }.compactMap(\.text)
+        // A presentation for the state before the last key can land after it; the next one then
+        // starts past the letters that key typed, which is the ghost advancing, not changing.
+        let typed = surface.textBeforeCaret
+        func grows(_ earlier: String, _ later: String) -> Bool {
+            (0...earlier.count).contains { consumed in
+                typed.hasSuffix(earlier.prefix(consumed)) && later.hasPrefix(earlier.dropFirst(consumed))
+            }
+        }
+        for (earlier, later) in zip(shownSince, shownSince.dropFirst()) where !grows(earlier, later) {
+            report.failures.append("While settling at \(label), the ghost changed from \"\(earlier)\" to \"\(later)\"")
+            break
+        }
         let firstGhost = surface.presentations.first { $0.time >= lastKey && $0.text != nil }
         report.checkpoints.append(.init(
             label: label,

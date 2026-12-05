@@ -646,8 +646,9 @@ extension SuggestionCoordinator {
     /// streamed. Matching typed input can instead keep that stream alive; its candidate rebases
     /// only after AX confirms the exact append. All other edits still retire the work ID.
     private func applyStreamedPartial(_ partial: SuggestionResult, workID: UInt64) {
-        // Without animated streaming only a finished first word is shown, at the moment the old
-        // one-word decode would have ended, so decoding ahead never delays it or shows it growing.
+        // Nothing shows before the first word is finished. After that every finished word shows as
+        // soon as it is decoded (Jiayi, Dec 4: word by word, not the first word early and the rest
+        // at once); with animated streaming the words also show while they form.
         guard workController.isCurrent(workID), !suggestionStreamingState.isFinalized,
               settingsSnapshot.streamSuggestionsWhileGenerating || SuggestionWords.hasCompleteFirstWord(partial.rawText)
         else {
@@ -683,7 +684,8 @@ extension SuggestionCoordinator {
         }
         let buffered = bufferedCompletionText(spacedText, visibleText: text, context: liveContext, isFinal: false)
         let candidate = ActiveSuggestionSession(baseContext: liveContext, fullText: buffered,
-            initialVisibleCharacterCount: wordOnly ? text.count : nil, length: partialLength,
+            initialVisibleCharacterCount: wordOnly ? text.count : nil, length: suggestionLength,
+            tokens: SuggestionToken.spans(for: buffered, from: presentedPartial.tokens),
             isOpen: !settingsSnapshot.streamSuggestionsWhileGenerating, latency: partial.latency)
         let visible = candidate.remainingText
         let growsBuffer = interactionState.activeSession.map {
@@ -691,7 +693,7 @@ extension SuggestionCoordinator {
         } ?? false
         guard suggestionStreamingState.canRender(visible) || growsBuffer else { return }
         let session = startCompletionSession(prediction: spacedText, visibleText: text, context: liveContext,
-            latency: partial.latency, isFinal: false, wordEndingOnly: wordOnly)
+            latency: partial.latency, isFinal: false, wordEndingOnly: wordOnly, modelTokens: presentedPartial.tokens)
         // A typing candidate rebases its own stream over matching keys; only a stream without one
         // needs its first word kept alive (`extendStreamedSession`).
         streamedSessionWorkID = typingPrediction == nil ? workID : nil
@@ -724,7 +726,7 @@ extension SuggestionCoordinator {
         // `apply`, accept it by content instead: once the live field reads exactly what was
         // speculated, the partial is current; before that it stays hidden.
         if speculativeBet.coversStreamedPartial(generation: partial.generation, in: liveContext) {
-            return SuggestionResult(
+            var current = SuggestionResult(
                 generation: liveContext.generation,
                 rawText: partial.rawText,
                 text: partial.text,
@@ -732,6 +734,8 @@ extension SuggestionCoordinator {
                 suppressionReason: partial.suppressionReason,
                 spacingIsExact: partial.spacingIsExact
             )
+            current.tokens = partial.tokens
+            return current
         }
         return nil
     }

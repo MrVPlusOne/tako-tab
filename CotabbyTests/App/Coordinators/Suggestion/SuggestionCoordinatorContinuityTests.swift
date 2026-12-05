@@ -282,6 +282,31 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         init(released: Bool) { self.released = released }
     }
 
+    /// Every finished word shows as soon as it is decoded, not only the first one with the rest at
+    /// the end (Jiayi, Dec 4): the ghost grows through the partials, each presentation adding to
+    /// the one before, and the final result only adds the rest.
+    func testWordsShowAsTheyAreDecoded() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+                suggestionTokenLimit: 16, debounceMilliseconds: 1, predictAheadWhileTyping: false
+            )
+        ))
+        let gate = ResultGate()
+        defer { gate.resume(text: "world again today and more"); rig.coordinator.stop() }
+        rig.engine.partialTexts = ["world ag", "world again to", "world again today an"]
+        rig.engine.resultProvider = { request in await gate.wait(for: request) }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world again today" }
+        gate.resume(text: "world again today and more")
+        await waitUntil { rig.overlayController.shownTexts.last == "world again today and more" }
+        let shown = rig.overlayController.shownTexts
+        for (earlier, later) in zip(shown, shown.dropFirst()) {
+            XCTAssertTrue(later.hasPrefix(earlier), "\(later) must add to \(earlier)")
+        }
+    }
+
     private static func continuation(of request: SuggestionRequest, text: String) -> SuggestionContinuation {
         SuggestionContinuation(
             generation: GenerationContinuation(id: UUID(), promptTokens: [], outputTokens: [], outputBytes: Array(text.utf8)),
@@ -320,9 +345,9 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 1, "The stream's own answer is used; nothing is asked again")
     }
 
-    /// A Tab on a stream's early first word, with more of the stream already buffered, keeps the
-    /// stream too; its final result extends the session after the accepted word.
-    func testTabOnAStreamedFirstWordKeepsTheStreamAndExtendsTheSession() async {
+    /// A Tab on a streamed word, with more of the stream already buffered, keeps the stream too;
+    /// its final result extends the session after the accepted word.
+    func testTabOnAStreamedWordKeepsTheStreamAndExtendsTheSession() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
@@ -335,7 +360,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         rig.engine.resultProvider = { request in await gate.wait(for: request) }
 
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world" }
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world again" }
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
         rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world"))

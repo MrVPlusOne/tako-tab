@@ -24,8 +24,9 @@ extension SuggestionCoordinator {
         return buffered
     }
 
-    /// The final result offers the configured window (`SuggestionLength`), a streamed partial its
-    /// `partialLength`. `modelTokens` are the decoded tokens behind `prediction` and
+    /// Partials and the final result offer the same window (`SuggestionLength`), counted over the
+    /// tokens decoded so far, so the ghost grows word by word as the model writes and the final
+    /// result only adds to it. `modelTokens` are the decoded tokens behind `prediction` and
     /// `reachedTokenLimit` whether decoding ran to its budget (see `SuggestionResult`).
     func startCompletionSession(prediction: String, visibleText: String, context: FocusedInputContext,
                                 latency: TimeInterval, isFinal: Bool, wordEndingOnly: Bool = false,
@@ -37,16 +38,9 @@ extension SuggestionCoordinator {
         let isOpen = isFinal ? reachedTokenLimit && fullText == prediction : !settingsSnapshot.streamSuggestionsWhileGenerating
         return interactionState.startSession(fullText: fullText,
             initialVisibleCharacterCount: wordEndingOnly || fullText != visibleText ? visibleText.count : nil,
-            length: isFinal ? suggestionLength : partialLength,
+            length: suggestionLength,
             tokens: SuggestionToken.spans(for: fullText, from: modelTokens),
             isOpen: isOpen, liveContext: context, latency: latency)
-    }
-
-    /// A streamed partial's window. Without animated streaming it is only the first complete word,
-    /// which the final result keeps, so the ghost only grows. With it the words show as they form,
-    /// up to the token limit.
-    var partialLength: SuggestionLength {
-        SuggestionLength(tokenLimit: settingsSnapshot.streamSuggestionsWhileGenerating ? settingsSnapshot.suggestionTokenLimit : 1)
     }
 
     /// The configured window: the settings' token limit.
