@@ -52,7 +52,11 @@ enum GhostE2EApp {
         let driver = GhostE2EDriver(
             tracePath: tracePath,
             reportPath: reportPath,
-            script: environment["GHOST_E2E_SCRIPT"] == "chinese" ? .chinese : .english,
+            script: switch environment["GHOST_E2E_SCRIPT"] {
+            case "chinese": .chinese
+            case "mixed": .mixed
+            default: .english
+            },
             phraseLimit: environment["GHOST_E2E_PHRASES"].flatMap(Int.init)
         )
         self.driver = driver
@@ -215,20 +219,26 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         try await post(keyCode: 48, text: "\t", shift: false)
     }
 
-    /// Types a Chinese or Japanese word the way an input method does: real keys, one per character,
-    /// which the text view composes as marked text (`CompositionTextView`), then Space to commit.
-    /// Punctuation and spaces are typed as keys.
+    /// Types a word the way a Chinese input method does: real keys, one per character, which the
+    /// text view composes as marked text (`CompositionTextView`), then Space to commit a Chinese word
+    /// or Return to commit English letters as typed. Punctuation, digits and spaces are typed as keys.
     func commit(_ word: String) async throws {
-        guard word.contains(where: GhostTypingScript.isSpaceless) else {
+        guard GhostTypingScript.isComposed(word) else {
             for character in word { try await press(character) }
             return
         }
+        let isChinese = word.contains(where: GhostTypingScript.isSpaceless)
         textView.pendingWord = word
-        for _ in word {
-            try await post(keyCode: 7, text: "x", shift: false)
+        for character in word {
+            if isChinese {
+                try await post(keyCode: 7, text: "x", shift: false)
+            } else {
+                let key = usKeys[Character(character.lowercased())] ?? (0, false)
+                try await post(keyCode: key.code, text: String(character), shift: character.isUppercase || key.shift)
+            }
             try? await Task.sleep(nanoseconds: 40_000_000)
         }
-        try await post(keyCode: 49, text: " ", shift: false)
+        try await post(keyCode: isChinese ? 49 : 36, text: isChinese ? " " : "\r", shift: false)
     }
 
     /// Starts reading the trace from its current end: only this run's presentations count.
@@ -263,7 +273,8 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
 
 /// The test field, which stands in for an input method while `pendingWord` is set: each key adds a
 /// letter to a marked span (the composition, which Accessibility reports as `AXTextInputMarkedRange`)
-/// and Space replaces it with the word. A real Chinese input source cannot be driven reliably from a
+/// and Space or Return replaces it with the word (a Chinese word for Space, the typed letters for
+/// Return). A real Chinese input source cannot be driven reliably from a
 /// script (candidate choice, user dictionaries), and this gives Cotabby the same keys and marked text.
 final class CompositionTextView: NSTextView {
     var pendingWord: String?
@@ -271,7 +282,7 @@ final class CompositionTextView: NSTextView {
 
     override func keyDown(with event: NSEvent) {
         guard let word = pendingWord else { return super.keyDown(with: event) }
-        if event.characters == " " {
+        if event.characters == " " || event.keyCode == 36 {
             insertText(word, replacementRange: NSRange(location: NSNotFound, length: 0))
             pendingWord = nil
             spelling = ""

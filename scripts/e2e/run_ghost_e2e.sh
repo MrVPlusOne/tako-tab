@@ -13,8 +13,9 @@
 #
 # Usage: COTABBY_SIGNING_IDENTITY='Apple Development: …' scripts/e2e/run_ghost_e2e.sh
 #   GHOST_E2E_PHRASES=2    run only the first phrases (a quick check)
-#   GHOST_E2E_SCRIPTS=chinese  which scenarios to type, in order (default: "english chinese"; the
-#                          Chinese one types through a simulated input method)
+#   GHOST_E2E_SCRIPTS=chinese  which scenarios to type, in order (default: "english chinese mixed";
+#                          the Chinese and mixed ones type through a simulated input method, English
+#                          words in the mixed one committed with Return)
 #   GHOST_E2E_DEBUG=1      launch Tako Tab with -cotabby-debug (full JSONL logs and LLM I/O)
 #   COTABBY_APP=<path>     the Tako Tab.app to test (default: the running one)
 #   GHOST_E2E_OUT=<dir>    where the trace and report go (default: ~/tmp/cotabby-e2e)
@@ -58,7 +59,7 @@ trap 'restart_cotabby "$app"' EXIT
 sleep 3
 
 status=0
-for script in ${GHOST_E2E_SCRIPTS:-english chinese}; do
+for script in ${GHOST_E2E_SCRIPTS:-english chinese mixed}; do
     report="$out/report-$script.json"
     rm -f "$report"
     echo "== $script"

@@ -33,8 +33,9 @@ protocol GhostTypingSurface: AnyObject {
     func refresh()
     func press(_ character: Character) async throws
     func pressTab() async throws
-    /// Types `word` through an input method, as Chinese is typed: its keys compose it (the host
-    /// shows it as marked text) and a last key commits it.
+    /// Types `word` through a Chinese input method: its keys compose it (the host shows it as marked
+    /// text) and a last key commits it, Space for a Chinese word (the first candidate) and Return
+    /// for English (the letters as typed, the candidate list closing).
     func commit(_ word: String) async throws
 }
 
@@ -90,6 +91,29 @@ struct GhostTypingScript {
         separator: "",
         usesInputMethod: true
     )
+
+    /// Chinese prose with English words in it, typed with the input method on throughout: the English
+    /// is committed with Return (Jiayi's way of writing mixed text, Dec 5).
+    static let mixed = GhostTypingScript(
+        prefill: """
+        周四同步会议记录
+
+        下周我们要上线新的 onboarding 流程，我想先检查一下 welcome screen 的文案。
+        """,
+        sentences: [
+            "我们需要在 review 之前确认所有的 analytics |events 都能正常触发。",
+            "这个 feature 的 rollout 计|划我会在明天发给你。",
+            "如果 PR 有任何问题，请直接在 Slack 上告|诉我。"
+        ],
+        separator: "",
+        usesInputMethod: true
+    )
+
+    /// Whether an input method composes `word` and commits it: a Chinese or Japanese word, or a word
+    /// of letters (English through a Chinese input method). Spaces, digits and punctuation are typed.
+    static func isComposed(_ word: String) -> Bool {
+        word.contains(where: isSpaceless) || (!word.isEmpty && word.allSatisfy { $0.isLetter && $0.isASCII })
+    }
 
     /// The words of `text` as a reader counts them: whitespace separates words, and a run of Chinese
     /// or Japanese splits into dictionary words (ICU, as `String.enumerateSubstrings` finds them).

@@ -16,7 +16,8 @@ import XCTest
 /// Opt-in. Run `-only-testing:CotabbyTests/GhostTypingEndToEndTests` with
 /// `TEST_RUNNER_COTABBY_GHOST_E2E_MODEL=<gguf>`, and optionally `..._TOKEN_LIMIT` (default 6),
 /// `..._STREAM=1` (stream while generating), `..._KEY_MS` (between keys, default 90), `..._PHRASES=<n>`,
-/// `..._SCRIPT=chinese` (the Chinese scenario, typed through a simulated input method) and
+/// `..._SCRIPT=chinese` or `mixed` (Chinese, or Chinese with English words, typed through a simulated
+/// input method) and
 /// `..._OUT=<report.json>`. Use a Release build: Debug decodes too slowly to type against.
 @MainActor
 final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
@@ -38,7 +39,11 @@ final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
         defer { manager.shutdownSync(timeoutSeconds: 5) }
 
         let engine = GenerationLog(engine: LlamaSuggestionEngine(runtimeManager: manager))
-        let script: GhostTypingScript = environment["COTABBY_GHOST_E2E_SCRIPT"] == "chinese" ? .chinese : .english
+        let script: GhostTypingScript = switch environment["COTABBY_GHOST_E2E_SCRIPT"] {
+        case "chinese": .chinese
+        case "mixed": .mixed
+        default: .english
+        }
         // The user's own settings where they shape what the ghost shows.
         let rig = retained(makeCoordinatorRig(
             snapshot: SimulatedGhostField.snapshot(script.prefill),
@@ -188,22 +193,26 @@ final class SimulatedGhostField: GhostTypingSurface {
         applyInsertions()
     }
 
-    /// An input method: one key per character of the word composes it, the field showing those
-    /// letters as marked text, and Space commits the word. Punctuation and spaces go in as typed,
-    /// as a Chinese input method types them.
+    /// An input method: one key per character composes the word, the field showing the letters as
+    /// marked text, then a key commits it: Space for a Chinese word, Return for English letters.
+    /// Punctuation, digits and spaces go in as typed, as a Chinese input method types them.
     func commit(_ word: String) async throws {
-        guard word.contains(where: GhostTypingScript.isSpaceless) else {
+        guard GhostTypingScript.isComposed(word) else {
             for character in word { try await press(character) }
             return
         }
+        let isChinese = word.contains(where: GhostTypingScript.isSpaceless)
         var spelling = ""
-        for _ in word {
-            spelling.append("x")
-            _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "x"))
+        for character in word {
+            let key = isChinese ? "x" : String(character)
+            spelling += key
+            _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: key))
             publishSoon(composing: spelling)
             try await Task.sleep(nanoseconds: Self.compositionKeyNanoseconds)
         }
-        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " "))
+        _ = rig.coordinator.handleInputEvent(isChinese
+            ? CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " ")
+            : CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
         textBeforeCaret += word
         publishSoon()
     }

@@ -25,6 +25,12 @@ final class GhostScenarioScriptedTests: SuggestionCoordinatorRigTestCase {
         await run(.chinese, phrases: nil, streaming: false, seed: 3)
     }
 
+    /// Chinese with English words, all typed with the input method on: English is committed with
+    /// Return, which must not dismiss the suggestion or stop the next one (Jiayi, Dec 5).
+    func testMixedChineseAndEnglishThroughInputMethod() async {
+        await run(.mixed, phrases: nil, streaming: false, seed: 5)
+    }
+
     /// The same with a tokenizer that keeps Chinese words whole, as Gemma 4's does.
     func testChineseWithWordTokens() async {
         await run(.chinese, phrases: nil, streaming: false, seed: 4, wordTokens: true)

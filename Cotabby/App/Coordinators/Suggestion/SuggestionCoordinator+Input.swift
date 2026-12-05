@@ -8,6 +8,8 @@ import Logging
 extension SuggestionCoordinator {
     /// Virtual key code of Tab (`kVK_Tab`).
     static let tabKeyCode: CGKeyCode = 48
+    /// Virtual key code of Escape (`kVK_Escape`).
+    static let escapeKeyCode: CGKeyCode = 53
 
     // MARK: - Environment and Input Handling
 
@@ -222,6 +224,22 @@ extension SuggestionCoordinator {
 
         if let disabledReason = currentDisabledReason(focusSnapshot: focusModel.snapshot) {
             disablePredictions(reason: disabledReason)
+            return false
+        }
+
+        // While an input method composes (the host shows marked text), Return commits the composition
+        // (English typed through a Chinese input method is committed this way, the candidate list
+        // closing) and Escape cancels it: they are the input method's keys, not a dismissal. The
+        // suggestion is kept and remembered as nothing the user turned down; the published text decides
+        // what follows (the session reconciles against it, or the hold's release asks for a new one).
+        // Treated as a dismissal, the suggestion went, and the same words were then held back as
+        // dismissed, so no suggestion came after the word (Jiayi, Dec 5).
+        if event.kind == .dismissal, isHoldingForHostMarkedText {
+            // Cancelled, the composed letters never reach the field, so a suggestion they typed into
+            // no longer matches it; it goes quietly and the hold's release asks again.
+            if event.keyCode == Self.escapeKeyCode, interactionState.activeSession != nil {
+                invalidateActiveSuggestion(reason: "Overlay hidden because the input method's composition was cancelled.")
+            }
             return false
         }
 
