@@ -12,7 +12,7 @@
 #   [build]    build number (CFBundleVersion), default 1
 #   ALLOW_DIRTY=1  build from a tree with uncommitted changes (never for a published release)
 # Output: build/release/<version>/Tako-Tab.dmg and its .sha256 beside it. The file name stays the same
-# from release to release, so https://github.com/MrVPlusOne/cotabby/releases/latest/download/Tako-Tab.dmg
+# from release to release, so https://github.com/MrVPlusOne/tako-tab/releases/latest/download/Tako-Tab.dmg
 # always downloads the newest one (the README and the landing page link it).
 set -euo pipefail
 

@@ -94,7 +94,7 @@ struct MenuBarView: View {
                 Spacer(minLength: 0)
 
                 // This build is Jiayi's fork, so the source link points there.
-                if let projectURL = URL(string: "https://github.com/MrVPlusOne/cotabby") {
+                if let projectURL = URL(string: "https://github.com/MrVPlusOne/tako-tab") {
                     Link("GitHub", destination: projectURL)
                         .buttonStyle(.borderless)
                         .font(.subheadline)

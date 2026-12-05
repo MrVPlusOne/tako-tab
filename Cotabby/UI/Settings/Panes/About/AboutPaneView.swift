@@ -91,7 +91,7 @@ struct AboutPaneView: View {
     /// upstream Cotabby's, which still describes the shared architecture.
     @ViewBuilder
     private var resourceRows: some View {
-        if let repoURL = URL(string: "https://github.com/MrVPlusOne/cotabby") {
+        if let repoURL = URL(string: "https://github.com/MrVPlusOne/tako-tab") {
             Link(destination: repoURL) {
                 Label("GitHub Repository", systemImage: "chevron.left.forwardslash.chevron.right")
             }
