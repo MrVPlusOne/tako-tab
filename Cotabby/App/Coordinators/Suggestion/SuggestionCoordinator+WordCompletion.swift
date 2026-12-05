@@ -17,9 +17,12 @@ extension SuggestionCoordinator {
                 isFinal: isFinal, spellingAssessment: spellingAssessor(context: context)
             ) { buffered = prediction }
         }
-        if !isFinal {
-            let visibleCount = SuggestionSessionReconciler.nextAcceptanceChunk(from: visibleText).count
-            buffered = StreamedGhostTextPolicy.completedBufferedPrediction(buffered, visibleCharacterCount: visibleCount)
+        // A partial's session is open, so its window already holds back the word still being decoded.
+        // Animated streaming shows that word as it forms, so its session is not open; there the word
+        // that may still grow is left out of the buffer instead, or a Tab that stops the stream would
+        // later offer a fragment (`ag` of `world ag`) as a word. What is shown stays.
+        if !isFinal, settingsSnapshot.streamSuggestionsWhileGenerating {
+            buffered = SuggestionUnits.settled(buffered, keepingAtLeast: SuggestionUnits.next(in: visibleText).count)
         }
         return buffered
     }

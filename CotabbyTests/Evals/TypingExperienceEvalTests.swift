@@ -96,7 +96,7 @@ final class TypingExperienceEvalTests: XCTestCase {
         }
         let first = try XCTUnwrap(rig.interactionState.activeSession)
         run.record("first-word-offer", text: text, rig: rig, engine: engine)
-        let ending = SuggestionSessionReconciler.nextAcceptanceChunk(from: first.remainingText)
+        let ending = SuggestionUnits.next(in: first.remainingText)
         XCTAssertFalse(ending.isEmpty)
         XCTAssertFalse(ending.first?.isWhitespace == true, "An unfinished word must not be abandoned.")
         let originalPrediction = first.fullText
@@ -132,7 +132,7 @@ final class TypingExperienceEvalTests: XCTestCase {
             let session = try XCTUnwrap(rig.interactionState.activeSession)
             let offered = session.remainingText
             XCTAssertEqual(rig.overlayController.state.experienceText, offered)
-            let chunk = showFollowing ? SuggestionSessionReconciler.nextAcceptanceChunk(from: offered) : offered
+            let chunk = showFollowing ? SuggestionUnits.next(in: offered) : offered
             let expectedInsertion = SuggestionSessionReconciler.insertionChunk(forAcceptedChunk: chunk, precedingText: text)
             let previousInsertCount = rig.inserter.insertedChunks.count
             let previousRequestCount = engine.records.count
@@ -243,7 +243,7 @@ final class TypingExperienceEvalTests: XCTestCase {
         XCTAssertEqual(rig.overlayController.state.experienceText, continuation.remainingText)
         XCTAssertEqual(engine.records.count, 1, "Publishing a correction must reuse the actual model's prepared words.")
         run.record("corrected-text-published", text: target, rig: rig, engine: engine)
-        let chunk = SuggestionSessionReconciler.nextAcceptanceChunk(from: continuation.remainingText)
+        let chunk = SuggestionUnits.next(in: continuation.remainingText)
         let insertion = SuggestionSessionReconciler.insertionChunk(forAcceptedChunk: chunk, precedingText: target)
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         XCTAssertEqual(rig.inserter.insertedChunks, [insertion])

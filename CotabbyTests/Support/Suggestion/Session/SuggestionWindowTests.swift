@@ -43,7 +43,7 @@ final class SuggestionWindowTests: XCTestCase {
         var offset = 0
         var shown = visible(text, tokens, limit: 4)
         while !shown.isEmpty {
-            let accepted = SuggestionSessionReconciler.nextAcceptanceChunk(from: shown)
+            let accepted = SuggestionUnits.next(in: shown)
             offset += accepted.count
             let next = visible(text, tokens, from: offset, limit: 4)
             XCTAssertTrue(next.hasPrefix(String(shown.dropFirst(accepted.count))), "after \(offset)")

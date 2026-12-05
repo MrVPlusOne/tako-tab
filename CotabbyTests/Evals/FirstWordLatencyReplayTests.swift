@@ -23,7 +23,7 @@ final class FirstWordLatencyReplayTests: XCTestCase {
         func note(_ raw: String) {
             lock.lock()
             defer { lock.unlock() }
-            if firstWord == nil, SuggestionWords.hasCompleteFirstWord(raw) { firstWord = start.duration(to: .now) }
+            if firstWord == nil, SuggestionUnits.hasCompleteFirstUnit(raw) { firstWord = start.duration(to: .now) }
         }
 
         var milliseconds: (firstWord: Double?, now: Double) {

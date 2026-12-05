@@ -196,9 +196,9 @@ final class SuggestionInteractionState {
         ) { session in
             switch granularity {
             case .word:
-                return SuggestionSessionReconciler.nextAcceptanceChunk(from: session.remainingText)
+                return SuggestionUnits.next(in: session.remainingText)
             case .phrase:
-                return SuggestionSessionReconciler.nextAcceptancePhrase(from: session.remainingText)
+                return SuggestionUnits.nextPhrase(in: session.remainingText)
             }
         }
     }

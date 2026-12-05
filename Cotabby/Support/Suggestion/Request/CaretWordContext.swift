@@ -19,7 +19,7 @@ nonisolated enum CaretWordContext {
         let word = token.drop(while: { "(\"'“‘«‹".contains($0) })
         guard !word.isEmpty, word.first?.isLetter == true,
               word.allSatisfy({ $0.isLetter || isConnector($0) }),
-              !word.unicodeScalars.contains(where: isUnspacedScript) else { return nil }
+              !word.contains(where: SuggestionUnits.isSpaceless) else { return nil }
         return String(word)
     }
 
@@ -44,14 +44,5 @@ nonisolated enum CaretWordContext {
 
     static func isConnector(_ character: Character) -> Bool {
         character == "'" || character == "’" || character == "-"
-    }
-
-    /// Shared with normalization so flattening a line break does not invent spaces in these scripts.
-    static func isUnspacedScript(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        case 0x0E00...0x0EFF, 0x3040...0x30FF, 0x3400...0x9FFF, 0xAC00...0xD7AF, 0x20000...0x3134F:
-            return true
-        default: return false
-        }
     }
 }

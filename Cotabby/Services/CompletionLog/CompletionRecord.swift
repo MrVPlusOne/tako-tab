@@ -165,7 +165,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
     }
 
     /// The suggestion as far as it reached on screen, cut into the units one Tab takes
-    /// (`SuggestionSessionReconciler.nextAcceptanceChunk`), each judged after the fact against the
+    /// (`SuggestionUnits.next(in:)`), each judged after the fact against the
     /// text the user kept (`typedNext`): a unit is accepted when that text starts with the
     /// suggestion through it (leading spaces aside) and its word does not run on ("I" is wrong when
     /// they kept "I'm"); from the first unit it contradicts on, units are removed when the user had
@@ -180,7 +180,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var covered = ""
         var diverged = false
         while !rest.isEmpty {
-            var unit = SuggestionSessionReconciler.nextAcceptanceChunk(from: rest)
+            var unit = SuggestionUnits.next(in: rest)
             if unit.isEmpty { unit = rest }
             rest.removeFirst(unit.count)
             let start = covered.count

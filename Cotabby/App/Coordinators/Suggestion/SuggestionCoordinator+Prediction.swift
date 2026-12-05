@@ -646,14 +646,11 @@ extension SuggestionCoordinator {
     /// streamed. Matching typed input can instead keep that stream alive; its candidate rebases
     /// only after AX confirms the exact append. All other edits still retire the work ID.
     private func applyStreamedPartial(_ partial: SuggestionResult, workID: UInt64) {
-        // Nothing shows before the first word is finished. After that every finished word shows as
-        // soon as it is decoded (Jiayi, Dec 4: word by word, not the first word early and the rest
-        // at once); with animated streaming the words also show while they form.
-        guard workController.isCurrent(workID), !suggestionStreamingState.isFinalized,
-              settingsSnapshot.streamSuggestionsWhileGenerating || SuggestionWords.hasCompleteFirstWord(partial.rawText)
-        else {
-            return
-        }
+        // Every finished word shows as soon as it is decoded (Jiayi, Dec 4: word by word, not the
+        // first word early and the rest at once): a partial's session is open, so its window holds
+        // back the word still being decoded. With animated streaming the words also show while they
+        // form.
+        guard workController.isCurrent(workID), !suggestionStreamingState.isFinalized else { return }
         focusModel.refreshIfStale(maxAgeMilliseconds: Self.freshSnapshotReuseWindowMilliseconds)
         guard workController.isCurrent(workID) else { return }
         guard let rawContext = focusModel.snapshot.context else {

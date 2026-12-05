@@ -202,7 +202,7 @@ private final class TypingSessionReplay {
 
     private func acceptanceOpportunity(from probe: TypingSessionProbe, next: TypingSessionTrace.Step) -> Int {
         guard let visible = probe.measurement.visibleText else { return 0 }
-        let chunk = SuggestionSessionReconciler.nextAcceptanceChunk(from: visible)
+        let chunk = SuggestionUnits.next(in: visible)
         let insertion = SuggestionSessionReconciler.insertionChunk(
             forAcceptedChunk: chunk, precedingText: probe.measurement.step.precedingText
         )

@@ -41,9 +41,6 @@ final class SuggestionChineseUnitTests: SuggestionCoordinatorRigTestCase {
     /// With streaming off, each finished word shows as soon as it is decoded (the half-decoded last
     /// one waits), in Chinese as in English.
     func testChinesePartialsShowFinishedWords() async {
-        // Known failure until the buffer trim and the window share one unit definition: the trim cuts
-        // a Chinese partial back to its first word, which the open window then holds back.
-        XCTExpectFailure("A Chinese partial shows nothing until the final result", strict: false)
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: Self.preceding),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(

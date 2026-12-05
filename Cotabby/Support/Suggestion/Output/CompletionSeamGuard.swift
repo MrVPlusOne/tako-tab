@@ -237,7 +237,8 @@ nonisolated enum CompletionSeamGuard {
         guard seamWord.count >= minimumSeamWordLength else { return nil }
         // Capitalized joins are usually names or brands the dictionary cannot know.
         guard let firstCharacter = seamWord.first, firstCharacter.isLowercase else { return nil }
-        guard !containsCJK(seamWord) else { return nil }
+        // Scripts without spaces between words have no seam word, and no spelling to judge.
+        guard !seamWord.contains(where: SuggestionUnits.isSpaceless) else { return nil }
         return seamWord
     }
 
@@ -311,7 +312,7 @@ nonisolated enum CompletionSeamGuard {
         let isComplete = wordEnd < completion.endIndex && !endsInDanglingConnector
         guard letters.first?.isLowercase == true,
               !letters.dropFirst().contains(where: { $0.isUppercase }),
-              !containsCJK(word) else {
+              !word.contains(where: SuggestionUnits.isSpaceless) else {
             return .notApplicable
         }
         guard letters.count >= minimumSeamWordLength else {
@@ -335,19 +336,5 @@ nonisolated enum CompletionSeamGuard {
 
     private static func leadingLetterRun(of text: String) -> String {
         String(text.prefix(while: { $0.isLetter }))
-    }
-
-    /// Han, kana, and Hangul ranges; CJK has no space-delimited words, so a "seam word" is not a
-    /// meaningful unit there and the spelling dictionaries do not cover these scripts. The
-    /// 0x2E80-0x9FFF block already spans the kana ranges, so they are not listed separately.
-    private static func containsCJK(_ text: String) -> Bool {
-        text.unicodeScalars.contains { scalar in
-            switch scalar.value {
-            case 0x2E80...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF65...0xFF9F:
-                return true
-            default:
-                return false
-            }
-        }
     }
 }

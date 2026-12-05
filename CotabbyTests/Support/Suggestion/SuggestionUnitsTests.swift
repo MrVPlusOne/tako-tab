@@ -1,0 +1,74 @@
+import XCTest
+@testable import Cotabby
+
+/// The unit rules every part of the suggestion pipeline shares (`SuggestionUnits`). The Tab and
+/// phrase units have their own suites (`SuggestionWordAcceptanceTests`, `SuggestionPhraseAcceptanceTests`).
+final class SuggestionUnitsTests: XCTestCase {
+    func test_hiddenTrailingFragmentWaitsForItsBoundaryBeforeBeingBuffered() {
+        XCTAssertEqual(buffered("world ag"), "world ")
+        XCTAssertEqual(buffered("world again tom"), "world again ")
+        XCTAssertEqual(buffered("world again\n  tom"), "world again\n  ")
+        XCTAssertEqual(buffered("world ag\t"), "world ag\t")
+    }
+
+    func test_punctuationCompletesHiddenWordsWithoutNeedingWhitespace() {
+        for text in ["world again.", "world again,", "world again!", "world (again)",
+                     "world \"again\"", "world 'again'", "world ‘again’"] {
+            XCTAssertEqual(buffered(text), text)
+        }
+    }
+
+    func test_lexicalConnectorsAndIdentifiersDoNotCompleteHiddenTokens() {
+        for token in ["don't", "don'", "state-of-the-art", "state-", "item_2", "42", "(ag"] {
+            XCTAssertEqual(buffered("world " + token), "world ", token)
+        }
+    }
+
+    func test_visibleCharactersAndWhitespaceSurviveBufferTrimming() {
+        XCTAssertEqual(SuggestionUnits.settled("world ag", keepingAtLeast: 7), "world a")
+        XCTAssertEqual(SuggestionUnits.settled("world ag", keepingAtLeast: 8), "world ag")
+        XCTAssertEqual(SuggestionUnits.settled("world ag", keepingAtLeast: 99), "world ag")
+        XCTAssertEqual(SuggestionUnits.settled("world ag", keepingAtLeast: -1), "world ")
+        XCTAssertEqual(SuggestionUnits.settled("  ag", keepingAtLeast: 0), "  ")
+        XCTAssertEqual(SuggestionUnits.settled("", keepingAtLeast: 0), "")
+    }
+
+    func test_bufferBoundariesCountUserCharactersRatherThanUTF16Units() {
+        let visible = "🐈 café"
+        XCTAssertEqual(SuggestionUnits.settled(visible + " cafe\u{301}",
+            keepingAtLeast: visible.count), visible + " ")
+        XCTAssertEqual(SuggestionUnits.settled("你好世界", keepingAtLeast: 2), "你好")
+    }
+
+    private func buffered(_ text: String) -> String {
+        SuggestionUnits.settled(text, keepingAtLeast: "world".count)
+    }
+
+    func test_unitsJoinBackToTheText() {
+        for text in [" world, and then", "you? Yes", "个模型，然后把这个模型上传到", "  ", "", "資料、内容。"] {
+            XCTAssertEqual(SuggestionUnits.all(in: text).joined(), text)
+        }
+        XCTAssertEqual(SuggestionUnits.all(in: "个模型，然后把这个模型上传到"), ["个", "模型", "，然后", "把", "这个", "模型", "上传", "到"])
+    }
+
+    /// A word is complete once something follows it; Chinese splits into words without spaces.
+    func test_firstUnitIsCompleteOnceSomethingFollowsIt() {
+        XCTAssertFalse(SuggestionUnits.hasCompleteFirstUnit(" wor"))
+        XCTAssertTrue(SuggestionUnits.hasCompleteFirstUnit(" world "))
+        XCTAssertTrue(SuggestionUnits.hasCompleteFirstUnit(" world."))
+        XCTAssertTrue(SuggestionUnits.hasCompleteFirstUnit("个模"))
+        XCTAssertFalse(SuggestionUnits.hasCompleteFirstUnit("模型"))
+        XCTAssertFalse(SuggestionUnits.hasCompleteFirstUnit("   "))
+    }
+
+    /// One script table for every rule: Chinese, Japanese, Korean and the Southeast Asian scripts
+    /// written without spaces; Latin, Cyrillic and digits are not.
+    func test_spacelessScripts() {
+        for character: Character in ["个", "の", "カ", "ｶ", "한", "ไ", "ກ", "ក", "က", "𠀀"] {
+            XCTAssertTrue(SuggestionUnits.isSpaceless(character), "\(character)")
+        }
+        for character: Character in ["a", "é", "я", "1", "，", " "] {
+            XCTAssertFalse(SuggestionUnits.isSpaceless(character), "\(character)")
+        }
+    }
+}

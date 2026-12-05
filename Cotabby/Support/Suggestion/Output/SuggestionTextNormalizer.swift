@@ -154,8 +154,8 @@ enum SuggestionTextNormalizer {
         if removedLeadingNewline, !request.isMultiLineEnabled,
            let first = normalized.first, let last = request.context.precedingText.last,
            startsNewToken(first),
-           !first.unicodeScalars.contains(where: CaretWordContext.isUnspacedScript),
-           !last.unicodeScalars.contains(where: CaretWordContext.isUnspacedScript),
+           !SuggestionUnits.isSpaceless(first),
+           !SuggestionUnits.isSpaceless(last),
            GhostSpaceBoundary.needsLeadingSpace(
                openingQuoteNormalized(normalized), precedingText: request.context.precedingText, boundary: .newWord
            ) {

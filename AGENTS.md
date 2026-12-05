@@ -104,6 +104,8 @@ absorb every rule or state transition. Prefer:
 
 - `SuggestionRequestFactory` for pure request construction
 - `SuggestionAvailabilityEvaluator` for pure gating decisions
+- `SuggestionUnits` for what a word is: the unit one Tab takes, the window adds and the underline
+  marks, and which scripts are written without spaces
 - `SuggestionSessionReconciler` for acceptance and active-tail reconciliation
 - `SuggestionTextNormalizer` for backend-independent output cleanup
 - `SuggestionWorkController` for generation task identity/cancellation

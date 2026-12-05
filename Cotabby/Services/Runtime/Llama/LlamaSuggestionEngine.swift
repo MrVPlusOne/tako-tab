@@ -364,7 +364,7 @@ nonisolated private final class DecodeTimer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         marks.append((raw.count, elapsed))
-        if firstWord == nil, SuggestionWords.hasCompleteFirstWord(raw) { firstWord = elapsed }
+        if firstWord == nil, SuggestionUnits.hasCompleteFirstUnit(raw) { firstWord = elapsed }
     }
 
     var firstWordLatency: TimeInterval? {

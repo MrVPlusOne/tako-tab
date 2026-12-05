@@ -263,7 +263,7 @@ nonisolated enum CompletionContinuation: Equatable {
         let typed = String(live.dropFirst(original.count))
         let words = typed.split(whereSeparator: \.isWhitespace)
         let endsSentence = typed.contains { ".!?。！？\n".contains($0) } && !words.isEmpty
-        let spacelessLength = typed.filter { SuggestionWords.isSpaceless($0) }.count
+        let spacelessLength = typed.filter(SuggestionUnits.isSpaceless).count
         guard words.count >= 5 || endsSentence || spacelessLength >= 40,
               isPast(typed, suggestionLength: suggestionLength, wordsAfter: 2) else { return .waiting(typed) }
         return .complete(typed)
@@ -279,7 +279,7 @@ nonisolated enum CompletionContinuation: Equatable {
         // The last word counts only once it is finished.
         if let last = past.last, last.isLetter || last.isNumber { words -= 1 }
         let endsSentence = past.contains { ".!?。！？\n".contains($0) }
-        return words >= wordsAfter || endsSentence || past.filter { SuggestionWords.isSpaceless($0) }.count >= 10
+        return words >= wordsAfter || endsSentence || past.filter(SuggestionUnits.isSpaceless).count >= 10
     }
 }
 

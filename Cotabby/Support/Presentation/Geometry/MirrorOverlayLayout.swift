@@ -256,11 +256,11 @@ struct MirrorOverlayLayout: Equatable {
     }
 
     /// The leading run of `suggestionText` the accept-word key will insert next, reused from the real
-    /// acceptance chunker (`SuggestionSessionReconciler.nextAcceptanceChunk`) so the highlight matches
+    /// acceptance chunker (`SuggestionUnits.next(in:)`) so the highlight matches
     /// exactly what one Tab takes, punctuation rule included. Guarded to be a prefix of
     /// `suggestionText` so the renderer's split-by-length is always safe; returns "" otherwise.
     static func highlightedAcceptancePrefix(in suggestionText: String) -> String {
-        let chunk = SuggestionSessionReconciler.nextAcceptanceChunk(from: suggestionText)
+        let chunk = SuggestionUnits.next(in: suggestionText)
         return suggestionText.hasPrefix(chunk) ? chunk : ""
     }
 

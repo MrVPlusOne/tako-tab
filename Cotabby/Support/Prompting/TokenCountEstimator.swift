@@ -23,7 +23,7 @@ nonisolated enum TokenCountEstimator {
             // Chinese and Japanese have no spaces, so a whole clause is one "word" here, and four
             // characters per token undercounted it several times over: Qwen spends about one token
             // per Han character. Each such character counts as a token; the rest of the word as before.
-            let spaceless = word.filter(SuggestionWords.isSpaceless).count
+            let spaceless = word.filter(SuggestionUnits.isSpaceless).count
             let rest = word.count - spaceless
             return total + spaceless + (rest > 0 ? max(1, Int((Double(rest) / 4.0).rounded())) : 0)
         }

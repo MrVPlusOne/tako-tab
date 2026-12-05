@@ -3,7 +3,7 @@ import Foundation
 /// File overview:
 /// How much of a decoded suggestion the ghost offers (see `SuggestionLength`). The model decodes
 /// further than the ghost shows; the window offers the whole acceptance units (a word with any
-/// punctuation that leads it, `SuggestionSessionReconciler.nextAcceptanceChunk`) that fit within
+/// punctuation that leads it, `SuggestionUnits.next(in:)`) that fit within
 /// the token limit counted from the caret, always at least one. The limit counts from the caret, so
 /// accepting a word makes room for the next ones without changing any word already shown.
 ///
@@ -25,7 +25,7 @@ nonisolated enum SuggestionWindow {
         var shown = ""
         var rest = Substring(text.dropFirst(offset))
         while !rest.isEmpty {
-            let unit = SuggestionSessionReconciler.nextAcceptanceChunk(from: String(rest))
+            let unit = SuggestionUnits.next(in: String(rest))
             guard !unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { break }
             let end = offset + shown.count + unit.count
             if isOpen, end >= total { break }
@@ -78,8 +78,8 @@ extension SuggestionToken {
         return covering(text, spans)
     }
 
-    /// Spans for text without model tokens: about four characters per token, one per Chinese or
-    /// Japanese character.
+    /// Spans for text without model tokens: about four characters per token, one per character of a
+    /// script written without spaces (`SuggestionUnits.isSpaceless`).
     static func estimated(for text: String) -> [SuggestionToken] {
         var spans: [SuggestionToken] = []
         var run = 0
@@ -91,7 +91,7 @@ extension SuggestionToken {
             }
         }
         for character in text {
-            if SuggestionWords.isSpaceless(character) {
+            if SuggestionUnits.isSpaceless(character) {
                 flush()
                 spans.append(SuggestionToken(characterCount: 1))
             } else {

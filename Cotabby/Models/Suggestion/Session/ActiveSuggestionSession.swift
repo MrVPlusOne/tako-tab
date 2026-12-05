@@ -119,7 +119,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     var isCutAtTokenLimit: Bool {
         guard let length else { return false }
         let visibleEnd = consumedCharacterCount + remainingText.count
-        let unit = SuggestionSessionReconciler.nextAcceptanceChunk(from: String(fullText.dropFirst(visibleEnd)))
+        let unit = SuggestionUnits.next(in: String(fullText.dropFirst(visibleEnd)))
         guard !unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         return SuggestionWindow.tokenCount(tokens, from: consumedCharacterCount, to: visibleEnd + unit.count) > length.tokenLimit
     }

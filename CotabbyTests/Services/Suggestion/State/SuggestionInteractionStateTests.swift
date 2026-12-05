@@ -551,12 +551,12 @@ final class SuggestionInteractionStateTests: XCTestCase {
             XCTFail("Expected phrase acceptance to be ready")
             return
         }
-        // Phrase mode must delegate to nextAcceptancePhrase: the accepted chunk spans every word
+        // Phrase mode must delegate to SuggestionUnits.nextPhrase: the accepted chunk spans every word
         // up to the sentence terminator (which leads the next phrase), not just the first word a
         // .word accept would take.
         XCTAssertEqual(session.remainingText, " hello world. next")
         XCTAssertEqual(acceptedChunk, " hello world")
-        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: session.remainingText), " hello")
+        XCTAssertEqual(SuggestionUnits.next(in: session.remainingText), " hello")
     }
 
     func test_commitAcceptedChunkAdvancesSessionAndSetsPendingInsertionSentinel() {
