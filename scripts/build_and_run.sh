@@ -3,8 +3,8 @@ set -euo pipefail
 
 MODE="${1:-run}"
 CONFIGURATION="${2:-Debug}"
-case "$MODE" in run|--debug|debug|--logs|logs|--telemetry|telemetry|--verify|verify) ;; *)
-  echo "usage: $0 [run|debug|logs|telemetry|verify] [Debug|Release]" >&2; exit 2;;
+case "$MODE" in run|--debug|debug|--logs|logs|--telemetry|telemetry|--verify|verify|install) ;; *)
+  echo "usage: $0 [run|debug|logs|telemetry|verify|install] [Debug|Release]" >&2; exit 2;;
 esac
 case "$CONFIGURATION" in Debug|Release) ;; *) echo 'Use Debug or Release' >&2; exit 2;; esac
 APP_NAME="Tako Tab"
@@ -145,8 +145,13 @@ case "$MODE" in
     open_app
     wait_for_app
     ;;
+  install)
+    # Stops the running copy and installs the new one without launching it, so the caller can
+    # launch it without -cotabby-debug or prepare its data first.
+    echo "$APP_NAME is installed at: $APP_BUNDLE"
+    ;;
   *)
-    echo "usage: $0 [run|--debug|--logs|--telemetry|--verify]" >&2
+    echo "usage: $0 [run|--debug|--logs|--telemetry|--verify|install]" >&2
     exit 2
     ;;
 esac
