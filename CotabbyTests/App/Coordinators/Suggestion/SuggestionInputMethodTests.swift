@@ -112,6 +112,25 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         XCTAssertFalse(rig.engine.requests.contains { $0.prefixText.hasSuffix(" ") })
     }
 
+    /// Two candidates picked in quick succession in a host that shows no marked text, before it shows
+    /// either: the first pick's publish, and the second letter's, leave the second pick in transit,
+    /// so no request is built from them (model checking #26).
+    func testTwoQuickCandidatePicksAreBothWaitedFor() async {
+        let rig = makeRig(precedingText: "我们", composingInputSource: true)
+        for _ in 0..<2 {
+            _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "m"))
+            _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " "))
+        }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "我们明"))
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "我们明m"))
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "我们明天"))
+        await waitUntil { rig.engine.requests.contains { $0.prefixText.hasSuffix("我们明天") } }
+        XCTAssertFalse(rig.engine.requests.contains { $0.prefixText.hasSuffix("我们明") || $0.prefixText.hasSuffix("明m") },
+                       "no request for the text before the second pick")
+    }
+
     // MARK: The hold while marked text is shown
 
     /// A refill that lands while the host shows a composition does not draw the ghost over it, and a

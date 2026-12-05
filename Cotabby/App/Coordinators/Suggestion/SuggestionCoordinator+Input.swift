@@ -148,6 +148,13 @@ extension SuggestionCoordinator {
         replayParkedResultIfPublished()
 
         if interactionState.activeSession != nil {
+            // A text the field only passes through on its way (a space typed and deleted before
+            // either published) is not the user's edit: reconciling against it dropped a suggestion
+            // made for the text the field goes on to read.
+            if case let .reads(expected) = textInTransit.target(livePrecedingText: focusedContext.precedingText),
+               !SuggestionPlacement.normalized(expected).hasPrefix(SuggestionPlacement.normalized(focusedContext.precedingText)) {
+                return
+            }
             reconcileActiveSession(with: snapshot)
             return
         }
@@ -306,7 +313,7 @@ extension SuggestionCoordinator {
     private func handleCompositionEnd(_ role: InputMethodComposition.KeyRole) -> Bool {
         // Return commits letters the field already shows, so what it will read stays known. A
         // candidate replaces them, and a cancel removes them, with text no key tells.
-        if role != .commitsLetters { noteUnknownEditInTransit() }
+        if role != .commitsLetters { noteInTransit(.unknown) }
         // Cancelled, the letters never reach the field, so a suggestion they typed into no longer
         // matches it: it goes quietly, and the request after the publish asks again.
         if role == .cancels, interactionState.activeSession != nil {
@@ -344,34 +351,36 @@ extension SuggestionCoordinator {
     /// transit let an older publish pass for the newer text. Escape and other dismissals edit nothing;
     /// accepts record their own inserts.
     private func noteTextInTransit(for event: CapturedInputEvent) {
-        let snapshot = focusModel.snapshot.context
         switch event.kind {
         case .textMutation where !event.characters.isEmpty
             && event.characters.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }):
-            textInTransit.note(event.characters, publishedPrecedingText: snapshot?.precedingText)
+            noteInTransit(.insert(event.characters))
         case .textMutation where event.keyCode == InputMethodComposition.backspaceKeyCode
             && ShortcutModifierMask(eventFlags: event.flags).subtracting(.shift).isEmpty
-            && snapshot?.selection.length == 0:
-            textInTransit.noteDeletion(publishedPrecedingText: snapshot?.precedingText)
+            && focusModel.snapshot.context?.selection.length == 0:
+            noteInTransit(.deleteOne)
         case .dismissal where ![InputMethodComposition.returnKeyCode, InputMethodComposition.keypadEnterKeyCode]
             .contains(event.keyCode):
             break
         case .acceptance, .fullAcceptance, .other:
             break
         default:
-            noteUnknownEditInTransit()
+            noteInTransit(.unknown)
         }
     }
 
-    /// Records an edit whose result the key does not tell (`TextInTransit.noteUnknownEdit`). It is
-    /// waited for no longer than the host is given to publish a key: a Return in a field that ignores
-    /// it publishes nothing, and a result parked for it would otherwise wait for the next key.
-    private func noteUnknownEditInTransit() {
-        textInTransit.noteUnknownEdit(publishedPrecedingText: focusModel.snapshot.context?.precedingText)
-        guard let before = textInTransit.unknownEdit?.before else { return }
+    /// Records `edit` in `TextInTransit`. What is in transit is waited for no longer than the host is
+    /// given to publish a key after the last one: a Return in a field that ignores it publishes
+    /// nothing, and a host that skips texts on the way (only the last of several quick keys shows)
+    /// never shows the ones the record waits for; a result parked meanwhile would wait for the next key.
+    func noteInTransit(_ edit: TextInTransit.Edit) {
+        textInTransit.note(edit, publishedPrecedingText: focusModel.snapshot.context?.precedingText)
+        textInTransitDeadline &+= 1
+        let deadline = textInTransitDeadline
         let ceiling = HostPublishPollSchedule.waitCeilingMilliseconds
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ceiling)) { [weak self] in
-            guard let self, self.textInTransit.unknownEdit?.before == before else { return }
+            guard let self, self.textInTransitDeadline == deadline,
+                  self.textInTransit.isInTransit(livePrecedingText: self.focusModel.snapshot.context?.precedingText) else { return }
             self.textInTransit.forget()
             self.replayParkedResultIfPublished()
         }

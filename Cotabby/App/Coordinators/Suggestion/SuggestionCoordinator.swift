@@ -179,6 +179,9 @@ final class SuggestionCoordinator: ObservableObject {
     /// Text typed or inserted that the host may not have published yet (see `TextInTransit`): every
     /// freshness decision asks what the field will read, not only what it shows.
     var textInTransit = TextInTransit()
+    /// Identifies the latest note in `textInTransit`; the wait for it to publish ends after the
+    /// host-publish ceiling unless a later note moved the deadline.
+    var textInTransitDeadline: UInt64 = 0
     /// A result whose text the field has not caught up with yet (`SuggestionPlacement.Fit.pending`),
     /// applied again when the host publishes.
     var parkedResult: (result: SuggestionResult, workID: UInt64)?

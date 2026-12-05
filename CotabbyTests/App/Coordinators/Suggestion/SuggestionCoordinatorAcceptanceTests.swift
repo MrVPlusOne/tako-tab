@@ -635,7 +635,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         let unpublished = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello worl")
         let published = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world ")
         let rig = retained(makeCoordinatorRig(snapshot: unpublished))
-        rig.coordinator.textInTransit.note("d ", publishedPrecedingText: "Hello worl")
+        rig.coordinator.textInTransit.note(.insert("d "), publishedPrecedingText: "Hello worl")
         placeInFlightRequest(in: rig, for: FocusedInputContext(snapshot: published, generation: 999))
 
         await rig.coordinator.apply(result: speculativeResult, workID: rig.coordinator.currentWorkID)
@@ -653,7 +653,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello worl")
         ))
-        rig.coordinator.textInTransit.note("d ", publishedPrecedingText: "Hello worl")
+        rig.coordinator.textInTransit.note(.insert("d "), publishedPrecedingText: "Hello worl")
         placeInFlightRequest(in: rig, for: FocusedInputContext(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world "), generation: 999
         ))

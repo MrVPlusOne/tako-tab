@@ -55,8 +55,8 @@ final class SuggestionPlacementTests: XCTestCase {
 
     func testTextInTransitFollowsWhatTheHostPublishes() {
         var transit = TextInTransit()
-        transit.note("l", publishedPrecedingText: "I wi")
-        transit.note("l", publishedPrecedingText: "I wi")
+        transit.note(.insert("l"), publishedPrecedingText: "I wi")
+        transit.note(.insert("l"), publishedPrecedingText: "I wi")
         XCTAssertEqual(transit.target(livePrecedingText: "I wi"), .reads("I will"))
         XCTAssertEqual(transit.target(livePrecedingText: "I wil"), .reads("I will"))
         transit.observe(livePrecedingText: "I wil")
@@ -65,7 +65,7 @@ final class SuggestionPlacementTests: XCTestCase {
         XCTAssertFalse(transit.isInTransit(livePrecedingText: "I will"))
 
         // A publish off the record (an autocorrection, another edit) makes it unknown.
-        transit.note("x", publishedPrecedingText: "I will")
+        transit.note(.insert("x"), publishedPrecedingText: "I will")
         transit.observe(livePrecedingText: "I wont")
         XCTAssertEqual(transit.target(livePrecedingText: "I wont"), .published)
     }
@@ -74,11 +74,12 @@ final class SuggestionPlacementTests: XCTestCase {
     /// way, not the end of it (model checking #23).
     func testBackspaceIsTrackedNotForgotten() {
         var transit = TextInTransit()
-        transit.note("o", publishedPrecedingText: "Hello")
-        transit.noteDeletion(publishedPrecedingText: "Hello")
+        transit.note(.insert("o"), publishedPrecedingText: "Hello")
+        transit.note(.deleteOne, publishedPrecedingText: "Hello")
         XCTAssertEqual(transit.target(livePrecedingText: "Helloo"), .reads("Hello"))
         transit.observe(livePrecedingText: "Hello")
-        XCTAssertEqual(transit.target(livePrecedingText: "Hello"), .published, "a re-read of the old text matches the end")
+        XCTAssertEqual(transit.target(livePrecedingText: "Hello"), .reads("Hello"),
+                       "a re-read of the old text is not the end, though the end reads the same")
         transit.observe(livePrecedingText: "Helloo")
         XCTAssertTrue(transit.isInTransit(livePrecedingText: "Helloo"), "re-reading the old text forgot nothing")
         transit.observe(livePrecedingText: "Hello")
@@ -90,9 +91,9 @@ final class SuggestionPlacementTests: XCTestCase {
     /// (model checking #24).
     func testAnEditWithAnUnknownResultIsWaitedFor() {
         var transit = TextInTransit()
-        transit.note("a", publishedPrecedingText: "H")
-        transit.noteUnknownEdit(publishedPrecedingText: "H")
-        transit.note(" ", publishedPrecedingText: "H")
+        transit.note(.insert("a"), publishedPrecedingText: "H")
+        transit.note(.unknown, publishedPrecedingText: "H")
+        transit.note(.insert(" "), publishedPrecedingText: "H")
         XCTAssertEqual(transit.target(livePrecedingText: "H"), .unknown)
         transit.observe(livePrecedingText: "Ha")
         XCTAssertEqual(transit.target(livePrecedingText: "Ha"), .unknown, "the letter's publish comes before the Return's")
@@ -100,13 +101,45 @@ final class SuggestionPlacementTests: XCTestCase {
 
         // The edit shows (a candidate replaced the letter) without the space typed after it.
         var picked = TextInTransit()
-        picked.note("a", publishedPrecedingText: "H")
-        picked.noteUnknownEdit(publishedPrecedingText: "H")
-        picked.note(" ", publishedPrecedingText: "H")
+        picked.note(.insert("a"), publishedPrecedingText: "H")
+        picked.note(.unknown, publishedPrecedingText: "H")
+        picked.note(.insert(" "), publishedPrecedingText: "H")
         XCTAssertEqual(picked.target(livePrecedingText: "H啊"), .reads("H啊 "))
         picked.observe(livePrecedingText: "H啊")
         XCTAssertTrue(picked.isInTransit(livePrecedingText: "H啊"))
         picked.observe(livePrecedingText: "H啊 ")
         XCTAssertFalse(picked.isInTransit(livePrecedingText: "H啊 "))
+    }
+
+    /// A Tab inserts "a", then a space is typed and deleted, before the host shows any of it: the
+    /// record passes through "aa" twice, and the Tab's publish ("aa") is not the end of it (model
+    /// checking #25).
+    func testATextTheRecordReachesTwiceIsNotTheEndTheFirstTime() {
+        var transit = TextInTransit()
+        transit.note(.insert("a"), publishedPrecedingText: "a")
+        transit.note(.insert(" "), publishedPrecedingText: "a")
+        transit.note(.deleteOne, publishedPrecedingText: "a")
+        XCTAssertEqual(transit.target(livePrecedingText: "aa"), .reads("aa"))
+        transit.observe(livePrecedingText: "aa")
+        XCTAssertEqual(transit.target(livePrecedingText: "aa "), .reads("aa"))
+        transit.observe(livePrecedingText: "aa ")
+        transit.observe(livePrecedingText: "aa")
+        XCTAssertEqual(transit.target(livePrecedingText: "aa"), .published)
+    }
+
+    /// Two candidates picked in quick succession, each after a composing letter, before the host
+    /// shows either: the first pick's publish leaves the second still in transit, and so does the
+    /// second letter's (model checking #26).
+    func testEditsWithUnknownResultsAreEachWaitedFor() {
+        var transit = TextInTransit()
+        transit.note(.insert("a"), publishedPrecedingText: "H")
+        transit.note(.unknown, publishedPrecedingText: "H")
+        transit.note(.insert("a"), publishedPrecedingText: "H")
+        transit.note(.unknown, publishedPrecedingText: "H")
+        XCTAssertEqual(transit.target(livePrecedingText: "HH"), .unknown, "the second pick is still in transit")
+        transit.observe(livePrecedingText: "HH")
+        XCTAssertEqual(transit.target(livePrecedingText: "HHa"), .unknown, "the second letter comes before the second pick")
+        transit.observe(livePrecedingText: "HHa")
+        XCTAssertEqual(transit.target(livePrecedingText: "HHH"), .published)
     }
 }

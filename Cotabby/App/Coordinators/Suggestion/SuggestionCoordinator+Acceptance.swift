@@ -212,7 +212,7 @@ extension SuggestionCoordinator {
         }
 
         // The insert reaches the field later than this key: what the field will read includes it.
-        textInTransit.note(insertionText, publishedPrecedingText: rawContext.precedingText)
+        noteInTransit(.insert(insertionText))
         // Before the hide that follows a full accept, so the log does not read it as going unused.
         completionLog?.noteAccepted(acceptedChunk, from: sessionForAcceptance)
         deferAcceptanceBookkeeping { [weak self] in

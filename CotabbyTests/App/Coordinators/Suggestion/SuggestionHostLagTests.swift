@@ -463,6 +463,35 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         XCTAssertFalse(rig.engine.requests.contains { $0.prefixText == "我们明天ok" }, "no request from the text without the space")
     }
 
+    /// "s", a space and Backspace before the host shows any of them: the field reads "I like cats"
+    /// twice on the way. Its first publish is not the end, so the request waits for the space and its
+    /// deletion instead of being built (and its suggestion dropped) in between (model checking #25).
+    /// The words are spelled right so the typo gate stays out of it, and the debounce outlasts the
+    /// space's publish, so a request asked for at the first "I like cats" reads the space.
+    func testATextTheFieldPassesTwiceIsNotTakenForTheEnd() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I like cat"),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+                suggestionTokenLimit: 6, debounceMilliseconds: 100, predictAheadWhileTyping: false
+            )
+        ))
+        rig.engine.resultProvider = { request in
+            SuggestionResult(generation: request.generation, rawText: " and dogs", text: " and dogs", latency: 0.01,
+                             spacingIsExact: true)
+        }
+        type("s ", into: rig)
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 51))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I like cats"))
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I like cats "))
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I like cats"))
+        await waitUntil { rig.overlayController.shownTexts.last == " and dogs" }
+        XCTAssertEqual(rig.engine.requests.filter { $0.prefixText.hasSuffix("cats") }.count, 1,
+                       "one request, for the text the field ends on")
+        XCTAssertFalse(rig.engine.requests.contains { $0.prefixText.hasSuffix("cats ") })
+    }
+
     // MARK: - Helpers
 
     private func makeLaggingRig(precedingText: String, tokenLimit: Int) -> CoordinatorRig {

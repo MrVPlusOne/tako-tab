@@ -68,9 +68,11 @@ nonisolated enum SuggestionPlacement {
 /// Typed text and a plain Backspace say exactly what the field will read, so the record keeps the
 /// texts it passes through on the way. Any other edit (a move, a paste, Return, an input method's
 /// candidate) leaves the result unknown: the record then waits until the field reads something it
-/// did not read before that edit. Only a publish off the record (smart quotes, an edit elsewhere) or
-/// a focus change forgets it; forgetting never makes a key look published while it is still in
-/// transit, which let an older publish stand for the newer text.
+/// did not read before that edit, and replays the keys queued after it from there. Only a publish
+/// off the record (smart quotes, an edit elsewhere) or a focus change forgets it; forgetting never
+/// makes a key look published while it is still in transit, which let an older publish stand for the
+/// newer text. A host that skips texts on the way (it shows only the last of several quick keys) is
+/// waited for no longer than the coordinator gives any publish.
 nonisolated struct TextInTransit: Equatable {
     /// What a decision about the live field should assume about the text the field will read.
     enum Target: Equatable {
@@ -82,57 +84,52 @@ nonisolated struct TextInTransit: Equatable {
         case unknown
     }
 
-    /// An edit whose result the key does not tell, not yet shown by the field.
-    struct UnknownEdit: Equatable {
-        /// The texts the field reads on its way to the edit (`path` when it was made).
-        var before: [String]
-        /// Keys typed after it, or nil when one of them was another edit that cannot be replayed.
-        var typedAfter: String?
+    /// A key's effect on the text before the caret.
+    enum Edit: Equatable {
+        case insert(String)
+        case deleteOne
+        /// An edit whose result the key does not tell.
+        case unknown
     }
 
     /// The texts before the caret the field reads in turn as it catches up, from the last one it
-    /// published to the one it reads once everything recorded publishes. Empty when nothing is known.
+    /// published to the one it reads once everything known publishes. Empty when nothing is known.
     private(set) var path: [String] = []
-    private(set) var unknownEdit: UnknownEdit?
+    /// Edits made after an edit with an unknown result, starting with it, in order: they apply once
+    /// the field shows that edit. Empty when every edit in transit is known.
+    private(set) var queued: [Edit] = []
 
-    /// Records `text` typed or inserted at a caret whose field reads `published` before the caret.
-    mutating func note(_ text: String, publishedPrecedingText published: String?) {
-        guard !text.isEmpty else { return }
-        if unknownEdit != nil {
-            unknownEdit?.typedAfter?.append(contentsOf: text)
-            return
+    /// Records `edit`, made at a caret whose field reads `published` before the caret.
+    mutating func note(_ edit: Edit, publishedPrecedingText published: String?) {
+        if edit == .insert("") { return }
+        if !queued.isEmpty {
+            queued.append(edit)
+        } else {
+            // Start from `published` unless it is on the way the record already describes (an
+            // older snapshot read again says nothing new).
+            guard let published else { return forget() }
+            if path.isEmpty || Self.position(of: published, in: path) == nil { path = [published] }
+            if edit == .unknown {
+                queued = [.unknown]
+            } else if let last = path.last, let next = Self.apply(edit, to: last) {
+                path.append(next)
+            } else {
+                return forget()
+            }
         }
-        extend(from: published) { $0 + text }
-    }
-
-    /// Records a Backspace with nothing selected: one character before the caret goes.
-    mutating func noteDeletion(publishedPrecedingText published: String?) {
-        if unknownEdit != nil {
-            unknownEdit?.typedAfter = nil
-            return
-        }
-        extend(from: published) { $0.isEmpty ? nil : String($0.dropLast()) }
-    }
-
-    /// Records an edit whose effect on the text before the caret the key does not tell.
-    mutating func noteUnknownEdit(publishedPrecedingText published: String?) {
-        if unknownEdit != nil {
-            unknownEdit?.typedAfter = nil
-            return
-        }
-        rebase(on: published)
-        guard !path.isEmpty else { return }
-        unknownEdit = UnknownEdit(before: path, typedAfter: "")
-        path = []
+        // A field that never publishes would grow this without bound; the poll's ceiling gives up on
+        // such a host anyway.
+        if path.count + queued.count > 256 { forget() }
     }
 
     /// What the field reading `live` will read once everything recorded publishes.
     func target(livePrecedingText live: String?) -> Target {
         var caughtUp = self
         caughtUp.observe(livePrecedingText: live)
-        if caughtUp.unknownEdit != nil { return .unknown }
-        guard let last = caughtUp.path.last, let live,
-              SuggestionPlacement.normalized(last) != SuggestionPlacement.normalized(live) else { return .published }
+        if !caughtUp.queued.isEmpty { return .unknown }
+        // Caught up only when nothing is left after the text the field reads: the same text can
+        // recur on the way (a space typed and deleted), and its first appearance is not the last.
+        guard caughtUp.path.count > 1, let last = caughtUp.path.last else { return .published }
         return .reads(last)
     }
 
@@ -144,42 +141,45 @@ nonisolated struct TextInTransit: Equatable {
     /// The field published `live`: what it shows is no longer in transit.
     mutating func observe(livePrecedingText live: String?) {
         guard let live else { return forget() }
-        if let edit = unknownEdit {
-            // Still on the way to the edit (a poll re-reading the old text, an earlier key's publish).
-            if Self.position(of: live, in: edit.before) != nil { return }
-            unknownEdit = nil
-            path = [live]
-            // The publish shows the edit. How many keys typed after it it already shows cannot be
-            // told for sure: assume as many as its text ends with, so nothing waits for keys shown.
-            guard let typed = edit.typedAfter else { return }
-            let shown = (0...typed.count).reversed().first { live.hasSuffix(String(typed.prefix($0))) } ?? 0
-            if shown < typed.count { path.append(live + String(typed.dropFirst(shown))) }
+        guard !path.isEmpty else { return }
+        if let index = Self.position(of: live, in: path) {
+            path = [live] + path.dropFirst(index + 1)
             return
         }
-        guard !path.isEmpty else { return }
-        guard let index = Self.position(of: live, in: path) else { return forget() }
-        path = [live] + path.dropFirst(index + 1)
+        // Off the way to the first edit with an unknown result: the field shows that edit.
+        guard queued.first == .unknown else { return forget() }
+        queued.removeFirst()
+        path = [live]
+        let known = queued.prefix { $0 != .unknown }
+        queued.removeFirst(known.count)
+        // How many of the keys after the edit the publish already shows cannot be told for sure:
+        // assume as many as its text ends with, so nothing waits for keys already shown.
+        let shown = (0...known.count).reversed().first { live.hasSuffix(Self.appended(by: known.prefix($0))) } ?? 0
+        for edit in known.dropFirst(shown) {
+            guard let last = path.last, let next = Self.apply(edit, to: last) else { return forget() }
+            path.append(next)
+        }
     }
 
     mutating func forget() {
         path = []
-        unknownEdit = nil
+        queued = []
     }
 
-    /// Starts from `published` unless it is on the way the record already describes (an older
-    /// snapshot read again says nothing new).
-    private mutating func rebase(on published: String?) {
-        guard let published else { return forget() }
-        if path.isEmpty || Self.position(of: published, in: path) == nil { path = [published] }
+    private static func apply(_ edit: Edit, to text: String) -> String? {
+        switch edit {
+        case let .insert(inserted): return text + inserted
+        case .deleteOne: return text.isEmpty ? nil : String(text.dropLast())
+        case .unknown: return nil
+        }
     }
 
-    private mutating func extend(from published: String?, by edit: (String) -> String?) {
-        rebase(on: published)
-        guard let last = path.last, let next = edit(last) else { return forget() }
-        path.append(next)
-        // A field that never publishes would grow this without bound; the poll's ceiling gives up on
-        // such a host anyway.
-        if path.count > 256 { forget() }
+    /// The text `edits` leave at the end of whatever they follow (deletions of text before them
+    /// cannot be told apart from it, so only what they add is compared).
+    private static func appended(by edits: ArraySlice<Edit>) -> String {
+        edits.reduce(into: "") { text, edit in
+            if case let .insert(inserted) = edit { text += inserted } else if !text.isEmpty { text.removeLast() }
+        }
     }
 
     /// The earliest place on `path` where a field reading `live` can be: one of its texts, or part
