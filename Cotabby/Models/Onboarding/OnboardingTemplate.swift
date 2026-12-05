@@ -85,14 +85,12 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
     }
 
     /// Short suggestions are both faster (fewer generated tokens) and more often exactly right, and
-    /// accepting a word reveals the next, so every tier but Powerful starts short (see
-    /// `SuggestionLength`). Powerful shows more for users who explicitly choose longer suggestions.
+    /// accepting a word reveals the next, so every tier but Powerful starts at the default 8 tokens
+    /// (see `SuggestionLength`). Powerful shows more for users who explicitly choose longer suggestions.
     var suggestionTokenLimit: Int {
         switch self {
-        case .quick:
-            return 6
-        case .everyday, .custom:
-            return 10
+        case .quick, .everyday, .custom:
+            return 8
         case .powerful:
             return 26
         }
@@ -108,18 +106,19 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
     /// they have chosen that tradeoff in General.
     var enablesMultiLine: Bool { false }
 
-    /// The local GGUF this template installs when the Open Source engine is selected. Custom uses the
-    /// same balanced base model as Everyday so it works out of the box; the user can swap it later.
+    /// The local GGUF this template installs when the Open Source engine is selected. Everyday is the
+    /// default model, Qwen3.5 2B (see `RuntimeModelCatalog.downloadableModels`); Custom uses the same
+    /// so it works out of the box, and the user can swap it later.
     var openSourceModelFilename: String {
         switch self {
         case .quick:
             return "Qwen3.5-0.8B-Base.i1-Q6_K.gguf"
         case .everyday:
-            return "Qwen3.5-4B-Base.i1-Q5_K_M.gguf"
+            return "Qwen3.5-2B-Base.i1-Q6_K.gguf"
         case .powerful:
             return "gemma-4-E4B.i1-Q4_K_M.gguf"
         case .custom:
-            return "Qwen3.5-4B-Base.i1-Q5_K_M.gguf"
+            return "Qwen3.5-2B-Base.i1-Q6_K.gguf"
         }
     }
 }

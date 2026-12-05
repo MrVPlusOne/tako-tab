@@ -1065,16 +1065,16 @@ final class SuggestionSettingsModelTests: XCTestCase {
         let subscription = model.snapshotPublisher.sink { snapshots.append($0) }
         defer { subscription.cancel() }
 
-        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [6])
+        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [8])
         model.setSuggestionTokenLimit(10)
-        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [6, 10])
+        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [8, 10])
         XCTAssertEqual(snapshots.last, model.snapshot)
 
         model.setSuggestionTokenLimit(10)
         XCTAssertEqual(snapshots.count, 2, "A repeated value must not restart suggestion work")
 
         model.resetToDefaults()
-        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [6, 10, 6])
+        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [8, 10, 8])
     }
 
     func test_snapshotPublisher_emitsCurrentStateThenDistinctChangesOnly() {

@@ -86,12 +86,12 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         let defaults = IsolatedUserDefaults.make()
         let store = SuggestionSettingsStore(userDefaults: defaults)
 
-        XCTAssertEqual(store.load(configuration: .standard).suggestionTokenLimit, 6)
+        XCTAssertEqual(store.load(configuration: .standard).suggestionTokenLimit, 8)
         store.saveSuggestionTokenLimit(10)
         XCTAssertEqual(store.load(configuration: .standard).suggestionTokenLimit, 10)
         store.saveSuggestionTokenLimit(500)
         XCTAssertEqual(store.load(configuration: .standard).suggestionTokenLimit, SuggestionLength.tokenLimits.upperBound)
-        XCTAssertEqual(store.resetToDefaults(configuration: .standard).suggestionTokenLimit, 6)
+        XCTAssertEqual(store.resetToDefaults(configuration: .standard).suggestionTokenLimit, 8)
     }
 
     // MARK: - Retired word-count length settings

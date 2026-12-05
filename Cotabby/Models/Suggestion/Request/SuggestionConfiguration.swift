@@ -143,9 +143,10 @@ struct SuggestionConfiguration: Equatable, Sendable {
         // and a placeholder would sign every user's mail with someone else's name.
         defaultUserName: nil,
         // Short by default: at ~15-20 ms per generated token on a 2-4B model, a long suggestion
-        // spends most of each request decoding words the user rarely keeps. Six tokens is two to
-        // four English words; accepted words reveal the ones decoded behind them.
-        defaultSuggestionTokenLimit: 6,
+        // spends most of each request decoding words the user rarely keeps. Eight tokens is three
+        // to six English words (Jiayi's choice, Dec 4, over six); accepted words reveal the ones
+        // decoded behind them, and the first word shows as soon as it is decoded.
+        defaultSuggestionTokenLimit: 8,
         focusPollIntervalMilliseconds: 50
     )
 }

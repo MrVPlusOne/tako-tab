@@ -44,10 +44,19 @@ final class LlamaDecodeGateDefaultsTests: XCTestCase {
 
     // MARK: - Certainty cutoff
 
-    /// A fresh install has the cutoff on at the shipped floor.
-    func test_certaintyCutoff_onAtTheShippedFloorByDefault() {
-        XCTAssertTrue(LlamaSuggestionEngine.resolvedCertaintyCutoffEnabled(defaults))
+    /// A fresh install has the cutoff off; switched on, it uses the shipped floor.
+    func test_certaintyCutoff_offByDefaultAndOnAtTheShippedFloor() {
+        XCTAssertFalse(LlamaSuggestionEngine.resolvedCertaintyCutoffEnabled(defaults))
+        XCTAssertEqual(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(defaults), 0)
+        defaults.set(true, forKey: LlamaSuggestionEngine.certaintyCutoffEnabledKey)
         XCTAssertEqual(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(defaults), 0.2)
+    }
+
+    /// A floor saved above zero before the switch existed still means on.
+    func test_certaintyCutoff_oldPositiveFloorReadsAsOn() {
+        defaults.set(0.15, forKey: LlamaSuggestionEngine.sequenceProbabilityFloorOverrideKey)
+        XCTAssertTrue(LlamaSuggestionEngine.resolvedCertaintyCutoffEnabled(defaults))
+        XCTAssertEqual(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(defaults), 0.15)
     }
 
     /// The switch turns the cutoff off without losing the floor, which applies again once it is on.

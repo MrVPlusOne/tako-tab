@@ -40,12 +40,12 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
 
     func testAppleIntelligenceStillCarriesTierBehaviorFlags() {
         let quick = OnboardingTemplateRecommender.resolvePlan(for: .quick, engine: .appleIntelligence)
-        XCTAssertEqual(quick.suggestionTokenLimit, 6)
+        XCTAssertEqual(quick.suggestionTokenLimit, 8)
         XCTAssertFalse(quick.enablesFastMode)
         XCTAssertFalse(quick.enablesMultiLine)
 
         let everyday = OnboardingTemplateRecommender.resolvePlan(for: .everyday, engine: .appleIntelligence)
-        XCTAssertEqual(everyday.suggestionTokenLimit, 10)
+        XCTAssertEqual(everyday.suggestionTokenLimit, 8)
         XCTAssertFalse(everyday.enablesFastMode)
         XCTAssertFalse(everyday.enablesMultiLine)
 
@@ -59,9 +59,9 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
     func testOpenSourceTiersMapToTheirLocalModels() {
         let expected: [OnboardingTemplate: String] = [
             .quick: "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
-            .everyday: "Qwen3.5-4B-Base.i1-Q5_K_M.gguf",
+            .everyday: "Qwen3.5-2B-Base.i1-Q6_K.gguf",
             .powerful: "gemma-4-E4B.i1-Q4_K_M.gguf",
-            .custom: "Qwen3.5-4B-Base.i1-Q5_K_M.gguf"
+            .custom: "Qwen3.5-2B-Base.i1-Q6_K.gguf"
         ]
         for (template, filename) in expected {
             let plan = OnboardingTemplateRecommender.resolvePlan(for: template, engine: .llamaOpenSource)

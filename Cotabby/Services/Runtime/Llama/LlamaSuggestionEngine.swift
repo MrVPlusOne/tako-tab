@@ -54,11 +54,12 @@ final class LlamaSuggestionEngine {
         defaults.object(forKey: recordsCompletionsKey) as? Bool ?? true
     }
 
-    /// Whether the certainty cutoff is on. Before the switch existed a floor of zero meant off, so
-    /// an install that never set the switch keeps that meaning.
+    /// Whether the certainty cutoff is on: off unless switched on (Jiayi, Dec 4: the ghost shows
+    /// the whole token limit by default). Before the switch existed a saved floor above zero meant
+    /// on, so an install that set one and never used the switch keeps it.
     static func resolvedCertaintyCutoffEnabled(_ defaults: UserDefaults = .standard) -> Bool {
         if let enabled = defaults.object(forKey: certaintyCutoffEnabledKey) as? Bool { return enabled }
-        guard defaults.object(forKey: sequenceProbabilityFloorOverrideKey) != nil else { return true }
+        guard defaults.object(forKey: sequenceProbabilityFloorOverrideKey) != nil else { return false }
         return defaults.double(forKey: sequenceProbabilityFloorOverrideKey) > 0
     }
 
