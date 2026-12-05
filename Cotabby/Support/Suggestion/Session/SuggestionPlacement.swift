@@ -2,14 +2,14 @@ import Foundation
 
 /// File overview:
 /// The one rule for whether text the model wrote for one place in the field still fits where the
-/// caret is now, and the record of text the user typed or Cotabby inserted that the host has not
-/// published yet.
+/// caret is now, and the record of what keys and inserts the host has not published yet will do to
+/// the field's text.
 ///
 /// Every answer is content-addressed: it follows the text before the caret of the request it came
 /// from (its anchor) in one writing session. It fits wherever the field now reads that anchor plus
 /// the start of the answer (the user typed into it meanwhile), and what remains of the answer is
 /// the suggestion there. While the field has not yet shown keys or an insert the event tap has
-/// seen, the answer waits instead of being judged against text the user has already moved past. One
+/// seen, the answer is judged against the text the field will read and waits until it reads it. One
 /// rule thus replaces the generation-number check, the speculative bet (a request built ahead of the
 /// host's publish), the rebase past typed letters and the "has the host published" test that each
 /// had their own, so two quick keys, a double letter or a key typed just after an input method's
@@ -19,101 +19,180 @@ nonisolated enum SuggestionPlacement {
         /// The field reads the anchor plus the first `typed` characters of the text: the rest of the
         /// text is the suggestion at the caret.
         case fits(typed: Int)
-        /// The field has not caught up with the text the anchor or the keys in transit expect yet:
-        /// wait for the host's publish.
+        /// The text fits what the field will read once what is in transit publishes, or what that is
+        /// cannot be told yet: wait for the host's publish.
         case pending
         /// The text does not belong at the caret.
         case stale
     }
 
-    /// Where `text`, written after `anchor`, belongs given the field `live` and the text it will
-    /// read once the keys and inserts in transit publish (`expected`, nil when nothing is in
-    /// transit or it is unknown).
+    /// Where `text`, written after `anchor`, belongs given the field `live` and what is in transit
+    /// to it (`TextInTransit.target`).
     static func fit(
-        _ text: String, anchor: FocusedInputContext, live: FocusedInputContext, expected: String?
+        _ text: String, anchor: FocusedInputContext, live: FocusedInputContext, inTransit target: TextInTransit.Target
     ) -> Fit {
         guard live.sessionIdentity.continues(anchor.sessionIdentity), live.selection.length == 0,
               normalized(live.trailingText) == normalized(anchor.trailingText) else { return .stale }
-        let livePreceding = normalized(live.precedingText)
+        switch target {
+        case .published:
+            return place(text, after: anchor, at: live.precedingText)
+        case let .reads(expected):
+            // Judged where the caret will be: an older publish never stands for the newer text.
+            guard case .fits = place(text, after: anchor, at: expected) else { return .stale }
+            return .pending
+        case .unknown:
+            return .pending
+        }
+    }
+
+    /// Whether the field reading `preceding` before the caret reads `anchor` plus the start of `text`.
+    private static func place(_ text: String, after anchor: FocusedInputContext, at preceding: String) -> Fit {
+        let preceding = normalized(preceding)
         let anchorPreceding = normalized(anchor.precedingText)
-        let expectedPreceding = expected.map(normalized)
-        // The host is behind: what it shows is on the way to the anchor and to the keys in transit.
-        if livePreceding.count < anchorPreceding.count {
-            guard anchorPreceding.hasPrefix(livePreceding),
-                  let expectedPreceding, expectedPreceding.hasPrefix(anchorPreceding) else { return .stale }
-            return .pending
-        }
-        guard livePreceding.hasPrefix(anchorPreceding) else { return .stale }
-        let typed = String(livePreceding.dropFirst(anchorPreceding.count))
-        guard normalized(text).hasPrefix(typed) else { return .stale }
-        // Keys the host has not shown yet would move the caret past where the text is judged now.
-        if let expectedPreceding, expectedPreceding.count > livePreceding.count, expectedPreceding.hasPrefix(livePreceding) {
-            return .pending
-        }
-        return .fits(typed: typed.count)
+        guard preceding.hasPrefix(anchorPreceding) else { return .stale }
+        let typed = preceding.dropFirst(anchorPreceding.count)
+        return normalized(text).hasPrefix(typed) ? .fits(typed: typed.count) : .stale
     }
 
     /// Non-breaking spaces read as spaces: Chromium stores a space typed at a line end as U+00A0.
-    private static func normalized(_ text: String) -> String {
+    static func normalized(_ text: String) -> String {
         SuggestionSessionReconciler.spaceNormalized(text)
     }
 }
 
-/// Text the event tap has seen typed, or Cotabby has inserted, after the field's last known text,
-/// which the host may not have published yet. Keys reach Cotabby before the host processes them, so
-/// for a few milliseconds (much longer in Chromium) the field still reads the text from before; this
-/// is what it will read once it catches up. Only direct text is recorded: any other key, or a
-/// publish that does not continue the record (smart quotes, an input method, an edit elsewhere),
-/// makes it unknown until the next one.
+/// What the keys the event tap has seen, and the text Cotabby has inserted, will do to the field's
+/// text before the caret once the host publishes them. Keys reach Cotabby before the host processes
+/// them, so for a few milliseconds (much longer in Chromium) the field still reads the text from
+/// before; an earlier key's publish must not pass for a later key's text.
+///
+/// Typed text and a plain Backspace say exactly what the field will read, so the record keeps the
+/// texts it passes through on the way. Any other edit (a move, a paste, Return, an input method's
+/// candidate) leaves the result unknown: the record then waits until the field reads something it
+/// did not read before that edit. Only a publish off the record (smart quotes, an edit elsewhere) or
+/// a focus change forgets it; forgetting never makes a key look published while it is still in
+/// transit, which let an older publish stand for the newer text.
 nonisolated struct TextInTransit: Equatable {
-    /// The field's text before the caret that the recorded text follows; nil when unknown.
-    private(set) var base: String?
-    /// What was typed or inserted after `base`, in order.
-    private(set) var appended = ""
+    /// What a decision about the live field should assume about the text the field will read.
+    enum Target: Equatable {
+        /// Nothing known in transit: the field reads what it will.
+        case published
+        /// The field will read this text before the caret once everything in transit publishes.
+        case reads(String)
+        /// An edit whose result cannot be told has not published yet.
+        case unknown
+    }
+
+    /// An edit whose result the key does not tell, not yet shown by the field.
+    struct UnknownEdit: Equatable {
+        /// The texts the field reads on its way to the edit (`path` when it was made).
+        var before: [String]
+        /// Keys typed after it, or nil when one of them was another edit that cannot be replayed.
+        var typedAfter: String?
+    }
+
+    /// The texts before the caret the field reads in turn as it catches up, from the last one it
+    /// published to the one it reads once everything recorded publishes. Empty when nothing is known.
+    private(set) var path: [String] = []
+    private(set) var unknownEdit: UnknownEdit?
 
     /// Records `text` typed or inserted at a caret whose field reads `published` before the caret.
     mutating func note(_ text: String, publishedPrecedingText published: String?) {
         guard !text.isEmpty else { return }
-        if base == nil || expected(livePrecedingText: published) == nil {
-            base = published
-            appended = ""
+        if unknownEdit != nil {
+            unknownEdit?.typedAfter?.append(contentsOf: text)
+            return
         }
-        guard base != nil else { return }
-        appended += text
-        // A field that never publishes would grow this without bound; the poll's ceiling gives up on
-        // such a host anyway.
-        if appended.count > 512 { forget() }
+        extend(from: published) { $0 + text }
     }
 
-    /// The field's text before the caret once everything recorded publishes, given that it reads
-    /// `live` now; nil when `live` is not on the way to it (the record no longer describes the field).
-    func expected(livePrecedingText live: String?) -> String? {
-        guard let base, let live else { return nil }
-        let whole = base + appended
-        let normalizedLive = SuggestionSessionReconciler.spaceNormalized(live)
-        return SuggestionSessionReconciler.spaceNormalized(whole).hasPrefix(normalizedLive)
-            && normalizedLive.count >= base.count ? whole : nil
+    /// Records a Backspace with nothing selected: one character before the caret goes.
+    mutating func noteDeletion(publishedPrecedingText published: String?) {
+        if unknownEdit != nil {
+            unknownEdit?.typedAfter = nil
+            return
+        }
+        extend(from: published) { $0.isEmpty ? nil : String($0.dropLast()) }
+    }
+
+    /// Records an edit whose effect on the text before the caret the key does not tell.
+    mutating func noteUnknownEdit(publishedPrecedingText published: String?) {
+        if unknownEdit != nil {
+            unknownEdit?.typedAfter = nil
+            return
+        }
+        rebase(on: published)
+        guard !path.isEmpty else { return }
+        unknownEdit = UnknownEdit(before: path, typedAfter: "")
+        path = []
+    }
+
+    /// What the field reading `live` will read once everything recorded publishes.
+    func target(livePrecedingText live: String?) -> Target {
+        var caughtUp = self
+        caughtUp.observe(livePrecedingText: live)
+        if caughtUp.unknownEdit != nil { return .unknown }
+        guard let last = caughtUp.path.last, let live,
+              SuggestionPlacement.normalized(last) != SuggestionPlacement.normalized(live) else { return .published }
+        return .reads(last)
     }
 
     /// True while the field reading `live` has not shown everything recorded.
     func isInTransit(livePrecedingText live: String?) -> Bool {
-        guard let live, let whole = expected(livePrecedingText: live) else { return false }
-        return whole.count > live.count
+        target(livePrecedingText: live) != .published
     }
 
     /// The field published `live`: what it shows is no longer in transit.
     mutating func observe(livePrecedingText live: String?) {
-        guard base != nil else { return }
-        if let whole = expected(livePrecedingText: live), let live {
-            appended = String(whole.dropFirst(live.count))
-            base = live
-        } else {
-            forget()
+        guard let live else { return forget() }
+        if let edit = unknownEdit {
+            // Still on the way to the edit (a poll re-reading the old text, an earlier key's publish).
+            if Self.position(of: live, in: edit.before) != nil { return }
+            unknownEdit = nil
+            path = [live]
+            // The publish shows the edit. How many keys typed after it it already shows cannot be
+            // told for sure: assume as many as its text ends with, so nothing waits for keys shown.
+            guard let typed = edit.typedAfter else { return }
+            let shown = (0...typed.count).reversed().first { live.hasSuffix(String(typed.prefix($0))) } ?? 0
+            if shown < typed.count { path.append(live + String(typed.dropFirst(shown))) }
+            return
         }
+        guard !path.isEmpty else { return }
+        guard let index = Self.position(of: live, in: path) else { return forget() }
+        path = [live] + path.dropFirst(index + 1)
     }
 
     mutating func forget() {
-        base = nil
-        appended = ""
+        path = []
+        unknownEdit = nil
+    }
+
+    /// Starts from `published` unless it is on the way the record already describes (an older
+    /// snapshot read again says nothing new).
+    private mutating func rebase(on published: String?) {
+        guard let published else { return forget() }
+        if path.isEmpty || Self.position(of: published, in: path) == nil { path = [published] }
+    }
+
+    private mutating func extend(from published: String?, by edit: (String) -> String?) {
+        rebase(on: published)
+        guard let last = path.last, let next = edit(last) else { return forget() }
+        path.append(next)
+        // A field that never publishes would grow this without bound; the poll's ceiling gives up on
+        // such a host anyway.
+        if path.count > 256 { forget() }
+    }
+
+    /// The earliest place on `path` where a field reading `live` can be: one of its texts, or part
+    /// of the way through text appended after one. The earliest, because the same text can recur
+    /// (typed, then deleted) and a re-read of the old text must not pass for the later one.
+    private static func position(of live: String, in path: [String]) -> Int? {
+        let live = SuggestionPlacement.normalized(live)
+        let texts = path.map(SuggestionPlacement.normalized)
+        return texts.indices.first { index in
+            if texts[index] == live { return true }
+            guard index + 1 < texts.count else { return false }
+            let next = texts[index + 1]
+            return live.hasPrefix(texts[index]) && next.hasPrefix(live) && live.count < next.count
+        }
     }
 }

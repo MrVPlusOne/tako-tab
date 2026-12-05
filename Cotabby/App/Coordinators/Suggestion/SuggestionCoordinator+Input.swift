@@ -287,6 +287,9 @@ extension SuggestionCoordinator {
         case .commitsLetters, .picksCandidate, .cancels:
             return handleCompositionEnd(role)
         case .composes where !continuesSuggestion(event):
+            // Composing letters show in the field (marked or not): a key typed after the commit
+            // follows them, not the text from before the composition.
+            if event.kind != .navigation { noteTextInTransit(for: event) }
             return handleComposingKey()
         case .composes, .ordinary:
             return nil
@@ -301,6 +304,9 @@ extension SuggestionCoordinator {
     /// Read as a dismissal, Return dropped the suggestion and held its words back, so nothing came
     /// after the English word (Jiayi, Dec 5).
     private func handleCompositionEnd(_ role: InputMethodComposition.KeyRole) -> Bool {
+        // Return commits letters the field already shows, so what it will read stays known. A
+        // candidate replaces them, and a cancel removes them, with text no key tells.
+        if role != .commitsLetters { noteUnknownEditInTransit() }
         // Cancelled, the letters never reach the field, so a suggestion they typed into no longer
         // matches it: it goes quietly, and the request after the publish asks again.
         if role == .cancels, interactionState.activeSession != nil {
@@ -331,18 +337,43 @@ extension SuggestionCoordinator {
         }
     }
 
-    /// Records what `event` will add to the field once the host publishes it (`TextInTransit`): a
-    /// typed character. Any other edit, a move or a dismissal makes what the field will read unknown
-    /// until the next publish. Accepts record their own inserts.
+    /// Records what `event` will do to the field once the host publishes it (`TextInTransit`): a typed
+    /// character adds itself, a plain Backspace with nothing selected deletes one. Any other edit, a
+    /// move, or Return (which may add a line, send, or commit an input method's letters) has a result
+    /// the key does not tell, which is waited for rather than assumed away: forgetting what was in
+    /// transit let an older publish pass for the newer text. Escape and other dismissals edit nothing;
+    /// accepts record their own inserts.
     private func noteTextInTransit(for event: CapturedInputEvent) {
+        let snapshot = focusModel.snapshot.context
         switch event.kind {
         case .textMutation where !event.characters.isEmpty
             && event.characters.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }):
-            textInTransit.note(event.characters, publishedPrecedingText: focusModel.snapshot.context?.precedingText)
+            textInTransit.note(event.characters, publishedPrecedingText: snapshot?.precedingText)
+        case .textMutation where event.keyCode == InputMethodComposition.backspaceKeyCode
+            && ShortcutModifierMask(eventFlags: event.flags).subtracting(.shift).isEmpty
+            && snapshot?.selection.length == 0:
+            textInTransit.noteDeletion(publishedPrecedingText: snapshot?.precedingText)
+        case .dismissal where ![InputMethodComposition.returnKeyCode, InputMethodComposition.keypadEnterKeyCode]
+            .contains(event.keyCode):
+            break
         case .acceptance, .fullAcceptance, .other:
             break
         default:
-            textInTransit.forget()
+            noteUnknownEditInTransit()
+        }
+    }
+
+    /// Records an edit whose result the key does not tell (`TextInTransit.noteUnknownEdit`). It is
+    /// waited for no longer than the host is given to publish a key: a Return in a field that ignores
+    /// it publishes nothing, and a result parked for it would otherwise wait for the next key.
+    private func noteUnknownEditInTransit() {
+        textInTransit.noteUnknownEdit(publishedPrecedingText: focusModel.snapshot.context?.precedingText)
+        guard let before = textInTransit.unknownEdit?.before else { return }
+        let ceiling = HostPublishPollSchedule.waitCeilingMilliseconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ceiling)) { [weak self] in
+            guard let self, self.textInTransit.unknownEdit?.before == before else { return }
+            self.textInTransit.forget()
+            self.replayParkedResultIfPublished()
         }
     }
 
@@ -528,6 +559,9 @@ extension SuggestionCoordinator {
             schedulePredictionForHostPublish(currentContext, keystrokeUptimeNanoseconds: keystrokeUptimeNanoseconds)
 
         case .generateAtCeiling:
+            // The host is not going to show what was still recorded in transit (a swallowed key, an
+            // edit that changed nothing): a request for the field as it is must not wait for it.
+            textInTransit.forget()
             schedulePrediction(
                 consumedDelayMilliseconds: Self.elapsedMilliseconds(since: keystrokeUptimeNanoseconds)
             )
@@ -586,7 +620,7 @@ extension SuggestionCoordinator {
         let live = FocusedInputContext(snapshot: published, generation: 0)
         return SuggestionPlacement.fit(
             "", anchor: request.context, live: live,
-            expected: textInTransit.expected(livePrecedingText: published.precedingText)
+            inTransit: textInTransit.target(livePrecedingText: published.precedingText)
         ) == .fits(typed: 0)
     }
 

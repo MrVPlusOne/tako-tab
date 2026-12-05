@@ -259,8 +259,12 @@ extension SuggestionCoordinator {
         guard !userDefaults.bool(forKey: Self.speculativePrefetchDisabledDefaultsKey) else { return }
         guard !insertionChunk.isEmpty else { return }
 
-        let expected = textInTransit.expected(livePrecedingText: rawContext.precedingText)
-            ?? rawContext.precedingText + insertionChunk
+        let expected: String
+        switch textInTransit.target(livePrecedingText: rawContext.precedingText) {
+        case let .reads(text): expected = text
+        case .published: expected = rawContext.precedingText + insertionChunk
+        case .unknown: return
+        }
         dispatchSpeculativeGeneration(
             optimistic: SpeculativeAcceptanceContext.optimisticSnapshot(after: rawContext, precedingText: expected),
             message: "Started the post-acceptance generation against the expected post-insert text."
@@ -291,8 +295,9 @@ extension SuggestionCoordinator {
               // While an input method composes, its keys spell a word that is not text yet: a request
               // for the snapshot plus that key was cancelled by the next key, every key, for nothing.
               !rawContext.hasHostMarkedText else { return }
-        let expected = textInTransit.expected(livePrecedingText: rawContext.precedingText)
-            ?? rawContext.precedingText + characters
+        // After an edit whose result is unknown (Return, a candidate picked) there is no text to
+        // build for: the snapshot still predates it.
+        guard case let .reads(expected) = textInTransit.target(livePrecedingText: rawContext.precedingText) else { return }
         dispatchSpeculativeGeneration(
             optimistic: SpeculativeAcceptanceContext.optimisticSnapshot(after: rawContext, precedingText: expected),
             message: "Started generating against the typed character before the host published it."
@@ -772,20 +777,19 @@ extension SuggestionCoordinator {
         // speculative request's partial shows once the field reads what it was built for, and one the
         // user has typed into since is shown past the typed letters.
         guard let request = settledRequests[workID] else { return nil }
-        let fit = SuggestionPlacement.fit(
-            partial.text, anchor: request.context, live: liveContext,
-            expected: textInTransit.expected(livePrecedingText: liveContext.precedingText)
-        )
+        let target = textInTransit.target(livePrecedingText: liveContext.precedingText)
+        let live = SuggestionPlacement.normalized(liveContext.precedingText)
         let typed: Int
-        switch fit {
-        case let .fits(count):
-            typed = count
-        case .pending where SuggestionSessionReconciler.spaceNormalized(liveContext.precedingText)
-            == SuggestionSessionReconciler.spaceNormalized(request.context.precedingText):
+        if case let .reads(expected) = target, live == SuggestionPlacement.normalized(request.context.precedingText),
+           SuggestionPlacement.normalized(expected).hasPrefix(live) {
             // Letters typed into the stream's own session have not published: it grows in place
-            // at its anchor (`keepingTypedPosition`).
+            // at its anchor (`keepingTypedPosition`), and the session follows the letters itself.
             typed = 0
-        case .pending, .stale:
+        } else if case let .fits(count) = SuggestionPlacement.fit(
+            partial.text, anchor: request.context, live: liveContext, inTransit: target
+        ) {
+            typed = count
+        } else {
             return nil
         }
         let text = String(partial.text.dropFirst(typed))
@@ -1126,7 +1130,7 @@ extension SuggestionCoordinator {
         let fit = settledRequests[workID].map { request in
             SuggestionPlacement.fit(
                 result.text, anchor: request.context, live: live,
-                expected: textInTransit.expected(livePrecedingText: live.precedingText)
+                inTransit: textInTransit.target(livePrecedingText: live.precedingText)
             )
         } ?? .stale
         switch fit {

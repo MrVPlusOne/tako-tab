@@ -426,6 +426,43 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         XCTAssertFalse(rig.engine.requests.contains { $0.prefixText == "我们明天ok" }, "no request from the text without the space")
     }
 
+    /// A letter typed and deleted before the host shows either (common in Chromium): the letter's
+    /// publish is not the field's text, and no request is built (and shown) for it (model checking #23).
+    func testBackspaceBeforeThePublishDoesNotLetTheLettersPublishPass() async {
+        let rig = makeLaggingRig(precedingText: "Hello wor", tokenLimit: 6)
+        rig.engine.resultProvider = { request in
+            SuggestionResult(generation: request.generation, rawText: "ld", text: "ld", latency: 0.01, spacingIsExact: true)
+        }
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "k"))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 51))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello work"))
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello wor"))
+        await waitUntil { rig.engine.requests.contains { $0.prefixText == "Hello wor" } }
+        XCTAssertFalse(rig.engine.requests.contains { $0.prefixText == "Hello work" }, "no request for the deleted letter")
+    }
+
+    /// A letter the host has not shown yet, then Return (it commits the letter through an input
+    /// method) and a space, all before the host's publish. The space is not noted onto the text from
+    /// before the letter, so the release of the hold waits for it (model checking #24).
+    func testKeyAfterAReturnWaitsForTheTextTheReturnLeaves() async {
+        let rig = makeLaggingRig(precedingText: "我们明天", tokenLimit: 6)
+        rig.engine.resultProvider = { request in
+            SuggestionResult(generation: request.generation, rawText: "review", text: "review", latency: 0.01, spacingIsExact: true)
+        }
+        type("ok", into: rig)
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " "))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
+            precedingText: "我们明天ok", hostMarkedTextRange: NSRange(location: 4, length: 2)
+        ))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "我们明天ok"))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "我们明天ok "))
+        await waitUntil { rig.engine.requests.contains { $0.prefixText == "我们明天ok " } }
+        XCTAssertFalse(rig.engine.requests.contains { $0.prefixText == "我们明天ok" }, "no request from the text without the space")
+    }
+
     // MARK: - Helpers
 
     private func makeLaggingRig(precedingText: String, tokenLimit: Int) -> CoordinatorRig {

@@ -12,43 +12,53 @@ final class SuggestionPlacementTests: XCTestCase {
     }
 
     func testFitsAtItsAnchorAndPastLettersTypedIntoIt() {
-        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello"), live: context("Hello"), expected: nil), .fits(typed: 0))
-        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello"), live: context("Hello wo"), expected: nil), .fits(typed: 3))
-        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello"), live: context("Hello\u{00A0}wo"), expected: nil),
+        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello"), live: context("Hello"), inTransit: .published), .fits(typed: 0))
+        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello"), live: context("Hello wo"), inTransit: .published), .fits(typed: 3))
+        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello"), live: context("Hello\u{00A0}wo"), inTransit: .published),
                        .fits(typed: 3), "a non-breaking space is the space the user typed")
     }
 
     func testIsStaleWhereTheFieldWentElsewhere() {
-        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello"), live: context("Hello x"), expected: nil), .stale)
-        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello"), live: context("Hell"), expected: nil), .stale)
-        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello", trailing: "!"), live: context("Hello"), expected: nil), .stale)
+        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello"), live: context("Hello x"), inTransit: .published), .stale)
+        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello"), live: context("Hell"), inTransit: .published), .stale)
+        XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello", trailing: "!"), live: context("Hello"), inTransit: .published), .stale)
         XCTAssertEqual(SuggestionPlacement.fit(" world", anchor: context("Hello", window: "Alice"), live: context("Hello", window: "Bob"),
-                                               expected: nil), .stale, "the same draft in another conversation")
+                                               inTransit: .published), .stale, "the same draft in another conversation")
     }
 
     /// Built for text the host has not shown yet (a speculative request): it waits while the field is
     /// on its way there, and only while something in transit says it will get there.
     func testWaitsForTheTextItWasBuiltFor() {
-        XCTAssertEqual(SuggestionPlacement.fit(" there", anchor: context("Hello"), live: context("Hell"), expected: "Hello"), .pending)
-        XCTAssertEqual(SuggestionPlacement.fit(" there", anchor: context("Hello"), live: context("Hell"), expected: nil), .stale)
-        XCTAssertEqual(SuggestionPlacement.fit(" there", anchor: context("Hello"), live: context("Hell"), expected: "Hellx"), .stale)
+        XCTAssertEqual(SuggestionPlacement.fit(" there", anchor: context("Hello"), live: context("Hell"), inTransit: .reads("Hello")),
+                       .pending)
+        XCTAssertEqual(SuggestionPlacement.fit(" there", anchor: context("Hello"), live: context("Hell"), inTransit: .published), .stale)
+        XCTAssertEqual(SuggestionPlacement.fit(" there", anchor: context("Hello"), live: context("Hell"), inTransit: .reads("Hellx")),
+                       .stale)
     }
 
-    /// Two quick keys: the field shows the first; the answer waits for the second instead of being
-    /// judged against the first key's text.
-    func testWaitsForKeysStillInTransit() {
-        XCTAssertEqual(SuggestionPlacement.fit("l do", anchor: context("I wil"), live: context("I wil"), expected: "I will"), .pending)
-        XCTAssertEqual(SuggestionPlacement.fit("l do", anchor: context("I wil"), live: context("I will"), expected: "I will"), .fits(typed: 1))
-        XCTAssertEqual(SuggestionPlacement.fit(" do", anchor: context("I will"), live: context("I wil"), expected: "I will"), .pending)
+    /// Two quick keys: the field shows the first; the answer is judged where the caret will be and
+    /// waits for the second key instead of being judged against the first key's text.
+    func testIsJudgedAgainstWhatTheFieldWillRead() {
+        XCTAssertEqual(SuggestionPlacement.fit("l do", anchor: context("I wil"), live: context("I wil"), inTransit: .reads("I will")),
+                       .pending)
+        XCTAssertEqual(SuggestionPlacement.fit("l do", anchor: context("I wil"), live: context("I will"), inTransit: .published),
+                       .fits(typed: 1))
+        XCTAssertEqual(SuggestionPlacement.fit(" do", anchor: context("I will"), live: context("I wil"), inTransit: .reads("I will")),
+                       .pending)
+        // Typed, then deleted before the host showed either key: an answer for the typed letter does
+        // not fit where the caret will be, though the field reads its text for a moment.
+        XCTAssertEqual(SuggestionPlacement.fit(" there", anchor: context("Helloo"), live: context("Helloo"), inTransit: .reads("Hello")),
+                       .stale)
+        XCTAssertEqual(SuggestionPlacement.fit(" there", anchor: context("Hello"), live: context("Hello"), inTransit: .unknown),
+                       .pending, "an edit whose result is unknown is waited for")
     }
 
     func testTextInTransitFollowsWhatTheHostPublishes() {
         var transit = TextInTransit()
         transit.note("l", publishedPrecedingText: "I wi")
         transit.note("l", publishedPrecedingText: "I wi")
-        XCTAssertEqual(transit.expected(livePrecedingText: "I wi"), "I will")
-        XCTAssertEqual(transit.expected(livePrecedingText: "I wil"), "I will")
-        XCTAssertTrue(transit.isInTransit(livePrecedingText: "I wil"))
+        XCTAssertEqual(transit.target(livePrecedingText: "I wi"), .reads("I will"))
+        XCTAssertEqual(transit.target(livePrecedingText: "I wil"), .reads("I will"))
         transit.observe(livePrecedingText: "I wil")
         XCTAssertTrue(transit.isInTransit(livePrecedingText: "I wil"))
         transit.observe(livePrecedingText: "I will")
@@ -57,7 +67,46 @@ final class SuggestionPlacementTests: XCTestCase {
         // A publish off the record (an autocorrection, another edit) makes it unknown.
         transit.note("x", publishedPrecedingText: "I will")
         transit.observe(livePrecedingText: "I wont")
-        XCTAssertNil(transit.expected(livePrecedingText: "I wont"))
-        XCTAssertFalse(transit.isInTransit(livePrecedingText: "I wont"))
+        XCTAssertEqual(transit.target(livePrecedingText: "I wont"), .published)
+    }
+
+    /// A letter typed and deleted before the host shows either: the publish of the letter is on the
+    /// way, not the end of it (model checking #23).
+    func testBackspaceIsTrackedNotForgotten() {
+        var transit = TextInTransit()
+        transit.note("o", publishedPrecedingText: "Hello")
+        transit.noteDeletion(publishedPrecedingText: "Hello")
+        XCTAssertEqual(transit.target(livePrecedingText: "Helloo"), .reads("Hello"))
+        transit.observe(livePrecedingText: "Hello")
+        XCTAssertEqual(transit.target(livePrecedingText: "Hello"), .published, "a re-read of the old text matches the end")
+        transit.observe(livePrecedingText: "Helloo")
+        XCTAssertTrue(transit.isInTransit(livePrecedingText: "Helloo"), "re-reading the old text forgot nothing")
+        transit.observe(livePrecedingText: "Hello")
+        XCTAssertFalse(transit.isInTransit(livePrecedingText: "Hello"))
+    }
+
+    /// Return after a letter the host has not shown, then a space: until the field shows something
+    /// it did not read before the Return, what it will read is unknown, and the space waits with it
+    /// (model checking #24).
+    func testAnEditWithAnUnknownResultIsWaitedFor() {
+        var transit = TextInTransit()
+        transit.note("a", publishedPrecedingText: "H")
+        transit.noteUnknownEdit(publishedPrecedingText: "H")
+        transit.note(" ", publishedPrecedingText: "H")
+        XCTAssertEqual(transit.target(livePrecedingText: "H"), .unknown)
+        transit.observe(livePrecedingText: "Ha")
+        XCTAssertEqual(transit.target(livePrecedingText: "Ha"), .unknown, "the letter's publish comes before the Return's")
+        XCTAssertEqual(transit.target(livePrecedingText: "Ha "), .published)
+
+        // The edit shows (a candidate replaced the letter) without the space typed after it.
+        var picked = TextInTransit()
+        picked.note("a", publishedPrecedingText: "H")
+        picked.noteUnknownEdit(publishedPrecedingText: "H")
+        picked.note(" ", publishedPrecedingText: "H")
+        XCTAssertEqual(picked.target(livePrecedingText: "H啊"), .reads("H啊 "))
+        picked.observe(livePrecedingText: "H啊")
+        XCTAssertTrue(picked.isInTransit(livePrecedingText: "H啊"))
+        picked.observe(livePrecedingText: "H啊 ")
+        XCTAssertFalse(picked.isInTransit(livePrecedingText: "H啊 "))
     }
 }
