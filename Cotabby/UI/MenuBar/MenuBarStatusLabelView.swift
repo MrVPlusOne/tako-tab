@@ -15,34 +15,25 @@ struct MenuBarStatusLabelView: View {
     @ObservedObject var externalApplication: ExternalApplicationModel
 
     var body: some View {
-        HStack(spacing: 2) {
-            Image("MenuBarCatIcon")
-                .renderingMode(.template)
-                // Match the asset's 18-point canvas so macOS uses its native 1x/2x strokes.
-                .frame(width: 18, height: 18)
-                .accessibilityLabel("Tako Tab")
-
-            // One glyph in a fixed-width slot, so the icon never changes width (Jiayi, Dec 4): play
-            // while Cotabby suggests in the app in front, pause while it is off there, a stop square
-            // while it is paused or off everywhere. Characters, not symbol images: the status item
-            // draws the label's first image and its plain text, and dropped both a second `Image`
-            // and an image inside a `Text` (checked in screenshots). U+FE0E keeps the play and pause
-            // characters from turning into emoji.
-            Text(status.glyph)
-                .font(.system(size: 9, weight: .bold))
-                .frame(width: 10)
-                .accessibilityLabel(status.accessibilityLabel)
-        }
+        // One image per state, all on the same canvas, so the status item never changes width
+        // (Jiayi, Dec 4) and no second glyph sits beside the cat (Jiayi, Dec 5: it looked untidy).
+        // Only the label's first image is drawn by the status item, so the state lives in that image.
+        Image(status.iconName)
+            .renderingMode(.template)
+            // Match the asset's 18-point canvas so macOS uses its native 1x/2x strokes.
+            .frame(width: 18, height: 18)
+            .accessibilityLabel(status.accessibilityLabel)
     }
 
     private enum Status {
         case suggesting, offInApp, paused, disabled
 
-        var glyph: String {
+        /// Tako over the Tab key; the key's symbol tells the state.
+        var iconName: String {
             switch self {
-            case .suggesting: "\u{25B6}\u{FE0E}"
-            case .offInApp: "\u{23F8}\u{FE0E}"
-            case .paused, .disabled: "\u{25A0}"
+            case .suggesting: "MenuBarCatIcon"
+            case .offInApp: "MenuBarCatIconOffInApp"
+            case .paused, .disabled: "MenuBarCatIconPaused"
             }
         }
 
