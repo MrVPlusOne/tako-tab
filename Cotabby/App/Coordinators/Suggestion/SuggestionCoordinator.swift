@@ -131,16 +131,6 @@ final class SuggestionCoordinator: ObservableObject {
     /// The decode of the text after the active suggestion's buffer (see `refillIfRunningLow`); one
     /// at a time, cancelled whenever the session is torn down or replaced.
     var refillTask: Task<Void, Never>?
-    /// Where the active suggestion's decode stopped, with the buffer it produced; a refill
-    /// continues it only while the session's buffer is still exactly that text.
-    var refillSource: (fullText: String, continuation: SuggestionContinuation)?
-    /// The buffer of the last suggestion answered from typing history, whose following words come
-    /// from a separate model request (`prepareContinuation(after:rawContext:followsPhrase:)`).
-    var historyPhraseText: String?
-    /// The work whose streamed first word is the active session, until its final result arrives.
-    /// Typing that matches that word keeps the work running, and the final result then extends
-    /// the session in place (`extendStreamedSession`) instead of being dropped as stale.
-    var streamedSessionWorkID: UInt64?
     /// The writing samples requests in a field use (`historyExamples(for:)`).
     var historyPin: (fieldKey: UInt64, examples: [String])?
     /// Set when a full acceptance commits its final chunk; consumed by the next `apply`. Lets the

@@ -176,14 +176,14 @@ extension SuggestionCoordinator {
             return passTabThrough(reason: reason)
         }
 
-        // Reconcile the word boundary against the *live* preceding text instead of trusting the
-        // leading space baked into the suggestion at generation time — that decision goes stale when
-        // the user types the separating space themselves, producing a double space on accept. The
-        // session still advances by the full `acceptedChunk`; the whitespace we skip typing is the
-        // field's own, so the post-insertion consumed-suffix accounting still lines up.
+        // The word boundary is decided against the field's text at the caret as the session counts
+        // it: the space the user typed themselves is part of it, and so are letters the host has not
+        // published yet, which the Accessibility snapshot may lack (it read "Hello " for "Hello foo"
+        // and Tab glued "foobar"). The session still advances by the full `acceptedChunk`; the
+        // whitespace we skip typing is the field's own, so the consumed-suffix accounting lines up.
         let insertionChunk = SuggestionSessionReconciler.insertionChunk(
             forAcceptedChunk: acceptedChunk,
-            precedingText: liveContext.precedingText
+            precedingText: sessionForAcceptance.precedingTextAtCaret
         )
 
         let insertionText = insertionTextApplyingAutoSpace(
@@ -233,8 +233,17 @@ extension SuggestionCoordinator {
         }
         // A Tab on a stream's early first word keeps that stream, whose final result then extends
         // the session (`extendStreamedSession`), like typing the word does.
-        let keepsStream = streamedSessionWorkID.map { workController.isCurrent($0) } ?? false
-        if !keepsStream { cancelPredictionWork(preservingContinuation: true) }
+        let keepsStream = isStillStreaming(sessionForAcceptance)
+        // A kept stream also retires an earlier key's publish poll: seeing the accepted word published
+        // with that key's letter, it would ask again and cancel the stream behind this suggestion.
+        // A typing candidate only follows typed keys: after a Tab its final answer could no longer
+        // match the field, so it goes, and the stream's final result extends this suggestion directly.
+        if keepsStream {
+            cancelHostPublishPoll()
+            clearTypingPrediction()
+        } else {
+            cancelPredictionWork(preservingContinuation: true)
+        }
 
         switch interactionState.commitAcceptedChunk(
             acceptedChunk, session: sessionForAcceptance, keepingExhausted: waitsForExtension
@@ -291,7 +300,7 @@ extension SuggestionCoordinator {
         case let .advanced(advancedSession) where advancedSession.isExhausted:
             latestGenerationNumber = liveContext.generation
             schedulePostInsertionRefresh()
-            waitForExtension(of: advancedSession)
+            waitsForMore(advancedSession)
             return true
 
         case let .advanced(advancedSession):
@@ -404,7 +413,7 @@ extension SuggestionCoordinator {
 
     /// Presents `text` where the caret will be once `insertedText`, which the host has not
     /// published yet, follows `context`'s caret.
-    private func presentOverlay(text: String, after insertedText: String, context: FocusedInputContext) {
+    func presentOverlay(text: String, after insertedText: String, context: FocusedInputContext) {
         let isRTL = TextDirectionDetector.isRightToLeft(context.precedingText)
         let predictedCaret = PredictedCaretAdvance.caretRect(
             after: insertedText,
@@ -668,8 +677,11 @@ extension SuggestionCoordinator {
         let keptTypingPrediction = retainTypingPrediction(typing: typedCharacters)
         // Typing the shown first word of a stream keeps that stream: its final result extends this
         // session (`extendStreamedSession`). Cancelling it left the one word as the whole suggestion.
-        let keepsStream = streamedSessionWorkID.map { workController.isCurrent($0) } ?? false
-        if !keptTypingPrediction, !keepsStream { cancelPredictionWork(preservingContinuation: true) }
+        let keepsStream = isStillStreaming(session)
+        if !keptTypingPrediction {
+            // As for a Tab: a kept stream retires an earlier key's publish poll, which would cancel it.
+            if keepsStream { cancelHostPublishPoll() } else { cancelPredictionWork(preservingContinuation: true) }
+        }
 
         if advancedSession.isExhausted {
             if keptTypingPrediction {
@@ -680,8 +692,7 @@ extension SuggestionCoordinator {
                 state = .generating
                 return true
             }
-            if isAwaitingExtension(advancedSession) {
-                waitForExtension(of: advancedSession)
+            if waitsForMore(advancedSession) {
                 return true
             }
             markPreparedContinuationCommitted(after: session)
@@ -737,7 +748,7 @@ extension SuggestionCoordinator {
                 identityKey: session.baseContext.suggestionSessionIdentityKey,
                 precedingText: session.baseContext.precedingText,
                 fullText: session.fullText,
-                continuation: session.isOpen && refillSource?.fullText == session.fullText ? refillSource?.continuation : nil
+                continuation: session.tail.continuation
             )
         }
         cancelPredictionWork()

@@ -172,27 +172,13 @@ extension SuggestionCoordinator {
     /// (the caller skips generation entirely). The win is exactly the common editing moments:
     /// deleting a typo, retyping suggested words after an invalidation, returning to a field.
     private func restoreSuggestionFromAnchorCache(context: FocusedInputContext, workID: UInt64) -> Bool {
-        guard !userDefaults.bool(forKey: Self.anchorReuseDisabledDefaultsKey) else { return false }
         guard context.selection.length == 0, !context.isSecure else { return false }
+        if keepsSuggestionOnScreen(at: context) { return true }
+        guard !userDefaults.bool(forKey: Self.anchorReuseDisabledDefaultsKey) else { return false }
         guard let (remainder, continuation) = suggestionAnchorCache.restore(
             identityKey: context.suggestionSessionIdentityKey,
             precedingText: context.precedingText
-        ), !remainder.isEmpty else { return false }
-        // The cached suggestion is the one already on screen at this caret (a prediction scheduled
-        // right after it was shown): keep that session. Replacing it with its cached text dropped
-        // the words being prepared or attached behind it, so a history phrase ran dry after a few
-        // words (the ghost end-to-end test, Dec 4).
-        if let active = interactionState.activeSession, !active.kind.isCorrection,
-           active.baseContext.suggestionSessionIdentityKey == context.suggestionSessionIdentityKey,
-           context.precedingText == active.baseContext.precedingText + active.fullText.prefix(active.consumedCharacterCount),
-           active.fullText.dropFirst(active.consumedCharacterCount).hasPrefix(remainder) {
-            state = .ready
-            // Scheduling this prediction cancelled any words being prepared behind a history phrase.
-            if active.fullText == historyPhraseText, let raw = focusModel.snapshot.context {
-                prepareContinuation(after: active, rawContext: raw, followsPhrase: true)
-            }
-            return true
-        }
+        ), !remainder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
 
         // Same display guards `apply` enforces on a fresh result. The remainder is a suffix of a
         // suggestion that already passed the normalizer and seam guard for this exact text path,
@@ -219,15 +205,15 @@ extension SuggestionCoordinator {
         lastAcceptedTail = nil
         latestGenerationNumber = context.generation
         cancelRefill()
-        let session = startCompletionSession(prediction: text, visibleText: visibleText,
-            context: context, latency: 0, isFinal: true, wordEndingOnly: wordEndingOnly,
-            reachedTokenLimit: continuation != nil)
         // Restored with its decode state, the suggestion refills from the model's own last token
         // like the original; restored without it, the few words it had ran dry and the ghost
         // shrank to one word before a new request (the ghost end-to-end test, Dec 4).
-        if session.isOpen, let continuation { refillSource = (session.fullText, continuation) }
+        let session = startCompletionSession(prediction: text, visibleText: visibleText,
+            context: context, latency: 0, isFinal: true, wordEndingOnly: wordEndingOnly,
+            reachedTokenLimit: continuation != nil, tail: continuation.map(SuggestionTail.decoding) ?? .ended)
         state = .ready
-        presentSessionOverlay(session, context: context)
+        // A restored open buffer can hold only a word still being decoded: it waits for its refill.
+        if !waitsForMore(session) { presentSessionOverlay(session, context: context) }
         logStage(
             "anchor-restore",
             workID: workID,
@@ -237,6 +223,24 @@ extension SuggestionCoordinator {
         )
         if let rawContext = focusModel.snapshot.context {
             prepareContinuation(after: session, rawContext: rawContext)
+        }
+        return true
+    }
+
+    /// Keeps a suggestion already on screen at this caret (a prediction scheduled right after it was
+    /// shown, by a late host publish or a poll), before the cache is asked at all: the cache prefers
+    /// the longest typed-through match, so an older suggestion recorded a letter back replaced the
+    /// fresh one, and replacing it even with its own cached text dropped the words being prepared or
+    /// attached behind it (a history phrase ran dry, Dec 4).
+    private func keepsSuggestionOnScreen(at context: FocusedInputContext) -> Bool {
+        guard let active = interactionState.activeSession, !active.kind.isCorrection, !active.isExhausted,
+              active.baseContext.suggestionSessionIdentityKey == context.suggestionSessionIdentityKey,
+              context.precedingText == active.precedingTextAtCaret else { return false }
+        state = .ready
+        if !overlayState.isVisible, !context.hasHostMarkedText { presentSessionOverlay(active, context: context) }
+        // Scheduling this prediction cancelled any words being prepared behind a history phrase.
+        if active.tail == .historyPhrase, let raw = focusModel.snapshot.context {
+            prepareContinuation(after: active, rawContext: raw)
         }
         return true
     }
@@ -345,14 +349,14 @@ extension SuggestionCoordinator {
     /// or it would retire the in-flight cycle and its own result would be judged as a new
     /// suggestion. `clearSuggestion` cancels it, which frees the engine for the next request.
     func refillIfRunningLow(_ session: ActiveSuggestionSession) {
-        guard refillTask == nil, session.isOpen, let length = session.length, case .continuation = session.kind,
-              let source = refillSource, source.fullText == session.fullText,
+        guard refillTask == nil, let continuation = session.tail.continuation, let length = session.length,
+              case .continuation = session.kind,
               session.isExhausted || session.tokensAheadOfCaret < length.decodeTokens,
               !userDefaults.bool(forKey: Self.refillDisabledDefaultsKey) else { return }
         let suggestionEngine = suggestionEngine
         let maxTokens = max(length.tokenLimit, SuggestionLength.lookaheadTokens)
         refillTask = Task { @MainActor [weak self] in
-            let result = await suggestionEngine.continueSuggestion(source.continuation, maxTokens: maxTokens)
+            let result = await suggestionEngine.continueSuggestion(continuation, maxTokens: maxTokens)
             guard let self, !Task.isCancelled else { return }
             self.refillTask = nil
             self.appendRefill(result, after: session)
@@ -362,8 +366,10 @@ extension SuggestionCoordinator {
     private func appendRefill(_ result: SuggestionResult?, after session: ActiveSuggestionSession) {
         guard let result else {
             // Should not happen: the decode continues the shown text by construction. Stop
-            // refilling this suggestion; its buffer runs out and a fresh request follows.
-            refillSource = nil
+            // refilling this suggestion; its buffer runs out and a fresh request follows. The cache
+            // forgets the decode too, or restoring the suggestion would wait for it again.
+            if let continuation = session.tail.continuation { suggestionAnchorCache.forget(continuation: continuation) }
+            interactionState.append("", tail: .ended, to: session)
             completionLog?.noteRefill(added: nil, latency: nil, resumedInPlace: false)
             CotabbyLogger.suggestion.info("A refill could not continue the suggestion", metadata: ["stage": .string("refill-dropped")])
             finishWaitingForExtension()
@@ -372,9 +378,8 @@ extension SuggestionCoordinator {
         let shownBefore = interactionState.activeSession?.remainingText
         guard let extended = interactionState.append(
             result.text, tokens: SuggestionToken.spans(for: result.text, from: result.tokens),
-            isOpen: result.reachedTokenLimit, to: session
+            isOpen: result.reachedTokenLimit, tail: result.continuation.map(SuggestionTail.decoding) ?? .ended, to: session
         ) else { return }
-        refillSource = result.continuation.map { (extended.fullText, $0) }
         completionLog?.noteRefill(added: result.text, latency: result.latency, resumedInPlace: result.resumedInPlace)
         CotabbyLogger.suggestion.debug(
             "Refilled the suggestion buffer",
@@ -394,13 +399,34 @@ extension SuggestionCoordinator {
         finishWaitingForExtension()
     }
 
-    /// True while more of `session` is on its way: the stream behind its first word is still
-    /// running, or its open buffer can be refilled. A used-up session then waits for it (Jiayi,
-    /// Dec 4) instead of ending, so typing or Tabbing through a suggestion never starts a new
-    /// request from the caret while the user is still following it.
+    /// True while more of `session` is on its way (its `tail`): the stream it came from is still
+    /// running, or its decode can be refilled. A used-up session then waits for it (Jiayi, Dec 4)
+    /// instead of ending, so typing or Tabbing through a suggestion never starts a new request from
+    /// the caret while the user is still following it.
     func isAwaitingExtension(_ session: ActiveSuggestionSession) -> Bool {
-        if let workID = streamedSessionWorkID, workController.isCurrent(workID) { return true }
-        return session.isOpen && refillSource?.fullText == session.fullText
+        switch session.tail {
+        case .streaming: isStillStreaming(session)
+        case .decoding: !userDefaults.bool(forKey: Self.refillDisabledDefaultsKey)
+        case .ended, .historyPhrase: false
+        }
+    }
+
+    /// True while the request `session` was streamed from is still decoding it.
+    func isStillStreaming(_ session: ActiveSuggestionSession) -> Bool {
+        guard case let .streaming(workID) = session.tail else { return false }
+        return workController.isCurrent(workID)
+    }
+
+    /// The rule every path that makes or changes the active session follows before showing it: a
+    /// used-up session whose rest is on its way waits for it (`waitForExtension`, which asks for the
+    /// refill) instead of showing an empty ghost. True when it waits, so the caller shows nothing.
+    /// A fresh suggestion can be used up from the start: an open decode that is one long piece (a
+    /// URL as long as the decode) shows nothing until more of it arrives.
+    @discardableResult
+    func waitsForMore(_ session: ActiveSuggestionSession) -> Bool {
+        guard session.isExhausted, isAwaitingExtension(session) else { return false }
+        waitForExtension(of: session)
+        return true
     }
 
     /// True when nothing more of the active suggestion is coming: no stream, refill or prepared
@@ -440,18 +466,18 @@ extension SuggestionCoordinator {
             return
         }
         guard !isAwaitingExtension(session) else { return }
+        // The next request reads the field: when the host has not published the letters or accept
+        // that used the suggestion up, it waits for them, or it would read the field without them.
         completeActiveSuggestion(
             reason: "Overlay hidden because the suggestion ended where its decode did.",
-            scheduleNextPrediction: true, stage: "extension-ended",
-            message: "The rest of the suggestion did not come; asking again."
+            scheduleNextPrediction: true, awaitHostPublish: interactionState.isAwaitingPostInsertionSync,
+            stage: "extension-ended", message: "The rest of the suggestion did not come; asking again."
         )
     }
 
     func cancelRefill() {
         refillTask?.cancel()
         refillTask = nil
-        refillSource = nil
-        streamedSessionWorkID = nil
     }
 
     /// Runs the engine generation for `request` as the replaceable work for `workID`, applying the
@@ -641,10 +667,10 @@ extension SuggestionCoordinator {
     /// Renders one streamed partial as a real, acceptable session.
     ///
     /// A real session rather than a cosmetic overlay because acceptance gates on the live session
-    /// (never on `state`), so the user can Tab into a stream the moment the first words appear;
-    /// accepting cancels the in-flight work (work id bump), freezing the suggestion at what was
-    /// streamed. Matching typed input can instead keep that stream alive; its candidate rebases
-    /// only after AX confirms the exact append. All other edits still retire the work ID.
+    /// (never on `state`), so the user can Tab into a stream the moment the first words appear. A
+    /// Tab or matching typed input keeps the stream (its final result extends the suggestion); a
+    /// typing candidate rebases it only after AX confirms the exact append. All other edits still
+    /// retire the work ID.
     private func applyStreamedPartial(_ partial: SuggestionResult, workID: UInt64) {
         // Every finished word shows as soon as it is decoded (Jiayi, Dec 4: word by word, not the
         // first word early and the rest at once): a partial's session is open, so its window holds
@@ -679,21 +705,37 @@ extension SuggestionCoordinator {
             }
             return
         }
-        let candidate = completionSession(prediction: spacedText, visibleText: text, context: liveContext,
-            latency: partial.latency, isFinal: false, wordEndingOnly: wordOnly, modelTokens: presentedPartial.tokens)
-        // A partial never takes back a word on screen. Partials hop to the main actor as independent
-        // tasks, so an older, shorter one can land after a longer one, and the normalizer may rewrite a
-        // fragment; either is skipped, and the next partial or the final result follows. One that would
-        // show nothing yet starts no session.
+        // The session waits for the rest of its stream (`extendStreamedSession`). A typing candidate
+        // also rebases the stream over matching keys; a Tab drops the candidate and keeps the stream.
+        guard let candidate = keepingTypedPosition(completionSession(
+            prediction: spacedText, visibleText: text, context: liveContext, latency: partial.latency, isFinal: false,
+            wordEndingOnly: wordOnly, modelTokens: presentedPartial.tokens, tail: .streaming(workID: workID)
+        )) else { return }
+        showStreamedSession(candidate, context: liveContext)
+    }
+
+    /// Installs and shows a streamed partial's session. A partial never takes back a word on screen.
+    /// Partials hop to the main actor as independent tasks, so an older, shorter one can land after a
+    /// longer one, and the normalizer may rewrite a fragment; either is skipped, and the next partial
+    /// or the final result follows. One that would show nothing yet starts no session.
+    private func showStreamedSession(_ candidate: ActiveSuggestionSession, context: FocusedInputContext) {
         guard interactionState.continuesShownText(candidate),
               !candidate.remainingText.isEmpty || interactionState.activeSession != nil else { return }
         let session = interactionState.install(candidate)
-        // A typing candidate rebases its own stream over matching keys; only a stream without one
-        // needs its first word kept alive (`extendStreamedSession`).
-        streamedSessionWorkID = typingPrediction == nil ? workID : nil
         // Usually only the hidden buffer grew: leave the ghost as it is.
         if case let .visible(shown, _, _) = overlayState, shown == session.remainingText { return }
-        presentSessionOverlay(session, context: liveContext)
+        presentSessionOverlay(session, context: context)
+    }
+
+    /// `candidate` at the typed position of the stream's own session, when the user typed or Tabbed
+    /// into it before the host published that: started again at the snapshot's caret, it dropped the
+    /// typed letters, redrew the ghost from before them, and a Tab then inserted a letter the user had
+    /// already typed. Nil when the partial no longer starts with those letters.
+    private func keepingTypedPosition(_ candidate: ActiveSuggestionSession) -> ActiveSuggestionSession? {
+        guard let active = interactionState.activeSession, active.tail == candidate.tail,
+              active.consumedCharacterCount > 0, active.baseContext == candidate.baseContext else { return candidate }
+        guard candidate.fullText.hasPrefix(active.fullText.prefix(active.consumedCharacterCount)) else { return nil }
+        return candidate.withConsumedCharacters(active.consumedCharacterCount)
     }
 
     /// A retained typing candidate may rebase the stream; ordinary streams must still match
@@ -1013,6 +1055,9 @@ extension SuggestionCoordinator {
         let isPaidOffSpeculation = speculativeBet.isPaidOff(by: liveContext)
         if isPaidOffSpeculation {
             speculativeBet.clear()
+            // The publish this result waited for has come: a poll still running would see later
+            // text, take it for an unexpected edit and ask again.
+            cancelHostPublishPoll()
         } else if speculativeBet.park(result, workID: workID, live: liveContext) {
             // The speculative request itself, finished before the host published its keystroke:
             // the live text cannot match yet, so the result waits for the publish poll to replay.
@@ -1095,18 +1140,38 @@ extension SuggestionCoordinator {
     /// checks) leaves the session as it is; it never restarts what the user already took. False
     /// when this result is not that case, and `apply` goes on as usual.
     private func extendStreamedSession(with result: SuggestionResult, workID: UInt64, liveContext: FocusedInputContext) -> Bool {
-        guard streamedSessionWorkID == workID, let session = interactionState.activeSession,
+        guard let session = interactionState.activeSession, session.tail == .streaming(workID: workID),
               session.consumedCharacterCount > 0 else { return false }
-        streamedSessionWorkID = nil
-        let fullText = GhostSpaceBoundary.liveAdjusted(
-            result.text, precedingText: session.baseContext.precedingText,
-            requestPrecedingText: result.spacingIsExact ? latestRequestPrecedingText : nil
+        // The result follows the request's text; a typing candidate may have moved the session past
+        // letters the user typed into it, so the result is read from the session's own anchor.
+        let requestBase = latestRequestPrecedingText ?? session.baseContext.precedingText
+        let whole = requestBase + GhostSpaceBoundary.liveAdjusted(
+            result.text, precedingText: requestBase, requestPrecedingText: result.spacingIsExact ? requestBase : nil
         )
+        guard whole.hasPrefix(session.baseContext.precedingText) else {
+            interactionState.append("", tail: .ended, to: session)
+            finishWaitingForExtension()
+            return true
+        }
+        let fullText = String(whole.dropFirst(session.baseContext.precedingText.count))
         // The seam checks a fresh result gets, on the whole text from the session's anchor: they
         // decide whether the first offer is held to a word ending, as for any final result.
         guard fullText.count > session.fullText.count, fullText.hasPrefix(session.fullText),
               case let .show(visible, wordOnly) = completionPresentation(text: fullText, context: session.baseContext, isFinal: true)
         else {
+            // The stream is over and added nothing: the suggestion ends where it got to. A final
+            // result that is exactly the stream decides whether its last word is complete.
+            if fullText == session.fullText {
+                let closed = interactionState.append(
+                    "", isOpen: result.reachedTokenLimit,
+                    tail: result.reachedTokenLimit ? result.continuation.map(SuggestionTail.decoding) ?? .ended : .ended,
+                    to: session
+                )
+                // Still open, it may wait for more: that refill is asked for here, or nothing would.
+                if let closed { refillIfRunningLow(closed) }
+            } else {
+                interactionState.append("", tail: .ended, to: session)
+            }
             finishWaitingForExtension()
             return true
         }
@@ -1116,10 +1181,10 @@ extension SuggestionCoordinator {
                 baseContext: active.baseContext, fullText: fullText,
                 initialVisibleCharacterCount: wordOnly || visible != fullText ? visible.count : nil, length: suggestionLength,
                 tokens: SuggestionToken.spans(for: fullText, from: result.tokens), isOpen: isOpen,
-                consumedCharacterCount: active.consumedCharacterCount, latency: result.latency, kind: active.kind
+                consumedCharacterCount: active.consumedCharacterCount, latency: result.latency,
+                tail: isOpen ? result.continuation.map(SuggestionTail.decoding) ?? .ended : .ended, kind: active.kind
             )
         }) else { return false }
-        if isOpen, let continuation = result.continuation { refillSource = (fullText, continuation) }
         latestGenerationNumber = liveContext.generation
         state = .ready
         reconcileActiveSession(with: focusModel.snapshot)
@@ -1206,15 +1271,16 @@ extension SuggestionCoordinator {
         qualityMetricsStore.recordShown(recoveringSuppression: result.suppressionReason)
         let fromModel = prediction == spacedText
         cancelRefill()
+        let tail: SuggestionTail = result.isHistoryPhrase
+            ? .historyPhrase : fromModel ? result.continuation.map(SuggestionTail.decoding) ?? .ended : .ended
         let session = startCompletionSession(prediction: prediction, visibleText: visibleText,
             context: liveContext, latency: result.latency, isFinal: true, wordEndingOnly: wordEndingOnly,
-            modelTokens: fromModel ? result.tokens : [], reachedTokenLimit: fromModel && result.reachedTokenLimit)
-        if session.isOpen, let continuation = result.continuation { refillSource = (session.fullText, continuation) }
+            modelTokens: fromModel ? result.tokens : [], reachedTokenLimit: fromModel && result.reachedTokenLimit, tail: tail)
         suggestionAnchorCache.record(
             identityKey: liveContext.suggestionSessionIdentityKey,
             precedingText: liveContext.precedingText,
             fullText: session.fullText,
-            continuation: refillSource?.fullText == session.fullText ? refillSource?.continuation : nil
+            continuation: session.tail.continuation
         )
         state = .ready
 
@@ -1231,8 +1297,7 @@ extension SuggestionCoordinator {
         // If the user pressed Tab while this continuation was still regenerating, accept its first
         // word now so rapid Tabbing keeps inserting words across the exhaustion boundary instead of
         // stalling once the previous suggestion ran out. No-op when nothing was queued.
-        historyPhraseText = result.isHistoryPhrase ? session.fullText : nil
-        prepareContinuation(after: session, rawContext: rawContext, followsPhrase: result.isHistoryPhrase)
+        prepareContinuation(after: session, rawContext: rawContext)
         flushQueuedPostExhaustionAcceptIfNeeded()
     }
 
@@ -1241,7 +1306,7 @@ extension SuggestionCoordinator {
     private func presentFreshSession(_ session: ActiveSuggestionSession, liveContext: FocusedInputContext) {
         if liveContext.hasHostMarkedText {
             holdForHostMarkedText()
-        } else {
+        } else if !waitsForMore(session) {
             presentSessionOverlay(session, context: liveContext)
         }
     }
@@ -1323,6 +1388,18 @@ extension SuggestionCoordinator {
         }
     }
 
+    /// Shows `session` where its caret is: after the text the host has not published yet (an accept
+    /// or typed letters in transit), not at the snapshot's caret before it, where a ghost that grew
+    /// meanwhile (a refill, a stream's final result) was drawn over the word just taken.
+    private func presentReconciledSession(_ session: ActiveSuggestionSession, context: FocusedInputContext) {
+        let atCaret = session.precedingTextAtCaret
+        guard atCaret.count > context.precedingText.count, atCaret.hasPrefix(context.precedingText) else {
+            presentSessionOverlay(session, context: context)
+            return
+        }
+        presentOverlay(text: session.remainingText, after: String(atCaret.dropFirst(context.precedingText.count)), context: context)
+    }
+
     /// Debug-only evidence for a reconciliation that killed the session: the exact text on both
     /// sides of the comparison, escaped so invisible differences (non-breaking spaces, line breaks,
     /// zero-width characters) are readable in the log. Type-through bugs are invisible without it.
@@ -1366,9 +1443,12 @@ extension SuggestionCoordinator {
     ) {
         latestGenerationNumber = liveContext.generation
 
-        if reconciledSession.isExhausted, isAwaitingExtension(reconciledSession) {
+        // Text the host published (an input method's commit, a late keystroke) can use the
+        // suggestion up or leave it low, as typing and Tab do.
+        if waitsForMore(reconciledSession) {
             return
         }
+        if advancement != nil { refillIfRunningLow(reconciledSession) }
         if reconciledSession.isExhausted {
             markPreparedContinuationCommitted(after: reconciledSession)
             completeActiveSuggestion(
@@ -1405,7 +1485,7 @@ extension SuggestionCoordinator {
                 Int((ProcessInfo.processInfo.systemUptime - $0) * 1000)
             }
         ) {
-            presentSessionOverlay(reconciledSession, context: liveContext)
+            presentReconciledSession(reconciledSession, context: liveContext)
         }
         if let advancement {
             logStage(

@@ -68,7 +68,7 @@ final class SuggestionCoordinatorTabFormNavigationTests: SuggestionCoordinatorRi
 
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab), "The first Tab stays with Cotabby")
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab), "The second Tab completes the double tap")
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", "again tomorrow"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again tomorrow"])
     }
 
     func testPlainTabStillPassesThroughInAppWithItsOwnFullAcceptKey() async {

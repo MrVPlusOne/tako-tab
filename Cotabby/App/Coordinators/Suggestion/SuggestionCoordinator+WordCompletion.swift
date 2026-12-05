@@ -34,18 +34,19 @@ extension SuggestionCoordinator {
     func startCompletionSession(prediction: String, visibleText: String, context: FocusedInputContext,
                                 latency: TimeInterval, isFinal: Bool, wordEndingOnly: Bool = false,
                                 modelTokens: [GenerationTrace.Token] = [],
-                                reachedTokenLimit: Bool = false) -> ActiveSuggestionSession {
+                                reachedTokenLimit: Bool = false, tail: SuggestionTail = .ended) -> ActiveSuggestionSession {
         interactionState.install(completionSession(
             prediction: prediction, visibleText: visibleText, context: context, latency: latency, isFinal: isFinal,
-            wordEndingOnly: wordEndingOnly, modelTokens: modelTokens, reachedTokenLimit: reachedTokenLimit
+            wordEndingOnly: wordEndingOnly, modelTokens: modelTokens, reachedTokenLimit: reachedTokenLimit, tail: tail
         ))
     }
 
-    /// The session `startCompletionSession` installs, without installing it.
+    /// The session `startCompletionSession` installs, without installing it. `tail` is where more
+    /// comes from; a decode to refill is kept only while the buffer runs to where it stopped.
     func completionSession(prediction: String, visibleText: String, context: FocusedInputContext,
                            latency: TimeInterval, isFinal: Bool, wordEndingOnly: Bool = false,
                            modelTokens: [GenerationTrace.Token] = [],
-                           reachedTokenLimit: Bool = false) -> ActiveSuggestionSession {
+                           reachedTokenLimit: Bool = false, tail: SuggestionTail = .ended) -> ActiveSuggestionSession {
         let fullText = bufferedCompletionText(prediction, visibleText: visibleText, context: context, isFinal: isFinal)
         // A partial is still growing unless streaming shows its words as they form; a final result
         // may continue only if it ran to the budget and nothing after the seam check was dropped.
@@ -54,7 +55,7 @@ extension SuggestionCoordinator {
             baseContext: context, fullText: fullText,
             initialVisibleCharacterCount: wordEndingOnly || fullText != visibleText ? visibleText.count : nil,
             length: suggestionLength, tokens: SuggestionToken.spans(for: fullText, from: modelTokens),
-            isOpen: isOpen, latency: latency
+            isOpen: isOpen, latency: latency, tail: tail.continuation == nil || isOpen ? tail : .ended
         )
     }
 

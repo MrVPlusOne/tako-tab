@@ -38,13 +38,16 @@ final class HostPublicationLagTests: XCTestCase {
         )
     }
 
-    func test_typingThroughTheWholeSuggestionOpensNoTypedWindow() {
-        let exhausted = session.advancing(by: session.fullText.count)
+    /// A session the user typed all of may be kept for its refill, which can land before the host
+    /// publishes the last letters: the window covers them too.
+    func test_typingThroughTheWholeSuggestionKeepsTheTypedWindow() {
+        let count = session.fullText.count
+        let exhausted = session.advancing(by: count)
 
-        XCTAssertEqual(HostPublicationLag.settled.afterTypedAdvance(from: session, to: exhausted), .settled)
+        XCTAssertEqual(HostPublicationLag.settled.afterTypedAdvance(from: session, to: exhausted), .awaitingTypedInput(0..<count))
         XCTAssertEqual(
             HostPublicationLag.awaitingTypedInput(0..<2).afterTypedAdvance(from: session.advancing(by: 2), to: exhausted),
-            .awaitingTypedInput(0..<2)
+            .awaitingTypedInput(0..<count)
         )
     }
 

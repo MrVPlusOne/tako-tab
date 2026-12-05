@@ -186,6 +186,8 @@ final class RigSuggestionEngine: SuggestionGenerating {
     }
     /// Cumulative synthetic engine snapshots exercise real coordinator streaming and acceptance.
     var partialTexts: [String] = []
+    /// When set, the partials after the first wait for it, as a decode still running would.
+    var partialGate: AsyncGate?
     private(set) var requests: [SuggestionRequest] = []
     private(set) var resetCount = 0
     private(set) var prewarmedRequests: [SuggestionRequest] = []
@@ -198,7 +200,8 @@ final class RigSuggestionEngine: SuggestionGenerating {
     func generateSuggestion(
         for request: SuggestionRequest, onPartial: (@MainActor (SuggestionResult) -> Void)?
     ) async throws -> SuggestionResult {
-        for text in partialTexts {
+        for (index, text) in partialTexts.enumerated() {
+            if index > 0, let partialGate { await partialGate.wait() }
             onPartial?(SuggestionResult(generation: request.generation, rawText: text, text: text, latency: 0.01))
             await Task.yield()
         }
@@ -375,5 +378,24 @@ func waitUntil(
             return
         }
         try? await Task.sleep(nanoseconds: 5_000_000)
+    }
+}
+
+/// Holds an async caller until `open()`, so a test can look at the state partials left behind before
+/// the final result lands.
+@MainActor
+final class AsyncGate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        waiters.forEach { $0.resume() }
+        waiters.removeAll()
     }
 }

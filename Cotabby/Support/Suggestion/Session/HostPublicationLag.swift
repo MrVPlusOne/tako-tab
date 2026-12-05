@@ -19,7 +19,9 @@ enum HostPublicationLag: Equatable, Sendable {
     case awaitingTypedInput(Range<Int>)
 
     /// The lag once the user typed the suggestion's next characters, moving `session` to
-    /// `advanced`.
+    /// `advanced`. A session they used up still counts: the coordinator keeps it while its refill or
+    /// stream is on the way, and a refill landing before the host published the last letters read
+    /// as the user undoing them, which dropped the session and its refill.
     func afterTypedAdvance(
         from session: ActiveSuggestionSession,
         to advanced: ActiveSuggestionSession
@@ -31,15 +33,9 @@ enum HostPublicationLag: Equatable, Sendable {
             // merely because the user typed one more expected character.
             return .awaitingSyntheticInsert(consumedCount: advanced.consumedCharacterCount)
         case .settled:
-            return advanced.isExhausted ? self : .awaitingTypedInput(
-                session.consumedCharacterCount..<advanced.consumedCharacterCount
-            )
+            return .awaitingTypedInput(session.consumedCharacterCount..<advanced.consumedCharacterCount)
         case let .awaitingTypedInput(unpublished):
-            // An exhausted session is retired on the next reconcile; widening the window for it
-            // would only outlive the session it protects.
-            return advanced.isExhausted ? self : .awaitingTypedInput(
-                unpublished.lowerBound..<advanced.consumedCharacterCount
-            )
+            return .awaitingTypedInput(unpublished.lowerBound..<advanced.consumedCharacterCount)
         }
     }
 

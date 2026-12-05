@@ -11,15 +11,36 @@ final class SuggestionChineseUnitTests: SuggestionCoordinatorRigTestCase {
     private static let tokens = ["个", "模型", "，", "然后", "把", "这个", "模型", "上传", "到"]
 
     func testEachTabTakesOneChineseWord() async {
+        await assertEachTabTakesOneWord(rawText: Self.completion, tokens: Self.tokens, open: false)
+    }
+
+    /// The report's own decode, from Gemma 4 E4B: the caret's "这" was read again as the token "这个",
+    /// so the raw output starts at "模型" while the shown text starts at "个", the tokens do not cover
+    /// the shown text, and the decode ran to its budget (open, with " 3D" after "到").
+    func testEachTabTakesOneChineseWordWithGemmaTokens() async {
+        await assertEachTabTakesOneWord(
+            rawText: "模型，然后把这个模型上传到 3D",
+            tokens: ["模型", "，", "然后", "把", "这个", "模型", "上传", "到", " ", "3", "D"], open: true
+        )
+    }
+
+    private func assertEachTabTakesOneWord(rawText: String, tokens: [String], open: Bool) async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: Self.preceding),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 8, debounceMilliseconds: 1)
         ))
         rig.engine.resultProvider = { request in
             var result = SuggestionResult(
-                generation: request.generation, rawText: Self.completion, text: Self.completion, latency: 0.01, spacingIsExact: true
+                generation: request.generation, rawText: rawText, text: Self.completion, latency: 0.01, spacingIsExact: true
             )
-            result.tokens = Self.tokens.map { GenerationTrace.Token(text: $0, probability: 1) }
+            result.tokens = tokens.map { GenerationTrace.Token(text: $0, probability: 1) }
+            result.reachedTokenLimit = open
+            if open {
+                result.continuation = SuggestionContinuation(
+                    generation: GenerationContinuation(id: UUID(), promptTokens: [], outputTokens: [], outputBytes: Array(rawText.utf8)),
+                    request: request, normalizedText: Self.completion
+                )
+            }
             return result
         }
         rig.coordinator.schedulePrediction()
@@ -59,24 +80,5 @@ final class SuggestionChineseUnitTests: SuggestionCoordinatorRigTestCase {
         await waitUntil { rig.overlayController.shownTexts.contains { $0.hasPrefix("个模型") } }
         XCTAssertFalse(rig.overlayController.shownTexts.contains("个模型，然后"), "the last word of a partial may still grow")
         gate.open()
-    }
-}
-
-/// Holds an async caller until `open()`, so a test can look at the state partials left behind before
-/// the final result lands.
-@MainActor
-final class AsyncGate {
-    private var isOpen = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func wait() async {
-        if isOpen { return }
-        await withCheckedContinuation { waiters.append($0) }
-    }
-
-    func open() {
-        isOpen = true
-        waiters.forEach { $0.resume() }
-        waiters.removeAll()
     }
 }

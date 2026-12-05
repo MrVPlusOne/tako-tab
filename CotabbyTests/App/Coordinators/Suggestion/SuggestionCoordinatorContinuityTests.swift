@@ -488,13 +488,12 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         rig.engine.partialTexts = []
         XCTAssertTrue(rig.coordinator.acceptEntireSuggestion())
         XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
-        XCTAssertNil(rig.interactionState.activeSession,
-                     "Cancelling the stream on acceptance cannot leave its unfinished next word as a ghost")
+        XCTAssertFalse(rig.overlayController.state.isVisible, "the used-up suggestion waits for its stream")
         XCTAssertFalse(rig.overlayController.shownTexts.contains(" ag"))
 
+        // The kept stream's final result brings the whole next word, never its unfinished start.
         gate.resume(text: "world again")
-        await waitUntil { gate.didReturn }
-        await Task.yield()
+        await waitUntil { rig.overlayController.shownTexts.last == " again" }
         XCTAssertFalse(rig.overlayController.shownTexts.contains(" ag"))
     }
 

@@ -109,8 +109,10 @@ absorb every rule or state transition. Prefer:
 - `SuggestionSessionReconciler` for acceptance and active-tail reconciliation
 - `SuggestionTextNormalizer` for backend-independent output cleanup
 - `SuggestionWorkController` for generation task identity/cancellation
-- `SuggestionInteractionState` for active suggestion session storage
-- `SuggestionStreamingState` for latest-wins partial coalescing and monotonic rendering state
+- `SuggestionInteractionState` for active suggestion session storage; its `install` is the one
+  place shown text is kept from shrinking, and a session's `SuggestionTail` says where more of it
+  comes from
+- `SuggestionStreamingState` for latest-wins partial coalescing
 - `PostExhaustionAcceptanceState` for the bounded rapid-accept window after a tail is exhausted
 
 This split matters because autocomplete is a state machine. Pure rules are easier to test and reason

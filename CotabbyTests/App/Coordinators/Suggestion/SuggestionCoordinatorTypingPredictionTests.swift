@@ -140,7 +140,10 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "the report")
     }
 
-    func testVisibleStreamKeepsGrowingThroughMatchingTypingButStopsOnTab() async {
+    /// Typing into the stream keeps it (its typing candidate rebases it), and so does a Tab: the
+    /// candidate goes, and the stream's final result still extends the suggestion past the accepted
+    /// word (a cancelled stream left the ghost with what had arrived, and a new guess after it).
+    func testVisibleStreamKeepsGrowingThroughMatchingTypingAndATab() async {
         let engine = ControlledTypingEngine()
         let rig = makeRig(engine, streaming: true)
         defer { rig.coordinator.stop(); engine.finishAll() }
@@ -156,11 +159,11 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         XCTAssertEqual(rig.coordinator.currentWorkID, workID)
         XCTAssertFalse(rig.interactionState.activeSession?.remainingText.hasPrefix("you") == true)
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertNotEqual(rig.coordinator.currentWorkID, workID)
-        let acceptedTail = rig.interactionState.activeSession?.remainingText
+        XCTAssertEqual(rig.coordinator.currentWorkID, workID)
+        XCTAssertNil(rig.coordinator.typingPrediction)
         engine.finish("you the report tomorrow morning")
-        await Task.yield()
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, acceptedTail)
+        await waitUntil { rig.interactionState.activeSession?.fullText.hasSuffix("morning") == true }
+        XCTAssertEqual(rig.interactionState.activeSession?.precedingTextAtCaret, "I'll send you the")
         XCTAssertEqual(rig.inserter.insertedChunks.first?.trimmingCharacters(in: .whitespaces), "the")
     }
 

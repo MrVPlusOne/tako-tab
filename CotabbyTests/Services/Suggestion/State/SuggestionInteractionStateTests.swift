@@ -716,12 +716,13 @@ final class SuggestionInteractionStateTests: XCTestCase {
         XCTAssertFalse(state.isAwaitingPostInsertionSync, "AX caught up: the sentinel clears")
     }
 
-    func test_typingThroughTheWholeSuggestionArmsNoSentinel() {
+    /// The used-up session may be kept for its refill, so the letters still in transit stay tolerated.
+    func test_typingThroughTheWholeSuggestionKeepsTheTypedWindow() {
         let state = makeState()
         let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello")
         let storedSession = state.startSession(fullText: " world", liveContext: context, latency: 0.1)
         let exhausted = state.advanceIfTypedCharactersMatch(" world", expectedSession: storedSession)
         XCTAssertEqual(exhausted?.isExhausted, true)
-        XCTAssertFalse(state.isAwaitingPostInsertionSync)
+        XCTAssertEqual(state.publicationLag, .awaitingTypedInput(0..<6))
     }
 }

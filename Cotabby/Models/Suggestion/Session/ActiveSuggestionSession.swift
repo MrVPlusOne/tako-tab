@@ -32,6 +32,8 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     /// offers less than that.
     let shownCharacterCount: Int?
     let latency: TimeInterval
+    /// Where more of the suggestion comes from once its buffer runs out (see `SuggestionTail`).
+    let tail: SuggestionTail
     /// `.continuation` for normal forward suggestions; `.correction(typoWord:)` when the session
     /// represents a typo fix. The acceptance path branches on this so corrections always commit the
     /// whole word and replace the typo rather than appending forward text.
@@ -47,6 +49,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         consumedCharacterCount: Int = 0,
         shownCharacterCount: Int? = nil,
         latency: TimeInterval,
+        tail: SuggestionTail = .ended,
         kind: SuggestionKind = .continuation
     ) {
         self.baseContext = baseContext
@@ -58,6 +61,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         self.consumedCharacterCount = min(max(consumedCharacterCount, 0), fullText.count)
         self.shownCharacterCount = shownCharacterCount.map { min(max($0, 0), fullText.count) }
         self.latency = latency
+        self.tail = tail
         self.kind = kind
     }
 
@@ -66,6 +70,12 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     /// that Tab inserts only the ghost currently offered to the user.
     var predictedRemainingText: String {
         fullText.droppingLeadingCharacters(consumedCharacterCount)
+    }
+
+    /// The field's text before the caret now, by the session's own count: the text it was generated
+    /// for plus what of it was typed or accepted. Exact even while the host has not published it yet.
+    var precedingTextAtCaret: String {
+        baseContext.precedingText + fullText.prefix(consumedCharacterCount)
     }
 
     /// The field's text before the caret once the whole suggestion is typed or accepted: the text
@@ -135,6 +145,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             consumedCharacterCount: consumedCharacterCount,
             shownCharacterCount: max(shownCharacterCount ?? 0, count),
             latency: latency,
+            tail: tail,
             kind: kind
         )
     }
@@ -158,6 +169,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             consumedCharacterCount: consumedCharacters,
             shownCharacterCount: shownEnd,
             latency: latency,
+            tail: tail,
             kind: kind
         )
     }
@@ -166,9 +178,9 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     /// the user has already seen or consumed. The unchanged anchor and consumed position let the
     /// interaction owner preserve any outstanding AX-publication sentinel while adding following
     /// words. `addedTokens` cover the appended text (estimated when nil); `isOpen` says whether
-    /// still more may follow it.
+    /// still more may follow it, and `tail` where it comes from.
     func extendingPrediction(
-        to extendedText: String, addedTokens: [SuggestionToken]? = nil, isOpen: Bool? = nil
+        to extendedText: String, addedTokens: [SuggestionToken]? = nil, isOpen: Bool? = nil, tail: SuggestionTail? = nil
     ) -> ActiveSuggestionSession? {
         guard !kind.isCorrection, extendedText.hasPrefix(fullText) else { return nil }
         let added = String(extendedText.dropFirst(fullText.count))
@@ -182,8 +194,33 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             consumedCharacterCount: consumedCharacterCount,
             shownCharacterCount: shownEnd,
             latency: latency,
+            tail: tail ?? self.tail,
             kind: kind
         )
+    }
+}
+
+/// Where more of a suggestion comes from once its buffer runs out. It travels with the buffer it
+/// belongs to, so a suggestion that is replaced, restored from the cache or grown can never be
+/// refilled from another one's decode, and "is more on its way" is a question about the session
+/// itself (`SuggestionCoordinator.isAwaitingExtension`).
+enum SuggestionTail: Equatable, Sendable {
+    /// Nothing: the suggestion ends where its buffer does.
+    case ended
+    /// The request it was streamed from (work `workID`) is still decoding; that request's final
+    /// result extends the suggestion (`SuggestionCoordinator.extendStreamedSession`).
+    case streaming(workID: UInt64)
+    /// The model can keep decoding after the buffer: a refill continues it
+    /// (`SuggestionCoordinator.refillIfRunningLow`).
+    case decoding(SuggestionContinuation)
+    /// A phrase from the user's typing history. It ends where history did; the model's words after
+    /// it come from a separate request (`SuggestionCoordinator.prepareContinuation`).
+    case historyPhrase
+
+    /// The decode a refill continues, if any.
+    var continuation: SuggestionContinuation? {
+        if case let .decoding(continuation) = self { return continuation }
+        return nil
     }
 }
 

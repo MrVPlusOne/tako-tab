@@ -15,7 +15,8 @@ import Foundation
 ///
 /// Tokens are shaped like a real tokenizer's: a leading space joins the word after it, long words
 /// split into pieces of four, punctuation and line breaks are tokens of their own, and Chinese and
-/// Japanese are one character per token.
+/// Japanese are one character per token (Qwen's way), or one dictionary word per token
+/// (`wordTokens`, Gemma's way: 模型 / 然后 / 上传).
 @MainActor
 final class ScriptedLlamaRuntime: LlamaRuntimeGenerating {
     private let document: String
@@ -24,6 +25,7 @@ final class ScriptedLlamaRuntime: LlamaRuntimeGenerating {
     private let wrongEvery: UInt64
     private let firstTokenNanoseconds: UInt64
     private let tokenNanoseconds: UInt64
+    private let wordTokens: Bool
     /// Where each open generation stopped in `document` and the text it produced, by its id.
     private var openGenerations: [UUID: (end: String.Index, text: String)] = [:]
     /// One line per generation and refill, for a failing test's message.
@@ -31,8 +33,9 @@ final class ScriptedLlamaRuntime: LlamaRuntimeGenerating {
 
     init(
         document: String, seed: UInt64 = 1, wrongEvery: UInt64 = 7,
-        firstTokenMilliseconds: UInt64 = 20, tokenMilliseconds: UInt64 = 6
+        firstTokenMilliseconds: UInt64 = 20, tokenMilliseconds: UInt64 = 6, wordTokens: Bool = false
     ) {
+        self.wordTokens = wordTokens
         self.document = document
         self.seed = seed
         self.wrongEvery = wrongEvery
@@ -60,7 +63,8 @@ final class ScriptedLlamaRuntime: LlamaRuntimeGenerating {
 
     func continueGeneration(_ continuation: GenerationContinuation, options: LlamaGenerationOptions) async throws
         -> LlamaGenerationOutput? {
-        guard let open = openGenerations.removeValue(forKey: continuation.id) else { return nil }
+        // Like the real runtime, any recorded decode can be continued again (it reads its tokens again).
+        guard let open = openGenerations[continuation.id] else { return nil }
         var output = try await decode(from: open.end, previous: open.text, options: options, onPartialRawText: nil)
         output.resumedInPlace = true
         log.append("refill \(open.text.debugDescription) -> \(output.text.debugDescription)\(output.reachedTokenLimit ? " open" : "")")
@@ -105,7 +109,7 @@ final class ScriptedLlamaRuntime: LlamaRuntimeGenerating {
                 reachedLimit = true
                 break
             }
-            guard let piece = Self.nextToken(in: document, from: cursor),
+            guard let piece = Self.nextToken(in: document, from: cursor, wordTokens: wordTokens),
                   !(options.singleLine && piece.contains("\n")) else { break }
             try await sleep(tokenNanoseconds)
             cursor = document.index(cursor, offsetBy: piece.count)
@@ -125,9 +129,18 @@ final class ScriptedLlamaRuntime: LlamaRuntimeGenerating {
     }
 
     /// The token at `index`, or nil at the document's end.
-    static func nextToken(in text: String, from index: String.Index) -> String? {
+    static func nextToken(in text: String, from index: String.Index, wordTokens: Bool = false) -> String? {
         guard index < text.endIndex else { return nil }
         let first = text[index]
+        if wordTokens, GhostTypingScript.isSpaceless(first) {
+            let run = text[index...].prefix(while: GhostTypingScript.isSpaceless)
+            var end = text.index(after: index)
+            run.enumerateSubstrings(in: run.startIndex..<run.endIndex, options: .byWords) { _, range, _, stop in
+                end = range.upperBound
+                stop = true
+            }
+            return String(text[index..<end])
+        }
         if GhostTypingScript.isSpaceless(first) || first.isNewline || (!first.isLetter && !first.isNumber && first != " ") {
             return String(first)
         }

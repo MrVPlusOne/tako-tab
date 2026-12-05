@@ -123,12 +123,16 @@ final class SuggestionInteractionState {
         return install(updated)
     }
 
-    /// Appends `text` to the buffer of the suggestion `requested` names (see `update`).
+    /// Appends `text` to the buffer of the suggestion `requested` names (see `update`). `isOpen` and
+    /// `tail` describe what may follow the appended text (kept when nil).
     @discardableResult
     func append(
-        _ text: String, tokens: [SuggestionToken]? = nil, isOpen: Bool? = nil, to requested: ActiveSuggestionSession
+        _ text: String, tokens: [SuggestionToken]? = nil, isOpen: Bool? = nil, tail: SuggestionTail? = nil,
+        to requested: ActiveSuggestionSession
     ) -> ActiveSuggestionSession? {
-        update(requested) { $0.extendingPrediction(to: $0.fullText + text, addedTokens: tokens, isOpen: isOpen) }
+        update(requested) {
+            $0.extendingPrediction(to: $0.fullText + text, addedTokens: tokens, isOpen: isOpen, tail: tail)
+        }
     }
 
     /// The end of what `previous` shows, counted in `session`'s text, when `session` continues it: the

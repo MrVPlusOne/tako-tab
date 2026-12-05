@@ -71,6 +71,17 @@ nonisolated struct SuggestionAnchorCache {
         }
     }
 
+    /// Drops `continuation` from every suggestion recorded with it, after a refill could not continue
+    /// it: restored with it, such a suggestion would wait for a refill that fails again, and again.
+    mutating func forget(continuation: SuggestionContinuation) {
+        entries = entries.map { entry in
+            guard entry.anchor.continuation == continuation else { return entry }
+            var anchor = entry.anchor
+            anchor.continuation = nil
+            return Entry(anchor: anchor, recordedAt: entry.recordedAt)
+        }
+    }
+
     private struct Match {
         let remainder: String
         let continuation: SuggestionContinuation?

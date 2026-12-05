@@ -22,15 +22,17 @@ final class GhostScenarioScriptedTests: SuggestionCoordinatorRigTestCase {
 
     /// Typed through an input method, as Jiayi types Chinese: every offer is taken by Tab.
     func testChineseThroughInputMethod() async {
-        // Known failure until suggestions grow and refill through one path: a cached suggestion
-        // restored after an input-method commit can leave an empty, open session that nothing refills.
-        XCTExpectFailure("A restored open suggestion can show nothing after an input-method commit", strict: false)
         await run(.chinese, phrases: nil, streaming: false, seed: 3)
     }
 
-    private func run(_ script: GhostTypingScript, phrases: Int?, streaming: Bool, seed: UInt64) async {
+    /// The same with a tokenizer that keeps Chinese words whole, as Gemma 4's does.
+    func testChineseWithWordTokens() async {
+        await run(.chinese, phrases: nil, streaming: false, seed: 4, wordTokens: true)
+    }
+
+    private func run(_ script: GhostTypingScript, phrases: Int?, streaming: Bool, seed: UInt64, wordTokens: Bool = false) async {
         let document = script.prefill + script.sentences.map { script.separator + $0.replacingOccurrences(of: "|", with: "") }.joined()
-        let runtime = ScriptedLlamaRuntime(document: document, seed: seed)
+        let runtime = ScriptedLlamaRuntime(document: document, seed: seed, wordTokens: wordTokens)
         let rig = retained(makeCoordinatorRig(
             snapshot: SimulatedGhostField.snapshot(script.prefill),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(

@@ -161,9 +161,16 @@ and cohesive mutable sub-state to smaller boundaries:
 - [SuggestionWorkController.swift](Cotabby/Services/Suggestion/State/SuggestionWorkController.swift):
   debounce/generation tasks and monotonically increasing work IDs.
 - [SuggestionInteractionState.swift](Cotabby/Services/Suggestion/State/SuggestionInteractionState.swift):
-  active session, materialized context, consumed prefix, and known post-insertion AX lag.
+  active session, materialized context, consumed prefix, and known post-insertion AX lag. Every
+  session becomes active through its `install`, the one place a suggestion keeps showing at least
+  what it showed (wherever the caret is), and grows through `update`/`append`. A session carries
+  its `SuggestionTail`: where more of it comes from (its stream, its decode for a refill, or the
+  words prepared after a history phrase), so "is more on its way" is a question about the session.
+- [SuggestionUnits.swift](Cotabby/Support/Suggestion/SuggestionUnits.swift): what a word is, for every
+  rule: the unit one Tab takes, the window adds and the underline marks, and which scripts are
+  written without spaces.
 - [SuggestionStreamingState.swift](Cotabby/Support/Suggestion/Streaming/SuggestionStreamingState.swift): latest-wins
-  partial coalescing, one scheduled drain, and monotonic rendered-text state.
+  partial coalescing and one scheduled drain.
 - [PostExhaustionAcceptanceState.swift](Cotabby/Support/Suggestion/Session/PostExhaustionAcceptanceState.swift):
   pure state for the bounded Tab-ownership window while an exhausted tail regenerates.
 - [SuggestionSessionReconciler.swift](Cotabby/Support/Suggestion/Session/SuggestionSessionReconciler.swift): type-through,
@@ -181,8 +188,8 @@ an opt-in automatic fix after Space. A word the checker can still complete ("app
 in progress rather than misspelled, so the continuation finishes it.
 
 Engines can stream cumulative partials. SuggestionStreamingState coalesces token-rate callbacks into
-latest-wins UI work, accepts only monotonic extensions, and lets a displayed partial become an active
-accept-ready session. The coordinator still owns scheduling and presentation. The final result
+latest-wins UI work, and a displayed partial becomes an active accept-ready session; a partial that
+would take back shown words is skipped (`SuggestionInteractionState.continuesShownText`). The coordinator still owns scheduling and presentation. The final result
 remains authoritative and can replace or suppress provisional text.
 
 Normal sessions support exact type-through, word or phrase acceptance, full-tail acceptance, CJK-aware

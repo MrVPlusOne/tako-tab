@@ -12,12 +12,12 @@ extension SuggestionCoordinator {
 
     /// Only terminal word endings and history phrases need another request. A model-provided
     /// phrase stays in its original session; prefetch never replaces those words with a different
-    /// model guess. A phrase from typing history (`followsPhrase`) ends where the history did and
-    /// cannot be refilled, so without the model's words after it the ghost shrank to one word as the
-    /// user took it, then went blank for a new request (the ghost end-to-end test, Dec 4).
-    func prepareContinuation(
-        after session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot, followsPhrase: Bool = false
-    ) {
+    /// model guess. A phrase from typing history (`SuggestionTail.historyPhrase`) ends where the
+    /// history did and cannot be refilled, so without the model's words after it the ghost shrank to
+    /// one word as the user took it, then went blank for a new request (the ghost end-to-end test,
+    /// Dec 4).
+    func prepareContinuation(after session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot) {
+        let followsPhrase = session.tail == .historyPhrase
         // Uncommitted lookahead is new work, so keep it on-device. The coordinator intentionally
         // has no endpoint URL; allowing all configured endpoints here would also send hypothetical
         // corrections to hosted servers. Their already-returned phrases still use the same buffer.
@@ -131,19 +131,13 @@ extension SuggestionCoordinator {
             let previousText = active.remainingText
             // With the model's decode state the attached words stay open and are refilled from the
             // model's own last token like any suggestion; without it they end the buffer.
-            let extended: ActiveSuggestionSession?
-            if let continuation = prepared.continuation {
-                extended = interactionState.append(
-                    text, tokens: SuggestionToken.spans(for: text, from: prepared.modelTokens), isOpen: true, to: active
-                )
-                if let extended {
-                    refillSource = (extended.fullText, continuation)
-                    refillIfRunningLow(extended)
-                }
-            } else {
-                extended = interactionState.append(text, to: active)
-            }
+            let extended = interactionState.append(
+                text, tokens: SuggestionToken.spans(for: text, from: prepared.modelTokens),
+                isOpen: prepared.continuation != nil, tail: prepared.continuation.map(SuggestionTail.decoding) ?? .ended,
+                to: active
+            )
             guard let extended else { return }
+            refillIfRunningLow(extended)
             cancelPreparedContinuation()
             // The first word remains the visible acceptance boundary until the user finishes it.
             // Usually only the hidden buffer changed, so avoid an unnecessary overlay re-layout.
