@@ -32,22 +32,8 @@ app=${COTABBY_APP:-$(running_app || true)}
 [[ -d "$app" ]] || { echo "Cotabby Dev is not running; set COTABBY_APP to its .app" >&2; exit 2; }
 dev_bundle_id=$(defaults read "$app/Contents/Info" CFBundleIdentifier)
 
-# Build and sign the test app. A stable signature keeps its Accessibility grant across rebuilds.
-e2e_app="$root/build/ghost-e2e/Cotabby E2E.app"
-mkdir -p "$e2e_app/Contents/MacOS" "$out"
-swiftc -O -parse-as-library "$root/scripts/e2e/GhostE2E.swift" \
-    "$root/CotabbyTests/Evals/GhostTypingScenario.swift" -o "$e2e_app/Contents/MacOS/CotabbyE2E"
-cat > "$e2e_app/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>CFBundleIdentifier</key><string>$e2e_bundle_id</string>
-  <key>CFBundleName</key><string>Cotabby E2E</string>
-  <key>CFBundleExecutable</key><string>CotabbyE2E</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-</dict></plist>
-PLIST
-codesign --force --sign "$identity" "$e2e_app"
+e2e_app=$("$root/scripts/e2e/build_e2e_app.sh")
+mkdir -p "$out"
 
 # Keep the scenario's typing out of the user's typing history (the writing samples).
 if ! defaults read "$dev_bundle_id" cotabbyTypingHistoryExcludedApps 2>/dev/null | grep -q "$e2e_bundle_id"; then

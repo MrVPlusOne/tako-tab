@@ -19,6 +19,7 @@ import ApplicationServices
 enum GhostE2EApp {
     private static var driver: GhostE2EDriver?
     private static var snapshotDriver: GhostSnapshotDriver?
+    private static var menuDriver: MenuSnapshotDriver?
 
     static func main() {
         let environment = ProcessInfo.processInfo.environment
@@ -28,6 +29,16 @@ enum GhostE2EApp {
             app.setActivationPolicy(.accessory)
             let driver = GhostSnapshotDriver(configuration: configuration)
             snapshotDriver = driver
+            app.delegate = driver
+            app.run()
+            return
+        }
+        // And opens Cotabby's menu bar menu for its picture (`snapshot_menu.sh`).
+        if let configuration = MenuSnapshotDriver.Configuration(environment: environment) {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            let driver = MenuSnapshotDriver(configuration: configuration)
+            menuDriver = driver
             app.delegate = driver
             app.run()
             return
