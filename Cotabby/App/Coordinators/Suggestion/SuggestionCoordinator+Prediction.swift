@@ -285,7 +285,10 @@ extension SuggestionCoordinator {
         guard settingsSnapshot.selectedEngine != .openAICompatible,
               !userDefaults.bool(forKey: Self.speculativePrefetchDisabledDefaultsKey),
               characters.count == 1, let typed = characters.first, !typed.isNewline,
-              rawContext.selection.length == 0, !rawContext.isSecure else { return }
+              rawContext.selection.length == 0, !rawContext.isSecure,
+              // While an input method composes, its keys spell a word that is not text yet: a request
+              // for the snapshot plus that key was cancelled by the next key, every key, for nothing.
+              !rawContext.hasHostMarkedText else { return }
         let base = knownPrecedingText.flatMap { $0.hasPrefix(rawContext.precedingText) ? $0 : nil }
             ?? rawContext.precedingText
         dispatchSpeculativeGeneration(

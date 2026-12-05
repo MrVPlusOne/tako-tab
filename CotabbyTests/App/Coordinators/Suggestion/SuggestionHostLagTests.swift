@@ -368,6 +368,17 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
+    /// The keys an input method composes with are not text: no request is started on them.
+    func testComposingKeysStartNoRequest() async {
+        let rig = makeLaggingRig(precedingText: "我想", tokenLimit: 6)
+        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
+            precedingText: "我想x", hostMarkedTextRange: NSRange(location: 2, length: 1)
+        ))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "x"))
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertTrue(rig.engine.requests.isEmpty)
+    }
+
     // MARK: - Helpers
 
     private func makeLaggingRig(precedingText: String, tokenLimit: Int) -> CoordinatorRig {
