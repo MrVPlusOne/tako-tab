@@ -15,8 +15,9 @@ import XCTest
 ///
 /// Opt-in. Run `-only-testing:CotabbyTests/GhostTypingEndToEndTests` with
 /// `TEST_RUNNER_COTABBY_GHOST_E2E_MODEL=<gguf>`, and optionally `..._TOKEN_LIMIT` (default 6),
-/// `..._STREAM=1` (stream while generating), `..._KEY_MS` (between keys, default 90), `..._PHRASES=<n>` and `..._OUT=<report.json>`. Use a
-/// Release build: Debug decodes too slowly to type against.
+/// `..._STREAM=1` (stream while generating), `..._KEY_MS` (between keys, default 90), `..._PHRASES=<n>`,
+/// `..._SCRIPT=chinese` (the Chinese scenario, typed through a simulated input method) and
+/// `..._OUT=<report.json>`. Use a Release build: Debug decodes too slowly to type against.
 @MainActor
 final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
     func testTypingScenarioShowsWholeStableGhosts() async throws {
@@ -37,9 +38,10 @@ final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
         defer { manager.shutdownSync(timeoutSeconds: 5) }
 
         let engine = GenerationLog(engine: LlamaSuggestionEngine(runtimeManager: manager))
+        let script: GhostTypingScript = environment["COTABBY_GHOST_E2E_SCRIPT"] == "chinese" ? .chinese : .english
         // The user's own settings where they shape what the ghost shows.
         let rig = retained(makeCoordinatorRig(
-            snapshot: SimulatedGhostField.snapshot(GhostTypingScenario.prefill),
+            snapshot: SimulatedGhostField.snapshot(script.prefill),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
                 suggestionTokenLimit: environment["COTABBY_GHOST_E2E_TOKEN_LIMIT"].flatMap(Int.init) ?? 6,
                 debounceMilliseconds: 20,
@@ -50,10 +52,12 @@ final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
             generationEngine: TypingHistoryPhraseEngine(wrapping: engine, history: ScenarioHistory(), engineKind: { .llamaOpenSource })
         ))
         rig.visualContext.excerptValue = "Notes from Thursday's sync. Onboarding flow launch checklist: welcome screen copy, analytics events."
-        let field = SimulatedGhostField(rig: rig, text: GhostTypingScenario.prefill)
+        let field = SimulatedGhostField(rig: rig, text: script.prefill)
         let phraseLimit = environment["COTABBY_GHOST_E2E_PHRASES"].flatMap(Int.init)
         let typingInterval = environment["COTABBY_GHOST_E2E_KEY_MS"].flatMap(Double.init).map { $0 / 1000 } ?? 0.09
-        let report = await GhostTypingScenario(surface: field, phraseLimit: phraseLimit, typingInterval: typingInterval).run()
+        let report = await GhostTypingScenario(
+            surface: field, script: script, phraseLimit: phraseLimit, typingInterval: typingInterval
+        ).run()
         rig.coordinator.stop()
 
         print(report.summary)
@@ -136,6 +140,8 @@ private final class GenerationLog: SuggestionGenerating {
 final class SimulatedGhostField: GhostTypingSurface {
     /// How long a host takes to publish an edit through Accessibility after the key event.
     private static let publishDelayNanoseconds: UInt64 = 15_000_000
+    /// Between the keys that spell a word in an input method.
+    private static let compositionKeyNanoseconds: UInt64 = 40_000_000
 
     private let rig: CoordinatorRig
     private var appliedInsertions = 0
@@ -182,6 +188,26 @@ final class SimulatedGhostField: GhostTypingSurface {
         applyInsertions()
     }
 
+    /// An input method: one key per character of the word composes it, the field showing those
+    /// letters as marked text, and Space commits the word. Punctuation and spaces go in as typed,
+    /// as a Chinese input method types them.
+    func commit(_ word: String) async throws {
+        guard word.contains(where: GhostTypingScript.isSpaceless) else {
+            for character in word { try await press(character) }
+            return
+        }
+        var spelling = ""
+        for _ in word {
+            spelling.append("x")
+            _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "x"))
+            publishSoon(composing: spelling)
+            try await Task.sleep(nanoseconds: Self.compositionKeyNanoseconds)
+        }
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " "))
+        textBeforeCaret += word
+        publishSoon()
+    }
+
     private func applyInsertions() {
         let chunks = rig.inserter.insertedChunks
         guard chunks.count > appliedInsertions else { return }
@@ -190,17 +216,21 @@ final class SimulatedGhostField: GhostTypingSurface {
         publishSoon()
     }
 
-    /// The field as Accessibility reports it: a multi-line text area with the caret at the end.
-    static func snapshot(_ text: String) -> FocusedInputSnapshot {
-        CotabbyTestFixtures.focusedInputSnapshot(role: "AXTextArea", precedingText: text)
+    /// The field as Accessibility reports it: a multi-line text area with the caret at the end, after
+    /// `composing`, the input method's marked text, when there is any.
+    static func snapshot(_ text: String, composing: String = "") -> FocusedInputSnapshot {
+        CotabbyTestFixtures.focusedInputSnapshot(
+            role: "AXTextArea", precedingText: text + composing,
+            hostMarkedTextRange: composing.isEmpty ? nil : NSRange(location: text.utf16.count, length: composing.utf16.count)
+        )
     }
 
     /// Publishes the text as it is now after the host's delay, the way the focus poll would see it.
-    private func publishSoon() {
+    private func publishSoon(composing: String = "") {
         let text = textBeforeCaret
         Task { @MainActor [rig] in
             try? await Task.sleep(nanoseconds: Self.publishDelayNanoseconds)
-            rig.publishFocusedInput(Self.snapshot(text))
+            rig.publishFocusedInput(Self.snapshot(text, composing: composing))
         }
     }
 }

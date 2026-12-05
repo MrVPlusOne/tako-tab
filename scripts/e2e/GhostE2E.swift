@@ -52,6 +52,7 @@ enum GhostE2EApp {
         let driver = GhostE2EDriver(
             tracePath: tracePath,
             reportPath: reportPath,
+            script: environment["GHOST_E2E_SCRIPT"] == "chinese" ? .chinese : .english,
             phraseLimit: environment["GHOST_E2E_PHRASES"].flatMap(Int.init)
         )
         self.driver = driver
@@ -76,18 +77,20 @@ enum GhostE2EError: Error, CustomStringConvertible {
 final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface {
     private let tracePath: String
     private let reportPath: String
+    private let script: GhostTypingScript
     private let phraseLimit: Int?
     private var trace: FileHandle?
     private var pendingTrace = Data()
     private var window: NSWindow!
-    private var textView: NSTextView!
+    private var textView: CompositionTextView!
     private var previousApp: NSRunningApplication?
 
     private(set) var presentations: [GhostPresentation] = []
 
-    init(tracePath: String, reportPath: String, phraseLimit: Int?) {
+    init(tracePath: String, reportPath: String, script: GhostTypingScript, phraseLimit: Int?) {
         self.tracePath = tracePath
         self.reportPath = reportPath
+        self.script = script
         self.phraseLimit = phraseLimit
     }
 
@@ -111,7 +114,7 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         do {
             try openTrace()
             try await waitForFocus()
-            report = await GhostTypingScenario(surface: self, phraseLimit: phraseLimit).run()
+            report = await GhostTypingScenario(surface: self, script: script, phraseLimit: phraseLimit).run()
         } catch {
             report = GhostTypingReport()
             report.aborted = "\(error)"
@@ -130,7 +133,7 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         let scroll = NSScrollView(frame: window.contentView!.bounds)
         scroll.autoresizingMask = [.width, .height]
         scroll.hasVerticalScroller = true
-        textView = NSTextView(frame: scroll.bounds)
+        textView = CompositionTextView(frame: scroll.bounds)
         textView.autoresizingMask = [.width]
         textView.font = .systemFont(ofSize: 16)
         textView.textContainerInset = NSSize(width: 12, height: 12)
@@ -142,7 +145,7 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         textView.isAutomaticTextReplacementEnabled = false
         textView.isContinuousSpellCheckingEnabled = false
         textView.inlinePredictionType = .no
-        textView.string = GhostTypingScenario.prefill
+        textView.string = script.prefill
         scroll.documentView = textView
         window.contentView = scroll
         window.center()
@@ -212,6 +215,22 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         try await post(keyCode: 48, text: "\t", shift: false)
     }
 
+    /// Types a Chinese or Japanese word the way an input method does: real keys, one per character,
+    /// which the text view composes as marked text (`CompositionTextView`), then Space to commit.
+    /// Punctuation and spaces are typed as keys.
+    func commit(_ word: String) async throws {
+        guard word.contains(where: GhostTypingScript.isSpaceless) else {
+            for character in word { try await press(character) }
+            return
+        }
+        textView.pendingWord = word
+        for _ in word {
+            try await post(keyCode: 7, text: "x", shift: false)
+            try? await Task.sleep(nanoseconds: 40_000_000)
+        }
+        try await post(keyCode: 49, text: " ", shift: false)
+    }
+
     /// Starts reading the trace from its current end: only this run's presentations count.
     private func openTrace() throws {
         if !FileManager.default.fileExists(atPath: tracePath) {
@@ -238,6 +257,30 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
             event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
             event.post(tap: .cghidEventTap)
             if isDown { try? await Task.sleep(nanoseconds: 12_000_000) }
+        }
+    }
+}
+
+/// The test field, which stands in for an input method while `pendingWord` is set: each key adds a
+/// letter to a marked span (the composition, which Accessibility reports as `AXTextInputMarkedRange`)
+/// and Space replaces it with the word. A real Chinese input source cannot be driven reliably from a
+/// script (candidate choice, user dictionaries), and this gives Cotabby the same keys and marked text.
+final class CompositionTextView: NSTextView {
+    var pendingWord: String?
+    private var spelling = ""
+
+    override func keyDown(with event: NSEvent) {
+        guard let word = pendingWord else { return super.keyDown(with: event) }
+        if event.characters == " " {
+            insertText(word, replacementRange: NSRange(location: NSNotFound, length: 0))
+            pendingWord = nil
+            spelling = ""
+        } else {
+            spelling += event.characters ?? ""
+            setMarkedText(
+                spelling, selectedRange: NSRange(location: (spelling as NSString).length, length: 0),
+                replacementRange: NSRange(location: NSNotFound, length: 0)
+            )
         }
     }
 }

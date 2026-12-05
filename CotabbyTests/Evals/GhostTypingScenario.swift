@@ -33,6 +33,99 @@ protocol GhostTypingSurface: AnyObject {
     func refresh()
     func press(_ character: Character) async throws
     func pressTab() async throws
+    /// Types `word` through an input method, as Chinese is typed: its keys compose it (the host
+    /// shows it as marked text) and a last key commits it.
+    func commit(_ word: String) async throws
+}
+
+/// What a run writes: the field's starting text and the sentences typed after it.
+struct GhostTypingScript {
+    /// What the field holds before the run.
+    let prefill: String
+    /// Typed one after another, as a person would: up to the `|`, the ghost is checked there
+    /// (mid-word or at a word end), then the sentence is finished. Wherever the ghost offers the
+    /// sentence's next word it is taken; wherever it offers something else the scenario types its own
+    /// next word, so the field always holds these sentences and later suggestions read coherent text.
+    let sentences: [String]
+    /// What goes between sentences: a space in English, nothing in Chinese.
+    let separator: String
+    /// Words are typed through an input method (`GhostTypingSurface.commit`). A person cannot type
+    /// through a ghost then, since the keys compose letters, so every offer is taken by Tab.
+    let usesInputMethod: Bool
+
+    static let english = GhostTypingScript(
+        prefill: """
+        Notes from Thursday's sync
+
+        We agreed to ship the new onboarding flow next week. Before that, I want to double check the copy \
+        on the welcome screen and make sure the analytics events fire correctly.
+        """,
+        sentences: [
+            "Ok let me t|ry to type a few sentences to see how the suggestions feel.",
+            "I think we should move the review to next w|eek so the team has more time.",
+            "Can you take a look at the| welcome screen copy before Friday?",
+            "It might be worth trying a bit diff|erent wording for the main button.",
+            "Thanks for the quick rev|iew, I will update the draft tonight.",
+            "The main thing I am worried about is| the analytics events on the last step.",
+            "Let me know if you have any quest|ions about the plan.",
+            "We can also sch|edule a quick call tomorrow to go over the details."
+        ],
+        separator: " ",
+        usesInputMethod: false
+    )
+
+    /// The first sentence is the one from the report of a Tab taking several Chinese words at once.
+    static let chinese = GhostTypingScript(
+        prefill: """
+        周四同步会议记录
+
+        我们决定下周上线新的引导流程。在此之前，我想再检查一下欢迎页面的文案，并确认数据埋点都能正常触发。
+        """,
+        sentences: [
+            "我想先看一下这|个模型，然后把这个模型上传到服务器。",
+            "我们可以把评审推迟到下|周，这样团队有更多时间准备。",
+            "请在周五之前帮我看一下|欢迎页面的文案。",
+            "如果你对这个计划有任何问|题，请随时告诉我。"
+        ],
+        separator: "",
+        usesInputMethod: true
+    )
+
+    /// The words of `text` as a reader counts them: whitespace separates words, and a run of Chinese
+    /// or Japanese splits into dictionary words (ICU, as `String.enumerateSubstrings` finds them).
+    /// Punctuation is not a word.
+    static func words(in text: String) -> [String] {
+        text.split(whereSeparator: \.isWhitespace).flatMap { token -> [String] in
+            guard token.contains(where: isSpaceless) else {
+                return token.contains(where: { $0.isLetter || $0.isNumber }) ? [String(token)] : []
+            }
+            var words: [String] = []
+            token.enumerateSubstrings(in: token.startIndex..<token.endIndex, options: .byWords) { word, _, _, _ in
+                if let word { words.append(word) }
+            }
+            return words
+        }
+    }
+
+    /// The pieces an input method commits for `text`: each word, and each run of punctuation or
+    /// spaces between words on its own.
+    static func inputMethodPieces(of text: String) -> [String] {
+        var pieces: [String] = []
+        var cursor = text.startIndex
+        text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: .byWords) { _, range, _, _ in
+            if cursor < range.lowerBound { pieces.append(String(text[cursor..<range.lowerBound])) }
+            pieces.append(String(text[range]))
+            cursor = range.upperBound
+        }
+        if cursor < text.endIndex { pieces.append(String(text[cursor...])) }
+        return pieces
+    }
+
+    /// Han ideographs, Hiragana and Katakana: the scripts written without spaces between words.
+    static func isSpaceless(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first else { return false }
+        return scalar.properties.isIdeographic || (0x3040...0x30FF).contains(scalar.value)
+    }
 }
 
 /// Everything a run observed, and the failures found in it.
@@ -86,41 +179,25 @@ struct GhostTypingReport: Encodable {
 /// Types the scenario into a surface and checks what the ghost shows.
 @MainActor
 final class GhostTypingScenario {
-    /// What the field holds before the run.
-    static let prefill = """
-    Notes from Thursday's sync
-
-    We agreed to ship the new onboarding flow next week. Before that, I want to double check the copy \
-    on the welcome screen and make sure the analytics events fire correctly.
-    """
-
-    /// What the scenario writes, one sentence after another, as a person would: it types a sentence
-    /// up to the `|`, checks the ghost there (mid-word or at a word end, where the one-word ghost was
-    /// reported), then finishes the sentence. Wherever the ghost offers the sentence's next word it
-    /// takes it, by Tab and by typing it through in turn; wherever it offers something else it types
-    /// its own next word and checks the ghost that follows. The field therefore always holds these
-    /// sentences, whatever the model suggested, so later suggestions read coherent text.
-    static let sentences = [
-        "Ok let me t|ry to type a few sentences to see how the suggestions feel.",
-        "I think we should move the review to next w|eek so the team has more time.",
-        "Can you take a look at the| welcome screen copy before Friday?",
-        "It might be worth trying a bit diff|erent wording for the main button.",
-        "Thanks for the quick rev|iew, I will update the draft tonight.",
-        "The main thing I am worried about is| the analytics events on the last step.",
-        "Let me know if you have any quest|ions about the plan.",
-        "We can also sch|edule a quick call tomorrow to go over the details."
-    ]
-
     private let surface: GhostTypingSurface
+    private let script: GhostTypingScript
     private let sentences: [String]
     private let typingInterval: Double
+    /// Scales every wait (settling, timeouts) for a surface whose model answers faster than a real
+    /// one; 1 for real models.
+    private let timeScale: Double
     private var report = GhostTypingReport()
     private var lastKeyTime = 0.0
 
-    init(surface: GhostTypingSurface, phraseLimit: Int? = nil, typingInterval: Double = 0.09) {
+    init(
+        surface: GhostTypingSurface, script: GhostTypingScript = .english, phraseLimit: Int? = nil,
+        typingInterval: Double = 0.09, timeScale: Double = 1
+    ) {
         self.surface = surface
-        sentences = Array(Self.sentences.prefix(phraseLimit ?? Self.sentences.count))
+        self.script = script
+        sentences = Array(script.sentences.prefix(phraseLimit ?? script.sentences.count))
         self.typingInterval = typingInterval
+        self.timeScale = timeScale
     }
 
     func run() async -> GhostTypingReport {
@@ -141,9 +218,9 @@ final class GhostTypingScenario {
 
     private func write(_ sentence: String, index: Int) async throws {
         let parts = sentence.split(separator: "|", maxSplits: 1).map(String.init)
-        let target = " " + parts.joined()
+        let target = script.separator + parts.joined()
         let start = surface.textBeforeCaret.count
-        try await type(" " + parts[0])
+        try await type(script.separator + parts[0])
         // The model may still be loading for the first sentence; nothing is checked before then.
         if index == 0, await waitForGhost(timeout: 90) == nil { throw GhostTypingScenarioError.noGhost }
         await checkpoint("sentence \(index + 1)")
@@ -159,7 +236,7 @@ final class GhostTypingScenario {
             guard !rest.isEmpty else { return }
             let offered = Self.firstUnit(of: await settle(quiet: 0.3, timeout: 1.5) ?? "")
             if !offered.trimmingCharacters(in: .whitespaces).isEmpty, rest.hasPrefix(offered) {
-                if takesByTab { try await acceptWithTab() } else { try await typeThrough(offered) }
+                if takesByTab || script.usesInputMethod { try await acceptWithTab() } else { try await typeThrough(offered) }
                 takesByTab.toggle()
             } else {
                 let word = Self.firstUnit(of: rest)
@@ -169,11 +246,20 @@ final class GhostTypingScenario {
         }
     }
 
-    /// The first word of `text` with the spaces and punctuation that lead it, as Tab takes it.
-    private static func firstUnit(of text: String) -> String {
+    /// The first word of `text` with the spaces and punctuation that lead it, as Tab takes it. A
+    /// Chinese or Japanese word ends where ICU ends it; others at the next space.
+    static func firstUnit(of text: String) -> String {
         let lead = text.prefix { !$0.isLetter && !$0.isNumber }
-        let word = text.dropFirst(lead.count).prefix { !$0.isWhitespace }
-        return String(lead + word)
+        let rest = text.dropFirst(lead.count)
+        guard let first = rest.first, GhostTypingScript.isSpaceless(first) else {
+            return String(lead + rest.prefix { !$0.isWhitespace })
+        }
+        var end = rest.endIndex
+        rest.enumerateSubstrings(in: rest.startIndex..<rest.endIndex, options: .byWords) { _, range, _, stop in
+            end = range.upperBound
+            stop = true
+        }
+        return String(lead + rest[..<end])
     }
 
     /// Reads the ghost once it has stopped changing and records it. While it settles after the last
@@ -242,6 +328,7 @@ final class GhostTypingScenario {
             return
         }
         let fieldBefore = surface.textBeforeCaret
+        let endsThere = surface.presentations.last?.ends ?? false
         let count = surface.presentations.count
         try await surface.pressTab()
         lastKeyTime = now()
@@ -250,8 +337,8 @@ final class GhostTypingScenario {
             ? String(surface.textBeforeCaret.dropFirst(fieldBefore.count)) : "<field rewritten>"
         var after = current
         let rest = String(before.dropFirst(inserted.count))
-        if rest.isEmpty, after == nil {
-            // Tab took everything shown: the refill should bring the next words shortly.
+        if rest.isEmpty, after == nil, !endsThere {
+            // Tab took everything shown, and more was coming: the refill should bring it shortly.
             after = await waitForGhost(timeout: 1.5)
             if after == nil { report.failures.append("No refill after Tab took the last shown words \"\(before)\"") }
         }
@@ -262,6 +349,8 @@ final class GhostTypingScenario {
             report.failures.append("Tab inserted nothing while the ghost showed \"\(before)\"")
         } else if !before.hasPrefix(inserted) {
             report.failures.append("Tab inserted \"\(inserted)\" but the ghost showed \"\(before)\"")
+        } else if GhostTypingScript.words(in: inserted).count > 1 {
+            report.failures.append("One Tab inserted several words \"\(inserted)\"")
         } else if !rest.isEmpty, !(after ?? "").hasPrefix(rest) {
             report.failures.append("Tab changed the ghost from \"\(before)\" to \"\(after ?? "<hidden>")\"")
         }
@@ -277,8 +366,7 @@ final class GhostTypingScenario {
                 report.failures.append("No ghost at \(at)")
                 continue
             }
-            let words = ghost.split(whereSeparator: \.isWhitespace)
-            guard words.count <= 1, !checkpoint.ghostEnds else { continue }
+            guard GhostTypingScript.words(in: ghost).count <= 1, !checkpoint.ghostEnds else { continue }
             if checkpoint.ghostCut {
                 report.cutShort.append("One-word ghost \"\(ghost)\" at \(at): the next piece does not fit the limit")
             } else {
@@ -293,6 +381,7 @@ final class GhostTypingScenario {
     /// Waits until the ghost has not changed for `quiet` seconds while showing text, or `timeout`
     /// seconds pass.
     private func settle(quiet: Double = 0.6, timeout: Double = 3) async -> String? {
+        let quiet = quiet * timeScale, timeout = timeout * timeScale
         let start = now()
         var seen = -1
         var changedAt = start
@@ -313,19 +402,19 @@ final class GhostTypingScenario {
         let start = now()
         var seen = count
         var changedAt = start
-        while now() - start < 1 {
+        while now() - start < timeScale {
             surface.refresh()
             if surface.presentations.count != seen {
                 seen = surface.presentations.count
                 changedAt = now()
             }
-            if seen > count, now() - changedAt >= 0.15 { return }
+            if seen > count, now() - changedAt >= 0.15 * timeScale { return }
             await pause(0.02)
         }
     }
 
     private func waitForGhost(timeout: Double) async -> String? {
-        let deadline = now() + timeout
+        let deadline = now() + timeout * max(timeScale, 0.2)
         while now() < deadline {
             surface.refresh()
             if let current { return current }
@@ -337,8 +426,16 @@ final class GhostTypingScenario {
     // MARK: Keys
 
     private func type(_ text: String) async throws {
-        for character in text {
-            try await press(character)
+        guard script.usesInputMethod else {
+            for character in text {
+                try await press(character)
+                await pause(typingInterval)
+            }
+            return
+        }
+        for piece in GhostTypingScript.inputMethodPieces(of: text) {
+            try await surface.commit(piece)
+            lastKeyTime = now()
             await pause(typingInterval)
         }
     }

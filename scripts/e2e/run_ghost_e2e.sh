@@ -13,6 +13,8 @@
 #
 # Usage: COTABBY_SIGNING_IDENTITY='Apple Development: …' scripts/e2e/run_ghost_e2e.sh
 #   GHOST_E2E_PHRASES=2    run only the first phrases (a quick check)
+#   GHOST_E2E_SCRIPTS=chinese  which scenarios to type, in order (default: "english chinese"; the
+#                          Chinese one types through a simulated input method)
 #   GHOST_E2E_DEBUG=1      launch Tako Tab with -cotabby-debug (full JSONL logs and LLM I/O)
 #   COTABBY_APP=<path>     the Tako Tab.app to test (default: the running one)
 #   GHOST_E2E_OUT=<dir>    where the trace and report go (default: ~/tmp/cotabby-e2e)
@@ -48,18 +50,22 @@ restart_cotabby() {
 }
 
 trace="$out/ghost-trace.jsonl"
-report="$out/report.json"
-: > "$trace"
-rm -f "$report"
 launch_args=()
 [[ "${GHOST_E2E_DEBUG:-}" == 1 ]] && launch_args=(--args -cotabby-debug)
+: > "$trace"
 restart_cotabby --env COTABBY_GHOST_TRACE="$trace" "$app" ${launch_args[@]+"${launch_args[@]}"}
 trap 'restart_cotabby "$app"' EXIT
 sleep 3
 
-open -W -n --env GHOST_E2E_TRACE="$trace" --env GHOST_E2E_REPORT="$report" \
-    ${GHOST_E2E_PHRASES:+--env GHOST_E2E_PHRASES="$GHOST_E2E_PHRASES"} "$e2e_app"
-
-[[ -f "$report" ]] || { echo "The test app wrote no report" >&2; exit 1; }
-cat "$report.txt"; echo
-grep -q '"passed" : true' "$report"
+status=0
+for script in ${GHOST_E2E_SCRIPTS:-english chinese}; do
+    report="$out/report-$script.json"
+    rm -f "$report"
+    echo "== $script"
+    open -W -n --env GHOST_E2E_TRACE="$trace" --env GHOST_E2E_REPORT="$report" --env GHOST_E2E_SCRIPT="$script" \
+        ${GHOST_E2E_PHRASES:+--env GHOST_E2E_PHRASES="$GHOST_E2E_PHRASES"} "$e2e_app"
+    [[ -f "$report" ]] || { echo "The test app wrote no report" >&2; exit 1; }
+    cat "$report.txt"; echo
+    grep -q '"passed" : true' "$report" || status=1
+done
+exit $status
