@@ -20,10 +20,10 @@ trap 'rm -rf "$DERIVED_DATA"; if [[ -n "$staging_root" ]]; then rm -rf "$staging
 BUILT_APP="$DERIVED_DATA/Build/Products/$CONFIGURATION/$APP_NAME.app"
 # Keep the runnable copy outside both DerivedData and Documents/iCloud. A file
 # provider can reattach FinderInfo after verification and invalidate nested code.
-# Scope by checkout so worktrees do not overwrite one another's runnable product.
-CHECKOUT_ID=$(printf '%s' "$ROOT_DIR" | shasum -a 256 | cut -c1-12)
+# Every checkout and configuration installs to this one path: macOS remembers the screen-capture
+# "bypass the private window picker" approval per executable path, so each new path asks again.
 # Stage under the app's own support folder, never upstream Cotabby's "Cotabby" folder.
-RUN_DIR="$HOME/Library/Application Support/$APP_NAME/Development/$CHECKOUT_ID/$CONFIGURATION"
+RUN_DIR="$HOME/Library/Application Support/$APP_NAME/Development"
 APP_BUNDLE="$RUN_DIR/$APP_NAME.app"
 APP_BINARY="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 

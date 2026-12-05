@@ -173,7 +173,9 @@ COTABBY_SIGNING_IDENTITY="Apple Development: you@example.com (XXXXXXXXXX)" \
 ```
 
 The script builds the **Tako Tab** scheme, signs it with your certificate so permissions survive
-rebuilds, and installs it under `~/Library/Application Support/Tako Tab/Development/`.
+rebuilds, and installs it as `~/Library/Application Support/Tako Tab/Development/Tako Tab.app`. Every
+checkout installs to that same path, because macOS asks again for screen-capture approval for each
+new app location; run builds from there rather than copying the app elsewhere.
 
 ## Using Tako Tab
 
