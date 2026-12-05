@@ -87,17 +87,19 @@ final class HostTypefaceResolver {
         for geometry: SuggestionOverlayGeometry,
         renderer: GhostBaselinePolicy.HostRenderer
     ) -> GhostFontResolver.Resolution {
+        let zoom = zoomStep(for: geometry)
         let resolution = GhostFontResolver.resolve(
             GhostFontResolver.Input(
                 style: geometry.resolvedFieldStyle,
                 hostMetrics: geometry.hostTextMetrics,
                 caretBoxHeight: geometry.caretRect.height,
                 renderer: renderer,
-                sizeMultiplier: ghostSizeMultiplier
+                sizeMultiplier: ghostSizeMultiplier,
+                // A web field outside Chromium and Electron, neither of which has a zoom ladder.
+                isWebKitPage: geometry.isWebContentField && zoom.kind == nil
             )
         )
         let judged = applyingTypefaceEvidence(resolution, for: geometry)
-        let zoom = zoomStep(for: geometry)
         let matched = Self.applyingMatchedTypeface(
             judged,
             match: baselineCalibrator?.cachedTypeface(for: typefaceKey(for: geometry)),

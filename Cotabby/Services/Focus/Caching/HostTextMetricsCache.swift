@@ -22,7 +22,9 @@ import Foundation
 @MainActor
 final class HostTextMetricsCache {
     static let maximumAttempts = 6
-    static let maximumSampleAttempts = 6
+    /// Enough re-measures, a quarter second apart while the caret moves, for a line typed from its
+    /// start to reach a full sample (`HostTextMetricsProbe.minimumSampleUTF16`) at a brisk pace.
+    static let maximumSampleAttempts = 12
     static let maximumPitchAttempts = 12
     /// Caret travel (UTF-16 units) before a missing pitch is worth another look: a wrapped line is
     /// never shorter than this in a field wide enough to wrap at all.
@@ -89,15 +91,21 @@ final class HostTextMetricsCache {
             let keepsMeasuredPitch = metrics.linePitch != nil && !metrics.linePitchIsFromParagraphBox
                 && remeasured.linePitchIsFromParagraphBox
             let keptPitchMetrics = keepsMeasuredPitch || remeasured.linePitch == nil ? metrics : remeasured
+            let sampleText = remeasured.sampleText ?? metrics.sampleText
+            // A short sample only stands in until a full one exists; the newer one is the longer line.
+            let keepsEarly = sampleText == nil
             let merged = HostTextMetrics(
-                sampleText: remeasured.sampleText ?? metrics.sampleText,
+                sampleText: sampleText,
                 sampleWidth: remeasured.sampleText != nil ? remeasured.sampleWidth : metrics.sampleWidth,
                 lineRect: remeasured.lineRect ?? metrics.lineRect,
                 linePitch: keptPitchMetrics.linePitch,
                 // The flags travel with whichever line box and pitch were kept.
                 lineRectIsFromTextMarkers: remeasured.lineRect != nil
                     ? remeasured.lineRectIsFromTextMarkers : metrics.lineRectIsFromTextMarkers,
-                linePitchIsFromParagraphBox: keptPitchMetrics.linePitchIsFromParagraphBox
+                linePitchIsFromParagraphBox: keptPitchMetrics.linePitchIsFromParagraphBox,
+                earlySampleText: keepsEarly ? remeasured.earlySampleText ?? metrics.earlySampleText : nil,
+                earlySampleWidth: keepsEarly
+                    ? (remeasured.earlySampleText != nil ? remeasured.earlySampleWidth : metrics.earlySampleWidth) : nil
             )
             entry.metrics = merged
             return merged

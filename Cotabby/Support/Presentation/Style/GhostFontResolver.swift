@@ -82,19 +82,26 @@ enum GhostFontResolver {
         let renderer: GhostBaselinePolicy.HostRenderer
         /// The user's Ghost Text Size setting; 1 means "match the host".
         let sizeMultiplier: CGFloat
+        /// A WebKit page (Safari): a web field whose host is neither a Chromium browser nor Electron.
+        /// WebKit reports the size it paints, page zoom included (13.6 for 16px text at 85%), and its
+        /// bounds answers run 1-4% wider than that face's advances, so a face it names keeps the
+        /// reported size (see `fittedToSample`).
+        let isWebKitPage: Bool
 
         init(
             style: ResolvedFieldStyle?,
             hostMetrics: HostTextMetrics?,
             caretBoxHeight: CGFloat,
             renderer: GhostBaselinePolicy.HostRenderer,
-            sizeMultiplier: CGFloat = 1
+            sizeMultiplier: CGFloat = 1,
+            isWebKitPage: Bool = false
         ) {
             self.style = style
             self.hostMetrics = hostMetrics
             self.caretBoxHeight = caretBoxHeight
             self.renderer = renderer
             self.sizeMultiplier = sizeMultiplier
+            self.isWebKitPage = isWebKitPage
         }
     }
 
@@ -172,9 +179,13 @@ enum GhostFontResolver {
 
     /// A named face is trusted as is unless the host's own measured text disagrees with it by more
     /// than rounding allows, in which case the face is kept and its size follows the measurement.
+    /// Not on a WebKit page, whose reported size is the painted one and whose bounds run wide: scaled
+    /// to them, Safari's GitHub Copilot box drew 13.6pt text at 13.85-14.1 after a zoom out, the ghost
+    /// visibly larger than the text (2026-12-05), where the host's own advances match the reported
+    /// size within a third of a percent (measured from its pixels).
     private static func fittedToSample(_ font: NSFont, provenance: Provenance, _ input: Input) -> Resolution {
         let agreement = widthAgreement(of: font, input)
-        guard abs(agreement - 1) > namedFaceScaleTolerance,
+        guard !input.isWebKitPage, abs(agreement - 1) > namedFaceScaleTolerance,
               let sample = input.hostMetrics?.sampleText, let sampleWidth = input.hostMetrics?.sampleWidth,
               sampleWidth > 0, !sample.isEmpty
         else {
@@ -322,11 +333,18 @@ enum GhostFontResolver {
             return Resolution(font: derived, provenance: .caretDerived, widthAgreement: 1)
         }
         let calibrated = Self.scaled(derived, toSample: sample, width: sampleWidth)
-        guard maximumCaretBoxScale.contains(calibrated.pointSize / max(derived.pointSize, 0.01)) else {
+        let scale = calibrated.pointSize / max(derived.pointSize, 0.01)
+        // Within its own noise the early advance says nothing the box did not: in Chrome, whose
+        // caret box is the glyph box, it read 15.2-15.3 where the box gave 15.5 and the pixels 15.6.
+        guard maximumCaretBoxScale.contains(scale), abs(scale - 1) > earlySampleNoise else {
             return Resolution(font: derived, provenance: .caretDerived, widthAgreement: 1)
         }
         return Resolution(font: calibrated, provenance: .caretDerived, widthAgreement: 1)
     }
+
+    /// How far an early advance (a few characters, rounded to whole points) may disagree with the
+    /// caret box's size by rounding alone.
+    static let earlySampleNoise: CGFloat = 0.04
 
     /// How far a width sample may rescale the face solved from a caret box (see
     /// `resolveFromCaretBox`): the box gives the size to within a step or two, so beyond this the

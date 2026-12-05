@@ -413,5 +413,15 @@ final class CaretMeasuresGlyphsTests: XCTestCase {
 
         let probed = HostTextMetrics(sampleText: "You get auto complete", sampleWidth: 184)
         XCTAssertEqual(FocusSnapshotResolver.mergingCaretAdvanceSample(probed, sample: full, earlySample: early), probed)
+
+        let probedEarly = HostTextMetrics(earlySampleText: "You g", earlySampleWidth: 45)
+        XCTAssertEqual(
+            FocusSnapshotResolver.mergingCaretAdvanceSample(probedEarly, sample: nil, earlySample: early), probedEarly,
+            "the probe's early sample outranks the caret's"
+        )
+        XCTAssertEqual(
+            FocusSnapshotResolver.mergingCaretAdvanceSample(probedEarly, sample: full, earlySample: early)?.sampleText,
+            "You get auto", "a full caret sample still outranks a short probe"
+        )
     }
 }

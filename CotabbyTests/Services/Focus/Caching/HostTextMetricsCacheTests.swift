@@ -70,6 +70,38 @@ final class HostTextMetricsCacheTests: XCTestCase {
         XCTAssertEqual(measurements, 2)
     }
 
+    /// Safari after a zoom: the new caret height starts a new field entry on a line holding only
+    /// "this", whose four characters carry two points of rounding. The short sample stands in only as
+    /// an early one, and the line is measured again as it grows until a full sample replaces it.
+    func testAnEarlySampleKeepsTheFieldMeasuringUntilAFullSampleArrives() {
+        let cache = HostTextMetricsCache()
+        let start = Date()
+        var measurements = 0
+        let early = HostTextMetrics(earlySampleText: "this", earlySampleWidth: 25)
+        let longer = HostTextMetrics(earlySampleText: "this still", earlySampleWidth: 58)
+        let full = HostTextMetrics(sampleText: "this still works? I th", sampleWidth: 122)
+        let first = cache.metrics(forKey: "f", caretLocation: 104, now: start) { measurements += 1; return early }
+        let second = cache.metrics(forKey: "f", caretLocation: 110, now: start.addingTimeInterval(1)) {
+            measurements += 1
+            return longer
+        }
+        let third = cache.metrics(forKey: "f", caretLocation: 122, now: start.addingTimeInterval(2)) {
+            measurements += 1
+            return full
+        }
+        let settled = cache.metrics(forKey: "f", caretLocation: 130, now: start.addingTimeInterval(3)) {
+            measurements += 1
+            return nil
+        }
+        XCTAssertEqual(first, early)
+        XCTAssertEqual(second?.earlySampleText, "this still")
+        XCTAssertNil(second?.sampleText)
+        XCTAssertEqual(third?.sampleText, "this still works? I th")
+        XCTAssertNil(third?.earlySampleText, "a full sample retires the early one")
+        XCTAssertEqual(settled, third)
+        XCTAssertEqual(measurements, 3)
+    }
+
     func testASampleReMeasureWithoutLineGeometryKeepsTheKnownLineBox() {
         // Safari: the line box is known from focus time (caret 0); at the end of the text the host
         // answers the width sample but no line, and the line box must survive the merge.
@@ -88,7 +120,8 @@ final class HostTextMetricsCacheTests: XCTestCase {
         let cache = HostTextMetricsCache()
         let start = Date()
         var measurements = 0
-        let lineOnly = HostTextMetrics(lineRect: CGRect(x: 0, y: 0, width: 100, height: 16))
+        // A known pitch, so the caret's travel never re-measures for one and only sample retries count.
+        let lineOnly = HostTextMetrics(lineRect: CGRect(x: 0, y: 0, width: 100, height: 16), linePitch: 18)
         _ = cache.metrics(forKey: "f", caretLocation: 0, now: start) { measurements += 1; return lineOnly }
         for step in 1...(HostTextMetricsCache.maximumSampleAttempts + 4) {
             let result = cache.metrics(forKey: "f", caretLocation: step + 2, now: start.addingTimeInterval(Double(step))) {

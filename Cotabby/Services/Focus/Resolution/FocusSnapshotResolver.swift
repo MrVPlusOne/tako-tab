@@ -590,7 +590,8 @@ struct FocusSnapshotResolver {
     ) -> HostTextMetrics? {
         guard metrics?.sampleText == nil else { return metrics }
         guard let sample else {
-            guard let earlySample else { return metrics }
+            // The probe's own early sample outranks the caret's, as its full one does.
+            guard metrics?.earlySampleText == nil, let earlySample else { return metrics }
             return HostTextMetrics(
                 lineRect: metrics?.lineRect,
                 linePitch: metrics?.linePitch,

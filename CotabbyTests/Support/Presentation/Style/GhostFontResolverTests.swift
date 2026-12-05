@@ -164,6 +164,39 @@ final class GhostFontResolverTests: XCTestCase {
         XCTAssertLessThan(resolution.font.pointSize, 18.7)
     }
 
+    /// Within its own rounding noise an early advance leaves the box's size alone: Chrome's caret
+    /// box is the glyph box, and its early advance read 2% under the box's (correct) guess.
+    func testAnEarlyCaretAdvanceWithinItsNoiseLeavesTheCaretBoxGuess() {
+        let boxOnly = resolve(style: nil, caretBoxHeight: 18, renderer: .webEngine)
+        let early = "You get a"
+        let hostWidth = GhostFontResolver.width(of: early, font: boxOnly.font) * 0.98
+        let resolution = resolve(
+            style: nil,
+            metrics: HostTextMetrics(earlySampleText: early, earlySampleWidth: hostWidth),
+            caretBoxHeight: 18,
+            renderer: .webEngine
+        )
+        XCTAssertEqual(resolution.font.pointSize, boxOnly.font.pointSize, accuracy: 0.01)
+    }
+
+    /// Safari reports the size it paints, page zoom included, and its bounds run wide: at 85% the
+    /// Copilot box's 13.6pt text measured 2-4% wider than the face's own advances. The named face
+    /// keeps the reported size there; an AppKit host's disagreement still rescales it (Xcode).
+    func testAWebKitPageKeepsTheSizeItReports() {
+        let style = ResolvedFieldStyle(fontName: ".AppleSystemUIFont", fontPointSize: 13.6, colorHex: nil)
+        let sample = "k now the ghost text is slightly"
+        let wide = GhostFontResolver.width(of: sample, font: NSFont.systemFont(ofSize: 13.6)) * 1.03
+        let metrics = HostTextMetrics(sampleText: sample, sampleWidth: wide)
+        let webKit = GhostFontResolver.resolve(GhostFontResolver.Input(
+            style: style, hostMetrics: metrics, caretBoxHeight: 17, renderer: .webEngine, isWebKitPage: true
+        ))
+        XCTAssertEqual(webKit.provenance, .hostFace)
+        XCTAssertEqual(webKit.font.pointSize, 13.6, accuracy: 0.001)
+        let appKit = resolve(style: style, metrics: metrics, caretBoxHeight: 17, renderer: .textKit)
+        XCTAssertEqual(appKit.provenance, .hostFaceScaled)
+        XCTAssertGreaterThan(appKit.font.pointSize, 13.8)
+    }
+
     /// The early advance is held to the same bound as a full sample: one that far from the box's
     /// face describes another face (a Menlo textarea), not another size.
     func testAnEarlyCaretAdvanceFromAnotherFaceLeavesTheCaretBoxGuess() throws {

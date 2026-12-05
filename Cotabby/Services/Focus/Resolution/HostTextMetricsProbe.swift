@@ -48,6 +48,12 @@ enum HostTextMetricsProbe {
     /// Longest sample measured before the caret. Long enough to average out per-glyph rounding,
     /// short enough to stay inside one line for typical fields.
     static let maximumSampleUTF16 = 32
+    /// Shortest sample a host's width may scale a face to; a shorter one is only an early sample
+    /// (`HostTextMetrics.earlySampleText`). Bounds come back rounded out to whole points, a point or
+    /// two over a few characters: in Safari, after a zoom out, "this" measured 25 for the 23 its
+    /// face advances and drew the ghost 10% large (15.03 for 13.6pt text, 2026-12-05). Same length
+    /// as a caret-advance sample (`CaretAdvanceSampler.minimumLength`).
+    static let minimumSampleUTF16 = CaretAdvanceSampler.minimumLength
     /// Most single-character bounds queries a pitch scan may spend (see `scannedPitch`).
     static let maximumPitchProbes = 24
 
@@ -65,17 +71,20 @@ enum HostTextMetricsProbe {
         let markerLine = line == nil && usesTextMarkers ? markerLineGeometry(input) : nil
         let sample = answersIndexBounds ? widthSample(input, lineStart: line?.range.location) : nil
         let usable = sample.flatMap { $0.isUsable ? $0 : nil }
+        let isFullSample = ((usable?.text as NSString?)?.length ?? 0) >= minimumSampleUTF16
         let knownPitch = line?.pitch ?? markerLine?.pitch
         let scannedPitch = knownPitch == nil && answersIndexBounds ? scannedPitch(input) : nil
         // A marker line is only read when the index-based line query found none, so whenever it
         // exists both the line box and any pitch are its own.
         let metrics = HostTextMetrics(
-            sampleText: usable?.text,
-            sampleWidth: usable?.width,
+            sampleText: isFullSample ? usable?.text : nil,
+            sampleWidth: isFullSample ? usable?.width : nil,
             lineRect: line?.rect ?? markerLine?.rect,
             linePitch: knownPitch ?? scannedPitch,
             lineRectIsFromTextMarkers: markerLine != nil,
-            linePitchIsFromParagraphBox: markerLine?.pitchFromParagraph == true
+            linePitchIsFromParagraphBox: markerLine?.pitchFromParagraph == true,
+            earlySampleText: isFullSample ? nil : usable?.text,
+            earlySampleWidth: isFullSample ? nil : usable?.width
         )
         if CotabbyLogger.focus.logLevel <= .debug {
             // Typed pieces first: Xcode 26.3 could not type-check the literal with the optional
