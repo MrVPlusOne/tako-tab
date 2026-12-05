@@ -140,6 +140,32 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "the report")
     }
 
+    /// The final answer arrives while the user's last typed letter is still unpublished, so it is
+    /// delivered after the publish, rebased past the typed letters. It still extends the suggestion
+    /// typed into: read from the live caret, not from the request's anchor (where it never matched,
+    /// the stream ended and the held-back last word was never offered).
+    func testFinalAnswerRebasedPastTypedLettersExtendsTheSuggestion() async {
+        let engine = ControlledTypingEngine()
+        let rig = makeRig(engine, engineKind: .llamaOpenSource)
+        defer { rig.coordinator.stop(); engine.finishAll() }
+        rig.coordinator.schedulePrediction()
+        await waitUntil { engine.requests.count == 1 }
+        engine.emit("you the report ")
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "you the report" }
+
+        type("y", in: rig)
+        publish("I'll send y", in: rig)
+        type("o", in: rig)
+        engine.finish("you the report tomorrow morning")
+        await waitUntil { rig.coordinator.typingPrediction?.isFinal == true }
+        publish("I'll send yo", in: rig)
+
+        await waitUntil { rig.interactionState.activeSession?.fullText.hasSuffix("morning") == true }
+        XCTAssertEqual(rig.interactionState.activeSession?.precedingTextAtCaret, "I'll send yo")
+        XCTAssertTrue(rig.interactionState.activeSession?.remainingText.hasPrefix("u the report tomorrow") == true)
+        XCTAssertEqual(engine.requests.count, 1)
+    }
+
     /// Typing into the stream keeps it (its typing candidate rebases it), and so does a Tab: the
     /// candidate goes, and the stream's final result still extends the suggestion past the accepted
     /// word (a cancelled stream left the ghost with what had arrived, and a new guess after it).

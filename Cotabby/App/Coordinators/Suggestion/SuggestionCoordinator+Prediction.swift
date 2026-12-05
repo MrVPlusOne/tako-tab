@@ -1145,13 +1145,17 @@ extension SuggestionCoordinator {
     private func extendStreamedSession(with result: SuggestionResult, workID: UInt64, liveContext: FocusedInputContext) -> Bool {
         guard let session = interactionState.activeSession, session.tail == .streaming(workID: workID),
               session.consumedCharacterCount > 0 else { return false }
-        // The result follows the request's text; a typing candidate may have moved the session past
-        // letters the user typed into it, so the result is read from the session's own anchor.
+        // The result follows the request's text, or the live caret when a typing candidate rebased it
+        // past letters typed into it. Whichever it is, it is compared as whole text with the session,
+        // whose own anchor may be either (or neither): what counts is that it continues what the user
+        // has typed or taken of the suggestion.
         let requestBase = latestRequestPrecedingText ?? session.baseContext.precedingText
-        let whole = requestBase + GhostSpaceBoundary.liveAdjusted(
-            result.text, precedingText: requestBase, requestPrecedingText: result.spacingIsExact ? requestBase : nil
-        )
-        guard whole.hasPrefix(session.baseContext.precedingText) else {
+        let continuation = [requestBase, liveContext.precedingText].lazy.map { anchor in
+            anchor + GhostSpaceBoundary.liveAdjusted(
+                result.text, precedingText: anchor, requestPrecedingText: result.spacingIsExact ? anchor : nil
+            )
+        }.first { $0.hasPrefix(session.precedingTextAtCaret) }
+        guard let whole = continuation, whole.hasPrefix(session.baseContext.precedingText) else {
             interactionState.append("", tail: .ended, to: session)
             finishWaitingForExtension()
             return true
