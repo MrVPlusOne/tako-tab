@@ -28,8 +28,14 @@ extension SuggestionCoordinator {
                     generation: latestGenerationNumber,
                     message: "The app committed or dropped its own inline text; resuming."
                 )
+                // Keys typed after the commit (a space after Return) may not have published yet: the
+                // request waits for them, or it reads the field without them and its ghost lands behind.
                 if interactionState.activeSession == nil {
-                    schedulePrediction()
+                    if textInTransit.isInTransit(livePrecedingText: snapshot.context?.precedingText) {
+                        schedulePredictionAfterHostPublishDelay()
+                    } else {
+                        schedulePrediction()
+                    }
                 }
             }
             return false

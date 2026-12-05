@@ -42,6 +42,7 @@ extension SuggestionCoordinator {
     }
 
     func handleFocusSnapshotChange(_ snapshot: FocusSnapshot) {
+        textInTransit.observe(livePrecedingText: snapshot.context?.precedingText)
         switch capabilityFlickerGate.evaluate(snapshot) {
         case .apply:
             break
@@ -103,6 +104,7 @@ extension SuggestionCoordinator {
         state.reenable()
 
         if interactionState.hasFocusedElementChanged(comparedTo: focusedContext) {
+            textInTransit.forget()
             // Resume lookahead only when the writing itself continues (an identity fact such as a
             // title changed around the same text). Another field or conversation is passive focus.
             let shouldRestartTypingPrediction = typingPrediction.map { candidate in
@@ -141,6 +143,9 @@ extension SuggestionCoordinator {
             restartTypingPrediction(reason: "Focus or surrounding text invalidated the typing prediction.")
             return
         }
+
+        // A result that waited for this publish (`SuggestionPlacement.Fit.pending`) can land now.
+        replayParkedResultIfPublished()
 
         if interactionState.activeSession != nil {
             reconcileActiveSession(with: snapshot)
@@ -230,25 +235,13 @@ extension SuggestionCoordinator {
         if let handled = handleInputMethodKey(event) {
             return handled
         }
+        noteInput(event)
 
         // A Tab held during post-acceptance regeneration answers the text as it was when pressed.
         // Once the user edits, moves, or dismisses, it must not accept whatever appears next: with
         // no overlay to hide, the usual `.hidden` release never runs on these idle paths.
         if event.shouldClearSuggestion {
             releasePostExhaustionAcceptanceWindow()
-        }
-
-        if event.kind == .textMutation, let raw = focusModel.snapshot.context {
-            let context = interactionState.materializeContext(from: raw)
-            typingCadence.record(identityKey: context.focusedInputIdentityKey, characters: event.characters,
-                                 at: ProcessInfo.processInfo.systemUptime)
-        }
-        if event.kind == .dismissal, let session = interactionState.activeSession,
-           let raw = focusModel.snapshot.context {
-            let context = interactionState.materializeContext(from: raw)
-            dismissalMemory.record(identityKey: context.suggestionSessionIdentityKey,
-                                   precedingText: context.precedingText, trailingText: context.trailingText,
-                                   completion: session.remainingText, at: ProcessInfo.processInfo.systemUptime)
         }
 
         if event.kind == .acceptance {
@@ -320,6 +313,39 @@ extension SuggestionCoordinator {
         return false
     }
 
+    /// What every key leaves behind before it is handled: the text it puts in transit, the typing
+    /// rhythm, and a dismissed suggestion's words.
+    private func noteInput(_ event: CapturedInputEvent) {
+        noteTextInTransit(for: event)
+        guard let raw = focusModel.snapshot.context else { return }
+        if event.kind == .textMutation {
+            let context = interactionState.materializeContext(from: raw)
+            typingCadence.record(identityKey: context.focusedInputIdentityKey, characters: event.characters,
+                                 at: ProcessInfo.processInfo.systemUptime)
+        }
+        if event.kind == .dismissal, let session = interactionState.activeSession {
+            let context = interactionState.materializeContext(from: raw)
+            dismissalMemory.record(identityKey: context.suggestionSessionIdentityKey,
+                                   precedingText: context.precedingText, trailingText: context.trailingText,
+                                   completion: session.remainingText, at: ProcessInfo.processInfo.systemUptime)
+        }
+    }
+
+    /// Records what `event` will add to the field once the host publishes it (`TextInTransit`): a
+    /// typed character. Any other edit, a move or a dismissal makes what the field will read unknown
+    /// until the next publish. Accepts record their own inserts.
+    private func noteTextInTransit(for event: CapturedInputEvent) {
+        switch event.kind {
+        case .textMutation where !event.characters.isEmpty
+            && event.characters.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }):
+            textInTransit.note(event.characters, publishedPrecedingText: focusModel.snapshot.context?.precedingText)
+        case .acceptance, .fullAcceptance, .other:
+            break
+        default:
+            textInTransit.forget()
+        }
+    }
+
     /// Whether `event` types the next letters of the suggestion on screen (English typed into it
     /// through an input method), which then follows it as typing does.
     private func continuesSuggestion(_ event: CapturedInputEvent) -> Bool {
@@ -382,14 +408,10 @@ extension SuggestionCoordinator {
     /// the last captured snapshot, extended by the letters a visible suggestion was typed through
     /// (`session`), which the snapshot may not include yet. When it still misses an unpublished key,
     /// the speculated text simply misses and the publish poll falls back to the ordinary request.
-    private func speculateOnTypedCharacter(_ event: CapturedInputEvent, after session: ActiveSuggestionSession? = nil) {
+    private func speculateOnTypedCharacter(_ event: CapturedInputEvent) {
         guard event.kind == .textMutation, let typed = Self.speculatedCharacters(for: event),
               let raw = focusModel.snapshot.context else { return }
-        let typedThrough = session.flatMap { session -> String? in
-            guard session.baseContext.elementIdentifier == raw.elementIdentifier else { return nil }
-            return session.baseContext.precedingText + String(session.fullText.prefix(session.consumedCharacterCount))
-        }
-        dispatchSpeculativeTypingGeneration(rawContext: raw, typed: typed, knownPrecedingText: typedThrough)
+        dispatchSpeculativeTypingGeneration(rawContext: raw, typed: typed)
     }
 
     /// The character the host will most likely insert for `event`, or nil when it cannot be told
@@ -488,15 +510,18 @@ extension SuggestionCoordinator {
         }
 
         let currentContext = focusModel.snapshot.context
+        textInTransit.observe(livePrecedingText: currentContext?.precedingText)
 
         if usePreparedContinuationIfPossible() { return }
         if keepTypingPredictionAfterHostPublish() { return }
 
         // Real user input cancels a prepared continuation before it starts another polling chain,
-        // so a plan still awaiting its target here is the replacement's own publication.
+        // so a plan still awaiting its target here is the replacement's own publication. Keys still
+        // in transit keep it waiting too: an earlier key's publish is not this key's.
         switch baseline.nextStep(
             after: currentContext,
             awaitingPreparedTarget: preparedContinuation?.awaitsTarget(in: currentContext) ?? false,
+            keysInTransit: textInTransit.isInTransit(livePrecedingText: currentContext?.precedingText),
             elapsedMilliseconds: elapsedMs
         ) {
         case .published:
@@ -534,27 +559,44 @@ extension SuggestionCoordinator {
         _ published: FocusedInputSnapshot?,
         keystrokeUptimeNanoseconds: UInt64
     ) {
-        if let published, speculativeBet.isPaidOff(by: published) {
+        if let published, inFlightRequestCovers(published) {
             logStage(
                 "speculation-validated",
                 workID: currentWorkID,
                 generation: latestGenerationNumber,
-                message: "Host published exactly the speculated text; keeping the in-flight generation."
+                message: "Host published exactly the text the request in flight was built for; keeping it."
             )
             // The generation may already have finished against the unpublished text and been
-            // parked by `apply`; now that the text matches, it is exactly current.
-            if let parked = speculativeBet.takeParked() {
-                Task { [weak self] in await self?.apply(result: parked.result, workID: parked.workID) }
-            }
+            // parked by `apply`; now that the text matches, it is current.
+            replayParkedResultIfPublished()
             return
         }
-        if let expected = speculativeBet.expected, let published {
+        if let expected = settledRequests[currentWorkID]?.context, let published {
             logSpeculationMiss(expected: expected, published: published)
         }
-        speculativeBet.clear()
         schedulePrediction(
             consumedDelayMilliseconds: Self.elapsedMilliseconds(since: keystrokeUptimeNanoseconds)
         )
+    }
+
+    /// Whether the request in flight was built for exactly the text `published` shows (a speculative
+    /// request that paid off, `SuggestionPlacement`), so asking again would only cancel it.
+    func inFlightRequestCovers(_ published: FocusedInputSnapshot) -> Bool {
+        guard let request = settledRequests[currentWorkID] else { return false }
+        let live = FocusedInputContext(snapshot: published, generation: 0)
+        return SuggestionPlacement.fit(
+            "", anchor: request.context, live: live,
+            expected: textInTransit.expected(livePrecedingText: published.precedingText)
+        ) == .fits(typed: 0)
+    }
+
+    /// Applies a result parked for the host's publish once the field shows everything in transit.
+    func replayParkedResultIfPublished() {
+        guard let parked = parkedResult, workController.isCurrent(parked.workID),
+              let raw = focusModel.snapshot.context,
+              !textInTransit.isInTransit(livePrecedingText: raw.precedingText) else { return }
+        parkedResult = nil
+        Task { [weak self] in await self?.apply(result: parked.result, workID: parked.workID) }
     }
 
     /// Retires the newest host-publish poll chain, so its next wake returns before reading AX.
@@ -600,7 +642,7 @@ extension SuggestionCoordinator {
                 clearDiagnostics: false
             )
             if event.shouldSchedulePrediction {
-                speculateOnTypedCharacter(event, after: session)
+                speculateOnTypedCharacter(event)
                 schedulePredictionAfterHostPublishDelay()
             }
             return false

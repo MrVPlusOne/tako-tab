@@ -150,10 +150,11 @@ enum CotabbyTestFixtures {
         visualContextSummary: String? = nil,
         historyExamples: [String] = [],
         surfaceContext: SurfaceContext? = nil,
-        isMultiLineEnabled: Bool = false
+        isMultiLineEnabled: Bool = false,
+        context givenContext: FocusedInputContext? = nil
     ) -> SuggestionRequest {
         let resolvedPrecedingText = precedingText ?? prefixText
-        let context = focusedInputContext(
+        let context = givenContext ?? focusedInputContext(
             applicationName: applicationName,
             bundleIdentifier: bundleIdentifier,
             processIdentifier: processIdentifier,

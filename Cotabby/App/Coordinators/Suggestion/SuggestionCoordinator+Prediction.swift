@@ -18,9 +18,7 @@ extension SuggestionCoordinator {
         if usePreparedContinuationIfPossible() { return }
         cancelPreparedContinuation()
         clearTypingPrediction()
-        // Any normal reschedule supersedes an outstanding speculative bet (its work id retires the
-        // in-flight task; this retires the signature exemption so a late result cannot sneak in).
-        speculativeBet.clear()
+        parkedResult = nil
         if let disabledReason = currentDisabledReason(focusSnapshot: focusModel.snapshot) {
             disablePredictions(reason: disabledReason)
             return
@@ -252,7 +250,7 @@ extension SuggestionCoordinator {
     /// Starts the next generation immediately after a final-chunk accept, against the snapshot
     /// the host is expected to publish, instead of idling through the publish poll first. The
     /// poll keeps running as the validator: a matching publish lets this result through
-    /// (`speculativeBet` in `apply`), a mismatch schedules a normal regeneration
+    /// (`SuggestionPlacement` in `apply`), a mismatch schedules a normal regeneration
     /// whose newer work id retires this one automatically.
     func dispatchSpeculativePostAcceptanceGeneration(
         rawContext: FocusedInputSnapshot,
@@ -261,8 +259,10 @@ extension SuggestionCoordinator {
         guard !userDefaults.bool(forKey: Self.speculativePrefetchDisabledDefaultsKey) else { return }
         guard !insertionChunk.isEmpty else { return }
 
+        let expected = textInTransit.expected(livePrecedingText: rawContext.precedingText)
+            ?? rawContext.precedingText + insertionChunk
         dispatchSpeculativeGeneration(
-            optimistic: SpeculativeAcceptanceContext.optimisticSnapshot(after: rawContext, inserting: insertionChunk),
+            optimistic: SpeculativeAcceptanceContext.optimisticSnapshot(after: rawContext, precedingText: expected),
             message: "Started the post-acceptance generation against the expected post-insert text."
         )
     }
@@ -279,13 +279,11 @@ extension SuggestionCoordinator {
     /// Endpoint requests keep their debounced path: speculative traffic must not multiply requests
     /// to a configured server.
     ///
-    /// `knownPrecedingText` is the text before the caret as Cotabby already knows it when the
-    /// captured snapshot lags: typing through a visible suggestion advances the session without a
-    /// new AX capture, so the snapshot can still miss those letters. It is used only when it
-    /// extends the snapshot's own text.
-    func dispatchSpeculativeTypingGeneration(
-        rawContext: FocusedInputSnapshot, typed characters: String, knownPrecedingText: String? = nil
-    ) {
+    /// The text it is built for is what the field will read once every key in transit publishes
+    /// (`TextInTransit`), not the snapshot plus this key: with two quick keys, the second key's
+    /// request was built for the first key's text ("wil" for "will") and the first key's publish then
+    /// passed for it.
+    func dispatchSpeculativeTypingGeneration(rawContext: FocusedInputSnapshot, typed characters: String) {
         guard settingsSnapshot.selectedEngine != .openAICompatible,
               !userDefaults.bool(forKey: Self.speculativePrefetchDisabledDefaultsKey),
               characters.count == 1, let typed = characters.first, !typed.isNewline,
@@ -293,16 +291,16 @@ extension SuggestionCoordinator {
               // While an input method composes, its keys spell a word that is not text yet: a request
               // for the snapshot plus that key was cancelled by the next key, every key, for nothing.
               !rawContext.hasHostMarkedText else { return }
-        let base = knownPrecedingText.flatMap { $0.hasPrefix(rawContext.precedingText) ? $0 : nil }
-            ?? rawContext.precedingText
+        let expected = textInTransit.expected(livePrecedingText: rawContext.precedingText)
+            ?? rawContext.precedingText + characters
         dispatchSpeculativeGeneration(
-            optimistic: SpeculativeAcceptanceContext.optimisticSnapshot(after: rawContext, precedingText: base + characters),
+            optimistic: SpeculativeAcceptanceContext.optimisticSnapshot(after: rawContext, precedingText: expected),
             message: "Started generating against the typed character before the host published it."
         )
     }
 
     /// Shared body of the speculative paths: gate, build the request for `optimistic`, and run it
-    /// with no debounce while `speculativeBet` lets the publish poll validate it.
+    /// with no debounce. Its result waits for the field to read `optimistic` (`SuggestionPlacement`).
     private func dispatchSpeculativeGeneration(optimistic: FocusedInputSnapshot, message: String) {
         // Same pre-generation gates the ordinary cycle applies, minus their UI side effects: a
         // speculative request must not spend a decode on text the normal path would refuse (too
@@ -320,8 +318,7 @@ extension SuggestionCoordinator {
             return
         }
 
-        let context = interactionState.materializeContext(from: optimistic)
-        speculativeBet.place(expecting: context)
+        let context = FocusedInputContext(snapshot: optimistic, generation: 0)
 
         let requestBuildResult = buildRequest(
             for: context, visualContextSummary: screenExcerpt(for: context)
@@ -331,8 +328,11 @@ extension SuggestionCoordinator {
 
         let workID = workController.replaceDebouncedWork(delayMilliseconds: 0) { [weak self] workID in
             guard let self else { return }
-            self.dispatchGeneration(request: request, workID: workID)
+            self.dispatchGeneration(request: request, workID: workID, speculative: true)
         }
+        // Known before the task runs: the publish poll that follows asks whether this request covers
+        // the published text.
+        settledRequests[workID] = request
         state = .generating
         logStage(
             "speculative-generating",
@@ -489,7 +489,7 @@ extension SuggestionCoordinator {
 
     /// Runs the engine generation for `request` as the replaceable work for `workID`, applying the
     /// result (or failure) only while it is still the current work.
-    private func dispatchGeneration(request: SuggestionRequest, workID: UInt64) {
+    private func dispatchGeneration(request: SuggestionRequest, workID: UInt64, speculative: Bool = false) {
         // Kept until its result settles in `apply`; a few in flight at most. Keyed by work, not
         // generation: a result rebased over matching typing carries the live generation, and
         // keying by generation left every such suggestion out of the completion log.
@@ -498,7 +498,7 @@ extension SuggestionCoordinator {
         // A new generation starts a new stream. The state value deliberately preserves an already
         // scheduled drain callback while dropping the old request's partial and rendered text.
         suggestionStreamingState.beginGeneration()
-        beginTypingPrediction(for: request)
+        beginTypingPrediction(for: request, speculative: speculative)
         // A ghost already on screen (type-through, continuation) is its own answer.
         if case .hidden = overlayController.state, let live = focusModel.snapshot.context {
             statusIndicator?.show(.thinking, in: live)
@@ -546,11 +546,12 @@ extension SuggestionCoordinator {
 
     /// After a result settled the cycle: the "no suggestion" mark when nothing is shown (a pause in
     /// typing never ends in silence the user cannot tell from "still thinking"), and the completion
-    /// log record. A cycle still generating (a parked speculation) has not settled yet.
+    /// log record. A cycle still generating, or whose result is parked for the host's publish, has
+    /// not settled yet: the parked result is placed against the same request once it publishes.
     /// The mark says "nothing to suggest" only when the model produced nothing usable, not when a
     /// result was set aside because the user selected text, dismissed it, or it echoed an accept.
     private func noteSettledResult(_ result: SuggestionResult, workID: UInt64) {
-        guard workController.isCurrent(workID), state != .generating,
+        guard workController.isCurrent(workID), state != .generating, parkedResult?.workID != workID,
               let request = settledRequests.removeValue(forKey: workID) else { return }
         let producedNothing = result.text.isEmpty || result.suppressionReason != nil
         if state == .idle, producedNothing, let live = focusModel.snapshot.context {
@@ -691,7 +692,9 @@ extension SuggestionCoordinator {
         }
 
         let liveContext = interactionState.materializeContext(from: rawContext)
-        guard let presentedPartial = rebasedStreamedPartial(partial, rawContext: rawContext, liveContext: liveContext) else { return }
+        guard let presentedPartial = rebasedStreamedPartial(
+            partial, rawContext: rawContext, liveContext: liveContext, workID: workID
+        ) else { return }
 
         // A partial that attaches to a word the user has since ended with a space is stale, and the
         // leading space of the rest is decided against the live text (see `GhostSpaceBoundary`).
@@ -750,7 +753,8 @@ extension SuggestionCoordinator {
     private func rebasedStreamedPartial(
         _ partial: SuggestionResult,
         rawContext: FocusedInputSnapshot,
-        liveContext: FocusedInputContext
+        liveContext: FocusedInputContext,
+        workID: UInt64
     ) -> SuggestionResult? {
         if let candidate = typingPrediction {
             guard let rebased = candidate.rebased(partial, in: rawContext, generation: liveContext.generation) else {
@@ -764,23 +768,34 @@ extension SuggestionCoordinator {
             return rebased
         }
         if liveContext.generation == partial.generation { return partial }
-        // A speculative request was built against text the host had not published yet, so any
-        // read of the pre-publish snapshot moves the live generation past the partial's. Like
-        // `apply`, accept it by content instead: once the live field reads exactly what was
-        // speculated, the partial is current; before that it stays hidden.
-        if speculativeBet.coversStreamedPartial(generation: partial.generation, in: liveContext) {
-            var current = SuggestionResult(
-                generation: liveContext.generation,
-                rawText: partial.rawText,
-                text: partial.text,
-                latency: partial.latency,
-                suppressionReason: partial.suppressionReason,
-                spacingIsExact: partial.spacingIsExact
-            )
-            current.tokens = partial.tokens
-            return current
+        // Otherwise the partial is placed by content like a final result (`SuggestionPlacement`): a
+        // speculative request's partial shows once the field reads what it was built for, and one the
+        // user has typed into since is shown past the typed letters.
+        guard let request = settledRequests[workID] else { return nil }
+        let fit = SuggestionPlacement.fit(
+            partial.text, anchor: request.context, live: liveContext,
+            expected: textInTransit.expected(livePrecedingText: liveContext.precedingText)
+        )
+        let typed: Int
+        switch fit {
+        case let .fits(count):
+            typed = count
+        case .pending where SuggestionSessionReconciler.spaceNormalized(liveContext.precedingText)
+            == SuggestionSessionReconciler.spaceNormalized(request.context.precedingText):
+            // Letters typed into the stream's own session have not published: it grows in place
+            // at its anchor (`keepingTypedPosition`).
+            typed = 0
+        case .pending, .stale:
+            return nil
         }
-        return nil
+        let text = String(partial.text.dropFirst(typed))
+        if typed > 0, restartReason(forRebased: text, raw: rawContext) != nil { return nil }
+        var current = SuggestionResult(
+            generation: liveContext.generation, rawText: partial.rawText, text: text, latency: partial.latency,
+            suppressionReason: partial.suppressionReason, spacingIsExact: partial.spacingIsExact
+        )
+        current.tokens = partial.tokens
+        return current
     }
 
     /// Runs the typo gate for the current word. Returns `true` when it handled the cycle by suppressing,
@@ -1053,50 +1068,6 @@ extension SuggestionCoordinator {
         let pendingAcceptedTail = lastAcceptedTail
         lastAcceptedTail = nil
 
-        // Generation numbers are our stale-result guard. If the text changed while the model was
-        // thinking, we drop the answer instead of showing a suggestion for old content. One
-        // exception: a speculative post-acceptance generation was built against text the host had
-        // not published yet, so its generation predates the live one by construction. When the
-        // live content now matches the signature the speculation was built against, the bet paid
-        // off and the result is exactly current.
-        let isPaidOffSpeculation = speculativeBet.isPaidOff(by: liveContext)
-        if isPaidOffSpeculation {
-            speculativeBet.clear()
-            // The publish this result waited for has come: a poll still running would see later
-            // text, take it for an unexpected edit and ask again.
-            cancelHostPublishPoll()
-        } else if speculativeBet.park(result, workID: workID, live: liveContext) {
-            // The speculative request itself, finished before the host published its keystroke:
-            // the live text cannot match yet, so the result waits for the publish poll to replay.
-            logStage(
-                "speculation-parked",
-                workID: workID,
-                generation: result.generation,
-                message: "Speculative result finished before the host published its text; holding it."
-            )
-            return
-        }
-
-        guard isPaidOffSpeculation || liveContext.generation == result.generation else {
-            // Lifecycle discards are counted under their own reasons so `generated` always equals
-            // `shown` plus the suppression histogram; without this, every drop here silently
-            // inflated the generated count against the others.
-            qualityMetricsStore.recordSuppressed(reason: "discardedStaleContext")
-            logStage(
-                "stale-drop",
-                workID: workID,
-                generation: result.generation,
-                message: "Dropped stale result because live generation is \(liveContext.generation).",
-                rawOutput: result.rawText,
-                normalizedOutput: result.text
-            )
-            hideOverlay(reason: "Overlay hidden because a stale result was dropped.")
-            // The text moved on; a newer request (with its own mark) usually follows the edit.
-            statusIndicator?.hide()
-            askAgainAfterStaleDrop(of: result, live: liveContext)
-            return
-        }
-
         guard liveContext.selection.length == 0 else {
             retireSuggestion(reason: "Overlay hidden because text is selected.", clearDiagnostics: true)
             qualityMetricsStore.recordSuppressed(reason: "discardedSelection")
@@ -1110,6 +1081,13 @@ extension SuggestionCoordinator {
             )
             return
         }
+
+        // Whether the answer still belongs at the caret is one content-addressed rule
+        // (`SuggestionPlacement`): it follows its request's text, and fits where the field reads that
+        // text plus the start of the answer. A speculative request built ahead of the host's publish
+        // waits for it; keys still in transit make any answer wait for them.
+        guard let placed = placeResult(result, workID: workID, live: liveContext) else { return }
+        let result = placed
 
         // A regeneration that only re-proposes the just-accepted tail while the field still shows the
         // pre-acceptance text means our insert has not published yet. Drop it so the next accept can't
@@ -1137,6 +1115,61 @@ extension SuggestionCoordinator {
         }
 
         presentFreshResult(result, workID: workID, liveContext: liveContext, rawContext: rawContext)
+    }
+
+    /// Decides where `result` belongs (see `apply`): the result itself, rebased past letters the
+    /// user typed into it while it was generated, or nil when it waits for the host's publish
+    /// (parked, applied again then) or no longer belongs here (dropped).
+    private func placeResult(_ result: SuggestionResult, workID: UInt64, live: FocusedInputContext) -> SuggestionResult? {
+        // A result already rebased to this exact field state (a typing candidate's) is current.
+        if result.generation == live.generation { return result }
+        let fit = settledRequests[workID].map { request in
+            SuggestionPlacement.fit(
+                result.text, anchor: request.context, live: live,
+                expected: textInTransit.expected(livePrecedingText: live.precedingText)
+            )
+        } ?? .stale
+        switch fit {
+        case .pending:
+            parkedResult = (result, workID)
+            logStage("result-parked", workID: workID, generation: result.generation,
+                     message: "The field has not published the text this result follows yet; holding it.")
+            return nil
+        case let .fits(typed):
+            // The publish this result waited for has come: a poll still running would see later
+            // text, take it for an unexpected edit and ask again.
+            cancelHostPublishPoll()
+            parkedResult = nil
+            guard typed > 0 else {
+                return SuggestionResult(generation: live.generation, rawText: result.rawText, text: result.text,
+                                        latency: result.latency, suppressionReason: result.suppressionReason,
+                                        spacingIsExact: result.spacingIsExact).carrying(result)
+            }
+            let rebased = String(result.text.dropFirst(typed))
+            if let raw = focusModel.snapshot.context, let reason = restartReason(forRebased: rebased, raw: raw) {
+                logStage("rebased-result-dropped", workID: workID, generation: result.generation, message: reason)
+                retireSuggestion(reason: "Overlay hidden because the typed-through result had nothing left to offer.")
+                schedulePrediction()
+                return nil
+            }
+            // The leading space of what is left is decided against the field the user typed into.
+            latestRequestPrecedingText = live.precedingText
+            return SuggestionResult(generation: live.generation, rawText: result.rawText, text: rebased,
+                                    latency: result.latency, suppressionReason: result.suppressionReason,
+                                    spacingIsExact: result.spacingIsExact).carrying(result)
+        case .stale:
+            // Lifecycle discards are counted under their own reasons so `generated` always equals
+            // `shown` plus the suppression histogram.
+            qualityMetricsStore.recordSuppressed(reason: "discardedStaleContext")
+            logStage("stale-drop", workID: workID, generation: result.generation,
+                     message: "Dropped a result that no longer fits the text at the caret.",
+                     rawOutput: result.rawText, normalizedOutput: result.text)
+            hideOverlay(reason: "Overlay hidden because a stale result was dropped.")
+            // The text moved on; a newer request (with its own mark) usually follows the edit.
+            statusIndicator?.hide()
+            askAgainAfterStaleDrop(of: result, live: live)
+            return nil
+        }
     }
 
     /// The final result of a stream whose first word the user has been typing through: the text
@@ -1695,7 +1728,7 @@ extension SuggestionCoordinator {
         if !preservingContinuation { cancelPreparedContinuation() }
         clearTypingPrediction()
         cancelDelayedStreamPresentation()
-        speculativeBet.clear()
+        parkedResult = nil
         cancelHostPublishPoll()
         workController.cancelAll()
     }
@@ -1848,5 +1881,21 @@ extension SuggestionCoordinator {
         }
 
         schedulePrediction()
+    }
+}
+
+private extension SuggestionResult {
+    /// This result with what `other` carries besides its text (tokens, decode state, timing), for a
+    /// result re-placed at the live caret.
+    func carrying(_ other: SuggestionResult) -> SuggestionResult {
+        var result = self
+        result.trace = other.trace
+        result.tokens = other.tokens
+        result.reachedTokenLimit = other.reachedTokenLimit
+        result.continuation = other.continuation
+        result.resumedInPlace = other.resumedInPlace
+        result.firstWordLatency = other.firstWordLatency
+        result.isHistoryPhrase = other.isHistoryPhrase
+        return result
     }
 }

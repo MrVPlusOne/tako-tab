@@ -169,6 +169,11 @@ and cohesive mutable sub-state to smaller boundaries:
 - [SuggestionUnits.swift](Cotabby/Support/Suggestion/SuggestionUnits.swift): what a word is, for every
   rule: the unit one Tab takes, the window adds and the underline marks, and which scripts are
   written without spaces.
+- [SuggestionPlacement.swift](Cotabby/Support/Suggestion/Session/SuggestionPlacement.swift): whether an
+  answer (or a streamed partial) still belongs at the caret, decided by content, not by generation
+  number: it fits where the field reads its request's text plus the start of the answer, and waits
+  while keys or an insert the host has not published yet (`TextInTransit`) would move the caret
+  past it. A request built ahead of the host's publish is one more answer that waits.
 - [SuggestionStreamingState.swift](Cotabby/Support/Suggestion/Streaming/SuggestionStreamingState.swift): latest-wins
   partial coalescing and one scheduled drain.
 - [PostExhaustionAcceptanceState.swift](Cotabby/Support/Suggestion/Session/PostExhaustionAcceptanceState.swift):

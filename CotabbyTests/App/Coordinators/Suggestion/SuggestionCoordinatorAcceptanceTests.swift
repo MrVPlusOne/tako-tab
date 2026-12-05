@@ -423,7 +423,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         // about to publish (speculative prefetch) instead of idling through the publish poll; the
         // overlay still hides until that result lands and validates.
         XCTAssertEqual(rig.coordinator.state, .generating)
-        XCTAssertEqual(rig.coordinator.speculativeBet.expected?.precedingText, "what's on your mind today")
+        XCTAssertEqual(inFlightPrecedingText(in: rig), "what's on your mind today")
         XCTAssertFalse(rig.coordinator.overlayState.isVisible)
         // It records what it committed so `apply` can drop a stale echo of the same tail.
         XCTAssertEqual(
@@ -440,7 +440,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
 
         XCTAssertEqual(rig.inserter.insertedChunks, [" today"])
-        XCTAssertNil(rig.coordinator.speculativeBet.expected, "The kill switch must skip the speculative request")
+        XCTAssertNil(inFlightPrecedingText(in: rig), "The kill switch must skip the speculative request")
         XCTAssertEqual(rig.coordinator.state, .idle, "Only the host-publish poll may regenerate now")
         XCTAssertTrue(rig.coordinator.postExhaustionAcceptanceState.isArmed, "Tab ownership does not depend on speculation")
     }
@@ -615,18 +615,17 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
     }
 
     /// A speculative post-acceptance result carries a generation older than the live one by
-    /// construction; it must still apply when the live content matches the signature it was
-    /// built against, and must consume the exemption.
-    func test_applyAcceptsSpeculativeResultWhenContentSignatureMatches() async {
+    /// construction; it applies because the field now reads the text it was built for.
+    func test_applyAcceptsSpeculativeResultWhenTheFieldReadsItsText() async {
         let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world ")
         let rig = retained(makeCoordinatorRig(snapshot: snapshot))
-        rig.coordinator.speculativeBet.place(expecting: FocusedInputContext(snapshot: snapshot, generation: 1))
+        placeInFlightRequest(in: rig, for: FocusedInputContext(snapshot: snapshot, generation: 1))
 
         await rig.coordinator.apply(result: speculativeResult, workID: rig.coordinator.currentWorkID)
 
         XCTAssertEqual(rig.coordinator.state, .ready)
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "from here on")
-        XCTAssertNil(rig.coordinator.speculativeBet.expected, "the exemption is single-use")
+        XCTAssertNil(rig.coordinator.parkedResult)
     }
 
     /// A speculative result can finish before the host publishes the keystroke it was built for.
@@ -636,38 +635,33 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         let unpublished = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello worl")
         let published = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world ")
         let rig = retained(makeCoordinatorRig(snapshot: unpublished))
-        rig.coordinator.speculativeBet.place(expecting: FocusedInputContext(snapshot: published, generation: 999))
+        rig.coordinator.textInTransit.note("d ", publishedPrecedingText: "Hello worl")
+        placeInFlightRequest(in: rig, for: FocusedInputContext(snapshot: published, generation: 999))
 
         await rig.coordinator.apply(result: speculativeResult, workID: rig.coordinator.currentWorkID)
-        guard case .parked = rig.coordinator.speculativeBet else {
-            return XCTFail("an early speculative result is held")
-        }
+        XCTAssertNotNil(rig.coordinator.parkedResult, "an early speculative result is held")
         XCTAssertNotEqual(rig.overlayController.hideReasons.last, "Overlay hidden because a stale result was dropped.")
 
-        // The host publishes the speculated text; replaying the parked result shows it.
-        rig.setFocusedInput(published)
-        let parked = try? XCTUnwrap(rig.coordinator.speculativeBet.takeParked())
-        await rig.coordinator.apply(result: parked!.result, workID: parked!.workID)
-        XCTAssertEqual(rig.coordinator.state, .ready)
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "from here on")
-        XCTAssertEqual(rig.coordinator.speculativeBet, .idle)
+        // The host publishes the speculated text; the parked result is applied and shows.
+        rig.publishFocusedInput(published)
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "from here on" }
+        XCTAssertNil(rig.coordinator.parkedResult)
     }
 
-    /// A reschedule that abandons the bet discards its parked result for good.
-    func test_parkedSpeculativeResultIsDiscardedWithItsBet() async {
+    /// A reschedule discards a parked result for good.
+    func test_parkedSpeculativeResultIsDiscardedByAReschedule() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello worl")
         ))
-        rig.coordinator.speculativeBet.place(expecting: FocusedInputContext(
+        rig.coordinator.textInTransit.note("d ", publishedPrecedingText: "Hello worl")
+        placeInFlightRequest(in: rig, for: FocusedInputContext(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world "), generation: 999
         ))
         await rig.coordinator.apply(result: speculativeResult, workID: rig.coordinator.currentWorkID)
-        guard case .parked = rig.coordinator.speculativeBet else {
-            return XCTFail("the early result should be parked")
-        }
+        XCTAssertNotNil(rig.coordinator.parkedResult, "the early result should be parked")
 
         rig.coordinator.schedulePrediction()
-        XCTAssertEqual(rig.coordinator.speculativeBet, .idle)
+        XCTAssertNil(rig.coordinator.parkedResult)
     }
 
     /// Without the signature exemption, a stale-generation result must keep being dropped.

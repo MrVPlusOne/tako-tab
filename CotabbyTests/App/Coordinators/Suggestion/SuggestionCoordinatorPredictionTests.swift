@@ -162,10 +162,35 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         )
     }
 
-    func test_apply_staleGenerationIsDroppedWithoutASession() async {
+    /// The generation number is not the authority on freshness: a result whose number no longer
+    /// matches (the field re-published the same text) still fits where the field reads its request's
+    /// text, and shows.
+    func test_apply_resultWithAnotherGenerationShowsWhileTheFieldReadsItsRequestText() async {
         let rig = retained(makeCoordinatorRig())
         rig.engine.resultProvider = { _ in
             SuggestionResult(generation: 9_999, rawText: " world", text: " world", latency: 0.01)
+        }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil("The result never showed") { rig.coordinator.overlayState.isVisible }
+
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " world")
+        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.suppressedByReason, [:])
+    }
+
+    /// The field moved on to text the result does not follow: it is dropped, never shown.
+    func test_apply_resultTheFieldMovedAwayFromIsDroppedWithoutASession() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello wor")
+        ))
+        var calls = 0
+        rig.engine.resultProvider = { request in
+            calls += 1
+            if calls == 1 {
+                rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Goodbye"))
+            }
+            let text = calls == 1 ? "ld" : ""
+            return SuggestionResult(generation: request.generation, rawText: text, text: text, latency: 0.01)
         }
 
         rig.coordinator.schedulePrediction()
@@ -173,9 +198,9 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
             rig.overlayController.hideReasons.contains { $0.contains("stale result") }
         }
 
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
-        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.suppressedByReason, ["discardedStaleContext": 1])
+        XCTAssertFalse(rig.overlayController.shownTexts.contains("ld"))
+        XCTAssertNotEqual(rig.interactionState.activeSession?.remainingText, "ld")
+        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.suppressedByReason["discardedStaleContext"], 1)
     }
 
     /// Two quick keys: the request was built from the first, and the second reached the field
@@ -654,14 +679,14 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         let rig = retained(makeCoordinatorRig())
         rig.coordinator.schedulePrediction()
         let workID = rig.coordinator.currentWorkID
-        rig.coordinator.speculativeBet.place(expecting: FocusedInputContext(
+        placeInFlightRequest(in: rig, for: FocusedInputContext(
             snapshot: rig.focusProvider.snapshot.context!, generation: 1
         ))
 
         rig.coordinator.cancelPredictionWork()
 
         XCTAssertNotEqual(rig.coordinator.currentWorkID, workID)
-        XCTAssertNil(rig.coordinator.speculativeBet.expected)
+        XCTAssertNil(inFlightPrecedingText(in: rig))
     }
 
     func test_hasSuggestionArtifactsToClear_ignoresIdleAndDisabledStates() {

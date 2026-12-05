@@ -130,10 +130,8 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
     }
 
     /// Two keys arrive faster than the host publishes; the first key's publish must not satisfy the
-    /// second key's wait, or a request is built (and shown) one letter behind the caret. Fixing this
-    /// needs freshness that counts the keys the event tap saw (not in this restructuring).
+    /// second key's wait, or a request is built (and shown) one letter behind the caret.
     func testAnEarlierKeysPublishDoesNotStandInForALaterKey() async {
-        XCTExpectFailure("The host-publish wait compares against the snapshot at the key, not the keys in transit", strict: false)
         let rig = makeLaggingRig(precedingText: "Hel", tokenLimit: 6)
         rig.engine.resultProvider = { request in
             SuggestionResult(generation: request.generation, rawText: " there", text: " there", latency: 0.01,
@@ -270,11 +268,9 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.engine.requests.count, 1, "the stream was kept; nothing was asked again")
     }
 
-    /// Two quick identical keys ("wil" + "l") before the host publishes the first: the second key's
-    /// speculation bets on "will", and the host's publish of the first key ("wil") must not pay it off.
-    /// Needs freshness that counts the keys in transit (not in this restructuring).
+    /// Two quick identical keys ("wil" + "l") before the host publishes the first: the host's publish
+    /// of the first key ("wil") must not pass for the second key's text ("will").
     func testSpeculationOnADoubleLetterIsNotPaidByTheFirstLettersPublish() async {
-        XCTExpectFailure("Speculation is based on the snapshot plus one key, not the keys in transit", strict: false)
         let rig = makeLaggingRig(precedingText: "I wi", tokenLimit: 6)
         rig.engine.resultProvider = { request in
             SuggestionResult(generation: request.generation, rawText: " do", text: " do", latency: 0.01, spacingIsExact: true)
@@ -409,6 +405,25 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "x"))
         try? await Task.sleep(nanoseconds: 80_000_000)
         XCTAssertTrue(rig.engine.requests.isEmpty)
+    }
+
+    /// Return commits an input method's composition and a space follows at once: the commit
+    /// publishes first. The request waits for the space instead of being built from the text without it.
+    func testReleaseOfTheHoldWaitsForKeysTypedAfterTheCommit() async {
+        let rig = makeLaggingRig(precedingText: "我们明天", tokenLimit: 6)
+        rig.engine.resultProvider = { request in
+            SuggestionResult(generation: request.generation, rawText: "review", text: "review", latency: 0.01, spacingIsExact: true)
+        }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
+            precedingText: "我们明天ok", hostMarkedTextRange: NSRange(location: 4, length: 2)
+        ))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " "))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "我们明天ok"))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "我们明天ok "))
+        await waitUntil { rig.engine.requests.contains { $0.prefixText == "我们明天ok " } }
+        XCTAssertFalse(rig.engine.requests.contains { $0.prefixText == "我们明天ok" }, "no request from the text without the space")
     }
 
     // MARK: - Helpers

@@ -176,9 +176,12 @@ final class SuggestionCoordinator: ObservableObject {
     static let speculativePrefetchDisabledDefaultsKey = "cotabbySpeculativePrefetchDisabled"
     static let refillDisabledDefaultsKey = "cotabbyRefillDisabled"
 
-    /// The outstanding bet on text the host has not published yet; `apply` and the host-publish
-    /// poll both validate results against it. See `SpeculativeBet`.
-    var speculativeBet = SpeculativeBet.idle
+    /// Text typed or inserted that the host may not have published yet (see `TextInTransit`): every
+    /// freshness decision asks what the field will read, not only what it shows.
+    var textInTransit = TextInTransit()
+    /// A result whose text the field has not caught up with yet (`SuggestionPlacement.Fit.pending`),
+    /// applied again when the host publishes.
+    var parkedResult: (result: SuggestionResult, workID: UInt64)?
 
     /// One bounded next-word request can outlive consumption of its source word. It has its own
     /// work identity so accepting a correction does not cancel the answer being prepared for it.

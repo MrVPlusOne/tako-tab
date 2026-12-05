@@ -51,6 +51,17 @@ class SuggestionCoordinatorRigTestCase: XCTestCase {
         return rig
     }
 
+    /// Registers a request built for `context` as the one in flight, as a speculative request ahead of
+    /// the host's publish is: its result is placed against that text (`SuggestionPlacement`).
+    func placeInFlightRequest(in rig: CoordinatorRig, for context: FocusedInputContext) {
+        rig.coordinator.settledRequests[rig.coordinator.currentWorkID] = CotabbyTestFixtures.suggestionRequest(context: context)
+    }
+
+    /// The text before the caret the request in flight was built for, if one is.
+    func inFlightPrecedingText(in rig: CoordinatorRig) -> String? {
+        rig.coordinator.settledRequests[rig.coordinator.currentWorkID]?.context.precedingText
+    }
+
     /// Starts a live session on the rig's current field and shows its tail, the precondition for
     /// every acceptance and with-session input path.
     @discardableResult

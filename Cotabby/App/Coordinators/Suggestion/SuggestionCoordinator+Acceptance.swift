@@ -211,6 +211,8 @@ extension SuggestionCoordinator {
             return false
         }
 
+        // The insert reaches the field later than this key: what the field will read includes it.
+        textInTransit.note(insertionText, publishedPrecedingText: rawContext.precedingText)
         // Before the hide that follows a full accept, so the log does not read it as going unused.
         completionLog?.noteAccepted(acceptedChunk, from: sessionForAcceptance)
         deferAcceptanceBookkeeping { [weak self] in
@@ -507,6 +509,8 @@ extension SuggestionCoordinator {
 
         lastAcceptanceAt = ProcessInfo.processInfo.systemUptime
         focusModel.invalidateTransientCaretCaches()
+        // A replacement deletes text: what the field will read is unknown until it publishes.
+        textInTransit.forget()
         if preparedContinuation == nil { prepareContinuation(after: session, rawContext: rawContext) }
         cancelPredictionWork(preservingContinuation: true)
         let hasPreparedContinuation = markPreparedContinuationCommitted(after: session)

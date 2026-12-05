@@ -190,6 +190,11 @@ remain under `CotabbyTests/Evals`, and shared fixtures remain under `CotabbyTest
   the remaining text. `SuggestionCoordinator+TypingPrediction.swift` owns that candidate and its
   expiry timer. The default-on `predictAheadWhileTyping` setting controls retention independently
   of streaming display; disabling it cancels retained work through the settings snapshot lifecycle.
+- `Support/Suggestion/Session/SuggestionPlacement.swift` decides whether a result or streamed
+  partial still belongs at the caret: by the text its request was built for, rebased past letters
+  typed into it, and held while `TextInTransit` records keys or inserts the host has not published.
+  Ordinary, speculative and typed-through results all pass through it; only Predict Ahead's
+  `TypingPredictionCandidate` still rebases its own request before the result reaches it.
 - `Support/Suggestion/Session/SuggestionDismissalMemory.swift` remembers explicit dismissal for at
   most 15 seconds in the same field and text context. It is bounded and never persisted.
 - `App/Coordinators/Suggestion/SuggestionCoordinator+WordCompletion.swift` adapts these pure values

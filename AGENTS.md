@@ -109,6 +109,8 @@ absorb every rule or state transition. Prefer:
 - `SuggestionSessionReconciler` for acceptance and active-tail reconciliation
 - `SuggestionTextNormalizer` for backend-independent output cleanup
 - `SuggestionWorkController` for generation task identity/cancellation
+- `SuggestionPlacement` for whether a result still fits the live caret (by content, waiting for
+  keys and inserts the host has not published yet, `TextInTransit`)
 - `SuggestionInteractionState` for active suggestion session storage; its `install` is the one
   place shown text is kept from shrinking, and a session's `SuggestionTail` says where more of it
   comes from

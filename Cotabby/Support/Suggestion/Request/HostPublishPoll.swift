@@ -75,13 +75,16 @@ struct HostPublishBaseline: Equatable {
     ///
     /// `awaitingPreparedTarget` holds off a publish while a committed prepared continuation names
     /// the exact text it waits for: a replacement can publish its backspaces before its insert,
-    /// and those intermediate slices are not the user's edit.
+    /// and those intermediate slices are not the user's edit. `keysInTransit` holds it off while
+    /// the field has not shown every key typed since (`TextInTransit`): with two quick keys, the
+    /// first key's publish is not the second key's, and a request built from it lands a letter behind.
     func nextStep(
         after current: FocusedInputSnapshot?,
         awaitingPreparedTarget: Bool,
+        keysInTransit: Bool = false,
         elapsedMilliseconds: Int
     ) -> HostPublishPollStep {
-        if !awaitingPreparedTarget && hostMovedOn(to: current) {
+        if !awaitingPreparedTarget && !keysInTransit && hostMovedOn(to: current) {
             return .published
         }
         if let interval = HostPublishPollSchedule.nextInterval(afterElapsedMilliseconds: elapsedMilliseconds) {

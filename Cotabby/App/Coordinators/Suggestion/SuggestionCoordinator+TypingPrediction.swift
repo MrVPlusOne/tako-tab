@@ -4,13 +4,13 @@ import Foundation
 /// There is still only one ordinary engine request. Matching keys preserve its work ID; a model
 /// mismatch or expired grace period retires it and lets the normal request factory use fresh AX.
 extension SuggestionCoordinator {
-    func beginTypingPrediction(for request: SuggestionRequest) {
+    func beginTypingPrediction(for request: SuggestionRequest, speculative: Bool = false) {
         clearTypingPrediction()
         // Internal partial collection must not add speculative traffic to configured endpoints.
         // Post-acceptance speculation has its own publication contract and is kept separate.
         guard settingsSnapshot.predictAheadWhileTyping,
               settingsSnapshot.selectedEngine != .openAICompatible,
-              speculativeBet == .idle, !request.context.isSecure,
+              !speculative, !request.context.isSecure,
               request.context.selection.length == 0,
               !userDefaults.bool(forKey: Self.speculativePrefetchDisabledDefaultsKey) else { return }
         // Apple's first snapshot can arrive near the end of a short completion. Retaining a
