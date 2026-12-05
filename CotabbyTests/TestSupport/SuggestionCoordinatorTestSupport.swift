@@ -195,7 +195,9 @@ final class RigSuggestionEngine: SuggestionGenerating {
         return try await resultProvider(request)
     }
 
-    func generateSuggestion(for request: SuggestionRequest, onPartial: (@MainActor (SuggestionResult) -> Void)?) async throws -> SuggestionResult {
+    func generateSuggestion(
+        for request: SuggestionRequest, onPartial: (@MainActor (SuggestionResult) -> Void)?
+    ) async throws -> SuggestionResult {
         for text in partialTexts {
             onPartial?(SuggestionResult(generation: request.generation, rawText: text, text: text, latency: 0.01))
             await Task.yield()
@@ -299,7 +301,8 @@ func makeCoordinatorRig(
     lowPowerModeEnabled: Bool = false,
     settingsSnapshot: SuggestionSettingsSnapshot = CotabbyTestFixtures.settingsSnapshot(debounceMilliseconds: 1),
     generationEngine: (any SuggestionGenerating)? = nil,
-    configuration: SuggestionConfiguration = .standard
+    configuration: SuggestionConfiguration = .standard,
+    completionLog: (any SuggestionCompletionLogging)? = nil
 ) -> CoordinatorRig {
     let focusSnapshot = CotabbyTestFixtures.focusSnapshot(for: snapshot, capability: capability)
     let permissionProvider = RigPermissionProvider()
@@ -332,6 +335,7 @@ func makeCoordinatorRig(
         symSpellCorrector: SymSpellCorrector(preloadLanguage: nil),
         qualityMetricsStore: SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make()),
         statusIndicator: statusIndicator,
+        completionLog: completionLog,
         userDefaults: IsolatedUserDefaults.make()
     )
     let rig = CoordinatorRig(

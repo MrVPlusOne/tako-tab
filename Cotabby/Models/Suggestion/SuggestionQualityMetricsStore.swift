@@ -18,16 +18,42 @@ final class SuggestionQualityMetricsStore: ObservableObject {
         /// Sessions the user accepted at least once. Counted per suggestion, not per Tab press,
         /// so word-by-word acceptance of one suggestion is one acceptance.
         var acceptedSuggestions = 0
+        /// Words taken with Tab whose fate is known (the completion log saw the text the user kept
+        /// after them), and how many of those the user kept rather than deleting or rewriting.
+        /// Only suggestions the completion log records count.
+        var tabbedWordsJudged = 0
+        var tabbedWordsKept = 0
         /// Keyed by `CompletionSuppressionReason` raw values plus coordinator-level reasons
         /// (the seam guard verdicts). String-keyed so new reasons never need a schema migration.
         var suppressedByReason: [String: Int] = [:]
         var firstRecordedAt: Date?
+
+        init() {}
+
+        /// Tolerates counters saved before a field existed: a missing field starts at its default
+        /// instead of failing the whole decode and resetting every counter.
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            generated = try container.decodeIfPresent(Int.self, forKey: .generated) ?? 0
+            shown = try container.decodeIfPresent(Int.self, forKey: .shown) ?? 0
+            acceptedSuggestions = try container.decodeIfPresent(Int.self, forKey: .acceptedSuggestions) ?? 0
+            tabbedWordsJudged = try container.decodeIfPresent(Int.self, forKey: .tabbedWordsJudged) ?? 0
+            tabbedWordsKept = try container.decodeIfPresent(Int.self, forKey: .tabbedWordsKept) ?? 0
+            suppressedByReason = try container.decodeIfPresent([String: Int].self, forKey: .suppressedByReason) ?? [:]
+            firstRecordedAt = try container.decodeIfPresent(Date.self, forKey: .firstRecordedAt)
+        }
 
         var suppressedTotal: Int { suppressedByReason.values.reduce(0, +) }
 
         var acceptanceRate: Double? {
             guard shown > 0 else { return nil }
             return Double(acceptedSuggestions) / Double(shown)
+        }
+
+        /// The share of words taken with Tab that the user kept.
+        var keptRate: Double? {
+            guard tabbedWordsJudged > 0 else { return nil }
+            return Double(tabbedWordsKept) / Double(tabbedWordsJudged)
         }
     }
 
@@ -68,6 +94,13 @@ final class SuggestionQualityMetricsStore: ObservableObject {
 
     func recordAcceptedSuggestion() {
         mutate { $0.acceptedSuggestions += 1 }
+    }
+
+    func recordTabbedWords(_ tabbed: Int, kept: Int) {
+        mutate {
+            $0.tabbedWordsJudged += tabbed
+            $0.tabbedWordsKept += min(kept, tabbed)
+        }
     }
 
     func recordSuppressed(reason: String) {

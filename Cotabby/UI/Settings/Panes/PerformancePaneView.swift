@@ -81,6 +81,9 @@ struct PerformancePaneView: View {
                 .settingsItem(.suggestionQualityStats)
             qualityCounterRow(label: "Accepted", value: acceptedLabel)
             qualityCounterRow(label: "Words accepted with Tab", value: acceptedWordCount.formatted())
+            qualityCounterRow(label: "Tabbed words kept", value: keptLabel)
+                .help("Of the words taken with Tab, how many were still there once you had written past the " +
+                    "suggestion: a word deleted or rewritten right after its Tab is not kept.")
             qualityCounterRow(label: "Generations", value: "\(qualityMetricsStore.counters.generated)")
             if !topSuppressionReasons.isEmpty {
                 qualityCounterRow(
@@ -119,6 +122,12 @@ struct PerformancePaneView: View {
             return "\(accepted)"
         }
         return "\(accepted) (\(Int((rate * 100).rounded()))%)"
+    }
+
+    private var keptLabel: String {
+        let counters = qualityMetricsStore.counters
+        guard let rate = counters.keptRate else { return "not known yet" }
+        return "\(counters.tabbedWordsKept) of \(counters.tabbedWordsJudged) (\(Int((rate * 100).rounded()))%)"
     }
 
     private var topSuppressionReasons: String {

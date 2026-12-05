@@ -293,6 +293,11 @@ final class CotabbyAppEnvironment {
             focusPublisher: focusModel.snapshotPublisher,
             modelName: { [weak runtimeModel] in runtimeModel?.selectedModelFilename }
         )
+        // Words taken with Tab are judged after the fact, against the text the user kept, so the
+        // quality counters count a word deleted right after its Tab as not kept.
+        completionLogRecorder.onTabbedWordsJudged = { [weak qualityMetricsStore] tabbed, kept in
+            qualityMetricsStore?.recordTabbedWords(tabbed, kept: kept)
+        }
         let suggestionCoordinator = SuggestionCoordinator(
             permissionManager: permissionManager,
             lowPowerModeProvider: lowPowerModeMonitor,

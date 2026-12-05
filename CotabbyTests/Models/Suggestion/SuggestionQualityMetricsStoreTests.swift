@@ -8,7 +8,6 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
     /// Persisted-blob key, mirrored from the production constant so a silent rename fails here.
     private static let countersKey = "cotabbyQualityMetricsCounters"
 
-
     func testCountersAccumulate() {
         let store = SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make())
         XCTAssertNil(store.counters.firstRecordedAt)
@@ -102,6 +101,22 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         defaults.set(Data("not json".utf8), forKey: Self.countersKey)
 
         XCTAssertEqual(SuggestionQualityMetricsStore(userDefaults: defaults).counters, SuggestionQualityMetricsStore.Counters())
+    }
+
+    /// Counters saved before the kept-word fields existed still load, and words taken with Tab
+    /// add up into a kept share.
+    func testKeptWordsAddUpAndOlderSavedCountersStillLoad() throws {
+        let defaults = IsolatedUserDefaults.make()
+        defaults.set(Data(#"{"generated":3,"shown":2,"acceptedSuggestions":1,"suppressedByReason":{}}"#.utf8), forKey: Self.countersKey)
+        let store = SuggestionQualityMetricsStore(userDefaults: defaults)
+        XCTAssertEqual(store.counters.shown, 2)
+        XCTAssertNil(store.counters.keptRate)
+
+        store.recordTabbedWords(3, kept: 2)
+        store.recordTabbedWords(1, kept: 1)
+        XCTAssertEqual(store.counters.tabbedWordsJudged, 4)
+        XCTAssertEqual(store.counters.tabbedWordsKept, 3)
+        XCTAssertEqual(try XCTUnwrap(store.counters.keptRate), 0.75, accuracy: 0.0001)
     }
 
     func testResetClearsEverything() {

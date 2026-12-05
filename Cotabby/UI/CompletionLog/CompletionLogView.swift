@@ -92,7 +92,7 @@ private struct CompletionRowView: View {
                 .font(.system(.callout, design: .monospaced))
                 .lineLimit(2)
             if let typed = record.outcome.typedNext {
-                Text("typed: " + typed.trimmingCharacters(in: .whitespacesAndNewlines))
+                Text("kept: " + typed.trimmingCharacters(in: .whitespacesAndNewlines))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
@@ -121,8 +121,9 @@ private struct LatencyLabel: View {
 }
 
 /// The text before the caret, then the suggestion colored part by part (`CompletionRecord.parts`):
-/// green where the user took it, red and struck through where they went on differently, plain
-/// where it is not known yet. In a selected row the colors would vanish into the selection, so there the parts are
+/// green where the text the user kept has it, orange and struck through where they took it and
+/// then removed it, red and struck through where they went on differently without taking it,
+/// plain where it is not known yet. In a selected row the colors would vanish into the selection, so there the parts are
 /// tinted behind instead.
 private struct SuggestionPartsText: View {
     let record: CompletionRecord
@@ -150,7 +151,7 @@ private struct SuggestionPartsText: View {
             let color = Self.color(part.outcome)
             // Struck through as well as red, so a rejected part does not rest on color alone (red
             // and green look alike to many colorblind readers).
-            if part.outcome == .rejected { piece.strikethroughStyle = .single }
+            if part.outcome == .rejected || part.outcome == .removed { piece.strikethroughStyle = .single }
             if selected {
                 piece.backgroundColor = color?.opacity(0.55)
             } else {
@@ -164,6 +165,7 @@ private struct SuggestionPartsText: View {
     static func color(_ outcome: CompletionRecord.PartOutcome) -> Color? {
         switch outcome {
         case .accepted: .green
+        case .removed: .orange
         case .rejected: .red
         case .unknown: nil
         }
@@ -292,7 +294,7 @@ private struct CompletionDetailView: View {
             if !record.outcome.acceptedText.isEmpty {
                 Text("Accepted with Tab: \(record.outcome.acceptedText.debugDescription)").font(.caption.monospaced())
             }
-            Text("Typed next: \(record.outcome.typedNext?.debugDescription ?? "not yet known")").font(.caption.monospaced())
+            Text("Kept after it: \(record.outcome.typedNext?.debugDescription ?? "not yet known")").font(.caption.monospaced())
             if let hiddenBy = record.outcome.hiddenBy {
                 // Secondary rather than orange, which sat too close to the rejected parts' red.
                 Label("Went away after \(record.outcome.visibleMilliseconds ?? 0) ms: \(hiddenBy)", systemImage: "eye.slash")
@@ -307,9 +309,11 @@ private struct CompletionDetailView: View {
         let count = { (outcome: CompletionRecord.PartOutcome) in parts.filter { $0.outcome == outcome }.count }
         return HStack(spacing: 12) {
             legendItem("Accepted", count: count(.accepted), color: .green,
-                       help: "Taken with Tab, or typed the same")
+                       help: "In the text the user kept: taken with Tab or typed the same")
+            legendItem("Taken, then removed", count: count(.removed), color: .orange,
+                       help: "Taken with Tab or typed through, then deleted or rewritten")
             legendItem("Rejected", count: count(.rejected), color: .red,
-                       help: "The user went on differently here or before it")
+                       help: "Never taken: the user went on differently here or before it")
             legendItem("Not known yet", count: count(.unknown), color: .primary,
                        help: "Too little typed after it so far")
         }

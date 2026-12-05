@@ -112,9 +112,16 @@ final class CompletionLogTests: XCTestCase {
     }
 
     func test_continuationWaitsForEnoughTextAndRejectsEditedText() {
-        XCTAssertEqual(CompletionContinuation.after("Thanks for", in: "Thanks for the"), .waiting)
+        XCTAssertEqual(CompletionContinuation.after("Thanks for", in: "Thanks for the"), .waiting(" the"))
         XCTAssertEqual(CompletionContinuation.after("Thanks for", in: "Thanks for the update."), .complete(" the update."))
         XCTAssertEqual(CompletionContinuation.after("Thanks for", in: "Thanks fo"), .diverged)
+        // Not before the user has written past the suggestion: " day." taken with Tab may still be
+        // deleted, and one more word after a longer suggestion is still part of moving on.
+        XCTAssertEqual(CompletionContinuation.after("by end of", in: "by end of day.", suggestionLength: 5), .waiting(" day."))
+        XCTAssertEqual(CompletionContinuation.after("by end of", in: "by end of day. Thanks", suggestionLength: 5),
+                       .waiting(" day. Thanks"))
+        XCTAssertEqual(CompletionContinuation.after("by end of", in: "by end of day. Thanks a lot", suggestionLength: 5),
+                       .complete(" day. Thanks a lot"))
     }
 
     func test_recorderStoresTheRequestAndWhatTheUserTypedNext() async throws {
@@ -180,11 +187,11 @@ final class CompletionLogTests: XCTestCase {
         record(after: "typing fast in this co", suggestion: "nversation")
         type("typing fast in this com")
         record(after: "typing fast in this com", suggestion: "mand")
-        type("typing fast in this composer. I'll")
+        type("typing fast in this composer. I'll check it later.")
 
         let typedNext = Dictionary(uniqueKeysWithValues: store.records.map { ($0.output.shown, $0.outcome.typedNext) })
-        XCTAssertEqual(typedNext["nversation"], "mposer. I'll")
-        XCTAssertEqual(typedNext["mand"], "poser. I'll")
+        XCTAssertEqual(typedNext["nversation"], "mposer. I'll check it later.")
+        XCTAssertEqual(typedNext["mand"], "poser. I'll check it later.")
     }
 
     /// Suggestions are taken a word at a time, so each Tab unit is judged on its own: taken with
@@ -202,7 +209,12 @@ final class CompletionLogTests: XCTestCase {
             item.outcome.acceptedText = accepted
             item.outcome.typedNext = typed
             return item.parts.map { part in
-                let mark = part.outcome == .accepted ? "+" : part.outcome == .rejected ? "-" : "?"
+                let mark = switch part.outcome {
+                case .accepted: "+"
+                case .removed: "x"
+                case .rejected: "-"
+                case .unknown: "?"
+                }
                 return mark + part.text
             }
         }
@@ -222,9 +234,53 @@ final class CompletionLogTests: XCTestCase {
                        ["+d", "+ of", "+ day", "?. I'll"])
         XCTAssertEqual(parts(shown: " of day.", displayed: "d of day. I'll", accepted: " day", typed: nil),
                        ["?d", "? of", "? day", "?. I'll"])
-                // Words revealed after the first ghost (lookahead, refills) are judged too.
+        // Words revealed after the first ghost (lookahead, refills) are judged too.
         XCTAssertEqual(parts(shown: " office", displayed: " office tomorrow at", typed: " office tomorrow, I think"),
                        ["+ office", "+ tomorrow", "- at"])
+        // Judged after the fact by the text the user kept: a word taken and then deleted is
+        // removed, not accepted, and so is every taken word after where the kept text parts.
+        XCTAssertEqual(parts(shown: " set the defaults", taken: 17, typed: " set the it to work again."),
+                       ["+ set", "+ the", "x defaults"])
+        XCTAssertEqual(parts(shown: " set the defaults", taken: 4, typed: " sit there for now."), ["x set", "- the", "- defaults"])
+    }
+
+    /// A word taken with Tab and deleted right after does not count as kept: the record waits for
+    /// the text the user keeps until they have written past the suggestion, judges each piece by
+    /// it, and reports how many Tabbed words were kept.
+    func test_aTabbedWordDeletedRightAfterIsNotKept() throws {
+        let store = CompletionLogStore(directory: directory)
+        let focus = PassthroughSubject<FocusSnapshot, Never>()
+        let recorder = CompletionLogRecorder(
+            store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make()
+        )
+        var judged: [(Int, Int)] = []
+        recorder.onTabbedWordsJudged = { judged.append(($0, $1)) }
+        let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I've already manually")
+        let context = FocusedInputContext(snapshot: snapshot, generation: 1)
+        let request = SuggestionRequestFactory.buildRequest(
+            context: context, settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
+        ).request
+        let suggestion = " set the defaults"
+        recorder.record(request, result: SuggestionResult(generation: 1, rawText: suggestion, text: suggestion, latency: 0.05),
+                        shownText: suggestion, hiddenReason: nil)
+        let session = ActiveSuggestionSession(baseContext: context, fullText: suggestion, latency: 0.05)
+        func type(_ text: String) {
+            focus.send(CotabbyTestFixtures.focusSnapshot(for: CotabbyTestFixtures.focusedInputSnapshot(precedingText: text)))
+        }
+
+        recorder.noteAccepted(" set", from: session)
+        recorder.noteAccepted(" the", from: session.withConsumedCharacters(4))
+        recorder.noteAccepted(" defaults", from: session.withConsumedCharacters(8))
+        type("I've already manually set the defaults")
+        type("I've already manually set the")
+        XCTAssertNil(try XCTUnwrap(store.records.first).outcome.typedNext, "nothing past the suggestion yet")
+        type("I've already manually set the it to work again.")
+
+        let saved = try XCTUnwrap(store.records.first)
+        XCTAssertEqual(saved.outcome.typedNext, " set the it to work again.")
+        XCTAssertEqual(saved.outcome.tabbedSpans?.count, 3)
+        XCTAssertEqual(saved.parts.map(\.outcome), [.accepted, .accepted, .removed])
+        XCTAssertEqual(judged.map { [$0.0, $0.1] }, [[3, 2]])
     }
 
     /// The record keeps how far its suggestion reached on screen (only growth, and only for the

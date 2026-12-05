@@ -40,7 +40,10 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
     nonisolated struct Outcome: Codable, Equatable, Sendable {
         /// Text the user took from the suggestion with Tab.
         var acceptedText = ""
-        /// What the user typed from this point on, once there was enough of it to compare.
+        /// The text the user kept after this point: the field after the caret, read once they had
+        /// written past the end of the suggestion (`CompletionContinuation`), so a word taken with
+        /// Tab and then deleted is not in it. Older records (before Dec 4, 2026) read it after
+        /// five words or a sentence end, which could be before such a deletion.
         var typedNext: String?
         /// Why a shown suggestion went away before anything was accepted (the user typing past it,
         /// a dismissal, a focus or screen change), and how long it had been on screen.
@@ -53,8 +56,16 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         /// How many characters of `displayedText` the user took while the suggestion was up, with
         /// Tab or by typing the same, counted from the same caret. Nil in older records.
         var takenCharacters: Int?
+        /// Which stretches of `displayedText` were taken with Tab (rather than typed through).
+        var tabbedSpans: [Span]?
         /// Each background refill of this suggestion's buffer, in order.
         var refillParts: [Refill]?
+    }
+
+    /// A stretch of `Outcome.displayedText`, in characters from the suggestion's caret.
+    nonisolated struct Span: Codable, Equatable, Sendable {
+        var start: Int
+        var end: Int
     }
 
     /// One background refill: what it added after the suggestion's buffer and how long it took.
@@ -136,49 +147,67 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
     /// How one stretch of the suggestion turned out. Suggestions are taken a word at a time, so
     /// one may be right for its first words and wrong after them.
     enum PartOutcome: Equatable {
-        /// Taken with Tab, or typed the same.
+        /// In the text the user kept: taken with Tab, typed the same, or taken and not yet judged.
         case accepted
-        /// The user went on differently here or before it.
+        /// Taken with Tab or typed through, then removed: the text the user kept went on
+        /// differently here or before it.
+        case removed
+        /// Never taken, and the user went on differently here or before it.
         case rejected
-        /// Too little typed after it yet (or the user moved on before they had).
+        /// Too little written after it yet (or the user moved on before they had).
         case unknown
     }
 
     struct Part: Equatable {
         let text: String
         let outcome: PartOutcome
+        /// Taken with Tab (all of it), whether or not it was kept.
+        var tabbed = false
     }
 
     /// The suggestion as far as it reached on screen, cut into the units one Tab takes
-    /// (`SuggestionSessionReconciler.nextAcceptanceChunk`), each judged against what the user did
-    /// next. A unit counts as typed the same when the text after the caret starts with the
-    /// suggestion through it (leading spaces aside) and its word does not run on ("I" is wrong
-    /// when they typed "I'm"). Empty when nothing was shown.
+    /// (`SuggestionSessionReconciler.nextAcceptanceChunk`), each judged after the fact against the
+    /// text the user kept (`typedNext`): a unit is accepted when that text starts with the
+    /// suggestion through it (leading spaces aside) and its word does not run on ("I" is wrong when
+    /// they kept "I'm"); from the first unit it contradicts on, units are removed when the user had
+    /// taken them and rejected otherwise. Until the kept text is known, units the user took count
+    /// as accepted and the rest as unknown. Empty when nothing was shown.
     var parts: [Part] {
         let shown = outcome.displayedText ?? output.shown ?? ""
         guard !shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
-        let typed = outcome.typedNext?.drop(while: \.isWhitespace)
+        let kept = outcome.typedNext?.drop(while: \.isWhitespace)
         var parts: [Part] = []
         var rest = shown
         var covered = ""
+        var diverged = false
         while !rest.isEmpty {
             var unit = SuggestionSessionReconciler.nextAcceptanceChunk(from: rest)
             if unit.isEmpty { unit = rest }
             rest.removeFirst(unit.count)
+            let start = covered.count
             covered += unit
-            let through = covered.drop(while: \.isWhitespace)
-            let outcome: PartOutcome = if parts.last?.outcome == .rejected {
-                .rejected
-            } else if isTaken(covered) {
+            let taken = isTaken(covered)
+            let judged = kept.map { Self.outcome(of: covered.drop(while: \.isWhitespace), against: $0) }
+            diverged = diverged || judged == .rejected
+            let verdict: PartOutcome = if diverged {
+                taken ? .removed : .rejected
+            } else if judged == .accepted || taken {
                 .accepted
-            } else if let typed {
-                Self.outcome(of: through, against: typed)
             } else {
                 .unknown
             }
-            parts.append(Part(text: unit, outcome: outcome))
+            let tabbed = outcome.tabbedSpans?.contains { $0.start <= start && covered.count <= $0.end } ?? false
+            parts.append(Part(text: unit, outcome: verdict, tabbed: tabbed))
         }
         return parts
+    }
+
+    /// Words taken with Tab and how many of them the user kept, once the kept text is known; nil
+    /// before that. A word is a Tab unit with a letter or digit in it.
+    var tabbedWordsKept: (tabbed: Int, kept: Int)? {
+        guard outcome.typedNext != nil else { return nil }
+        let words = parts.filter { $0.tabbed && $0.text.contains { $0.isLetter || $0.isNumber } }
+        return (words.count, words.filter { $0.outcome == .accepted }.count)
     }
 
     /// Whether the user took the suggestion through the end of `covered` while it was up. Older
@@ -216,6 +245,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         let partList = parts.map { part -> String in
             let verdict = switch part.outcome {
             case .accepted: "accepted"
+            case .removed: "taken, then removed"
             case .rejected: "rejected"
             case .unknown: "unknown"
             }
@@ -243,7 +273,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
             "- Shown: \(output.shown.map { "`\($0)`" } ?? "nothing") \(output.hiddenReason.map { "(\($0))" } ?? "")",
             "- Stop reason: \(output.trace?.stopReason ?? "n/a"); prompt \(output.trace?.promptTokens ?? 0) tokens, "
                 + "\(output.trace?.reusedPromptTokens ?? 0) reused\(output.trace?.rebuildReason.map { " (reread: \($0))" } ?? "")",
-            "- Accepted: `\(outcome.acceptedText)`; typed next: \(outcome.typedNext.map { "`\($0)`" } ?? "unknown")"
+            "- Accepted: `\(outcome.acceptedText)`; kept after it: \(outcome.typedNext.map { "`\($0)`" } ?? "unknown")"
         ]
         lines += markdownOutcomeAndLatency
         if let hiddenBy = outcome.hiddenBy {
