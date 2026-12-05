@@ -67,6 +67,9 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
     /// The text between the last hard line break and the caret. The pixel typeface match renders
     /// its tail in candidate faces; `GhostCaretRefinement` measures its advance for the exact caret.
     let lineTextBeforeCaret: String?
+    /// Text typed or accepted after `lineTextBeforeCaret` that the host has not published yet; the
+    /// caret was already moved past it. The card repeats the line with it, as the user sees it.
+    let pendingInsertion: String
     /// Set when the caret sits inside a paragraph the host exposes only as one union-framed text
     /// run (CodeMirror in Obsidian). AX cannot say which visual line the caret is on or where in it;
     /// `PixelCaretLocator` measures both from the host's own pixels before the ghost is placed.
@@ -108,6 +111,7 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
         isSingleLineField: Bool = false,
         elementFrameRect: CGRect? = nil,
         lineTextBeforeCaret: String? = nil,
+        pendingInsertion: String = "",
         wrappedRun: WrappedRunAnchor? = nil,
         pixelBaselineOffset: CGFloat? = nil,
         pixelLineInkWidth: CGFloat? = nil,
@@ -132,6 +136,7 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
         self.isSingleLineField = isSingleLineField
         self.elementFrameRect = elementFrameRect
         self.lineTextBeforeCaret = lineTextBeforeCaret
+        self.pendingInsertion = pendingInsertion
         self.wrappedRun = wrappedRun
         self.pixelBaselineOffset = pixelBaselineOffset
         self.pixelLineInkWidth = pixelLineInkWidth
@@ -161,6 +166,7 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
             isSingleLineField: isSingleLineField,
             elementFrameRect: elementFrameRect,
             lineTextBeforeCaret: lineTextBeforeCaret,
+            pendingInsertion: pendingInsertion,
             wrappedRun: wrappedRun,
             observedContentEdges: observedContentEdges,
             isCaretLineVerticallyUncalibrated: isCaretLineVerticallyUncalibrated
@@ -198,6 +204,7 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
             isSingleLineField: isSingleLineField,
             elementFrameRect: elementFrameRect,
             lineTextBeforeCaret: lineTextBeforeCaret,
+            pendingInsertion: pendingInsertion,
             wrappedRun: wrappedRun,
             pixelBaselineOffset: baselineOffsetFromTop,
             pixelLineInkWidth: lineInkWidth,

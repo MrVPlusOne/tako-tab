@@ -114,8 +114,10 @@ final class OverlayController: SuggestionOverlayControlling {
             self?.redrawInlineAfterFontRegistration(fontName: fontName)
         }
         ghostSnapshots = GhostSnapshotRecorder { [weak self] in
-            guard let self, let view = self.inlineView, self.panel.contentView === view, self.panel.isVisible else { return nil }
-            return (view, self.panel)
+            guard let self, self.panel.isVisible else { return nil }
+            if let view = self.inlineView, self.panel.contentView === view { return .inline(view, self.panel) }
+            if let card = self.mirrorHostingView, self.panel.contentView === card { return .card(card.rootView.layout, self.panel) }
+            return nil
         }
     }
 
@@ -889,6 +891,7 @@ final class OverlayController: SuggestionOverlayControlling {
             showsAcceptanceHint: acceptanceHintLabel != nil,
             sizeMultiplier: typefaces.ghostSizeMultiplier,
             hostFontSize: typefaces.mirrorHostFontSize(for: geometry),
+            hostFont: cardHostFont(for: geometry),
             isBold: suggestionSettings.isGhostTextBold,
             isItalic: suggestionSettings.isGhostTextItalic,
             reason: reason
@@ -926,6 +929,15 @@ final class OverlayController: SuggestionOverlayControlling {
         panel.setFrame(panelFrame, display: true)
         panel.orderFrontRegardless()
         logMirrorPresentation(geometry: geometry, reason: reason, panelFrame: panelFrame)
+    }
+
+    /// The host's own face for the card when its caret was measured, so the text the card repeats
+    /// before the caret sits under the host's letters (the inline ghost's face, size limits
+    /// included). An estimated caret keeps the card's fixed face: its line, and often its size, is
+    /// a guess.
+    private func cardHostFont(for geometry: SuggestionOverlayGeometry) -> NSFont? {
+        guard geometry.caretQuality != .estimated, geometry.caretRect.describesCaretLine else { return nil }
+        return typefaces.resolveFont(for: geometry, renderer: geometry.hostRenderer).font
     }
 
     /// Maps the host field's foreground color to a ghost color, or nil to fall back to the default

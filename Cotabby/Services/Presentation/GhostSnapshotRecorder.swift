@@ -14,14 +14,21 @@ import UniformTypeIdentifiers
 /// for pictures of the Recent Completions window. Without the variable nothing is observed or
 /// captured.
 ///
-/// Owned by `OverlayController`, which hands it the inline view and panel to capture.
+/// Owned by `OverlayController`, which hands it what is on screen: the inline ghost, or the card
+/// shown when text follows the caret.
 @MainActor
 final class GhostSnapshotRecorder {
     static let notificationName = Notification.Name("com.mrvplusone.cotabby.ghost-snapshot")
 
+    /// What the overlay shows.
+    enum Visible {
+        case inline(GhostTextPanelView, NSPanel)
+        case card(MirrorOverlayLayout, NSPanel)
+    }
+
     private let folder: URL
-    /// The inline ghost's view and its panel while one is on screen, else nil.
-    private let visibleGhost: () -> (view: GhostTextPanelView, panel: NSPanel)?
+    /// The overlay while one is on screen, else nil.
+    private let visibleGhost: () -> Visible?
     private var observer: NSObjectProtocol?
     private var isCapturing = false
 
@@ -31,7 +38,7 @@ final class GhostSnapshotRecorder {
     static let snapshotFolder: URL? = ProcessInfo.processInfo.environment["COTABBY_GHOST_SNAPSHOT_DIR"]
         .map { URL(fileURLWithPath: $0, isDirectory: true) }
 
-    init?(visibleGhost: @escaping () -> (view: GhostTextPanelView, panel: NSPanel)?) {
+    init?(visibleGhost: @escaping () -> Visible?) {
         guard let folder = Self.snapshotFolder else { return nil }
         self.folder = folder
         self.visibleGhost = visibleGhost
@@ -53,22 +60,39 @@ final class GhostSnapshotRecorder {
     /// Captures the ghost on screen with the host's text before it.
     private func capture(label: String) async {
         var summary: [String: Any] = ["label": label, "dark": NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua]
-        guard let (view, panel) = visibleGhost(), let content = view.content else {
-            summary["error"] = "no inline ghost on screen"
+        let region: CGRect
+        switch visibleGhost() {
+        case let .inline(view, panel)?:
+            guard let content = view.content else {
+                summary["error"] = "no ghost on screen"
+                write(summary, label: label)
+                return
+            }
+            summary["ghost"] = content.layout.rows.map(\.text).joined()
+            summary["nextUnit"] = content.nextUnitRange.map { unit in
+                content.layout.rows.compactMap { row in
+                    GhostTextPanelView.localRange(of: unit, in: row).map { (row.text as NSString).substring(with: $0) }
+                }.joined()
+            }
+            // The host's text before the caret sits left of the ghost on its first row.
+            region = panel.frame.insetBy(dx: -8, dy: -14).union(
+                CGRect(x: panel.frame.minX - 320, y: panel.frame.maxY - 30, width: 320, height: 30)
+            )
+        case let .card(layout, panel)?:
+            summary["mode"] = "card"
+            summary["ghost"] = layout.suggestionText
+            summary["nextUnit"] = layout.highlightedPrefix
+            summary["caretContext"] = layout.caretContext
+            // The caret's line sits just above the card, the host's text before and after the caret.
+            region = panel.frame.insetBy(dx: -60, dy: -8).union(
+                CGRect(x: panel.frame.minX - 60, y: panel.frame.maxY, width: panel.frame.width + 120, height: 40)
+            )
+        case nil:
+            summary["error"] = "no ghost on screen"
             write(summary, label: label)
             return
         }
-        summary["ghost"] = content.layout.rows.map(\.text).joined()
-        summary["nextUnit"] = content.nextUnitRange.map { unit in
-            content.layout.rows.compactMap { row in
-                GhostTextPanelView.localRange(of: unit, in: row).map { (row.text as NSString).substring(with: $0) }
-            }.joined()
-        }
         summary["app"] = NSWorkspace.shared.frontmostApplication?.localizedName
-        // The host's text before the caret sits left of the ghost on its first row.
-        let region = panel.frame.insetBy(dx: -8, dy: -14).union(
-            CGRect(x: panel.frame.minX - 320, y: panel.frame.maxY - 30, width: 320, height: 30)
-        )
         do {
             try Self.writePNG(try await Self.capture(region), to: folder.appendingPathComponent("\(label).png"))
             summary["file"] = "\(label).png"

@@ -218,7 +218,9 @@ enum CotabbyTestFixtures {
         observedCharWidth: CGFloat? = nil,
         isRightToLeft: Bool = false,
         observedContentEdges: ObservedContentEdges? = nil,
-        isCaretLineVerticallyUncalibrated: Bool = false
+        isCaretLineVerticallyUncalibrated: Bool = false,
+        lineTextBeforeCaret: String? = nil,
+        pendingInsertion: String = ""
     ) -> SuggestionOverlayGeometry {
         SuggestionOverlayGeometry(
             caretRect: caretRect,
@@ -227,6 +229,8 @@ enum CotabbyTestFixtures {
             isCaretAtEndOfLine: isCaretAtEndOfLine,
             observedCharWidth: observedCharWidth,
             isRightToLeft: isRightToLeft,
+            lineTextBeforeCaret: lineTextBeforeCaret,
+            pendingInsertion: pendingInsertion,
             observedContentEdges: observedContentEdges,
             isCaretLineVerticallyUncalibrated: isCaretLineVerticallyUncalibrated
         )

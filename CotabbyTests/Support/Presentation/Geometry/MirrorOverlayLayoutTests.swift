@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import XCTest
 @testable import Cotabby
@@ -28,6 +29,8 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         hostFontSize: CGFloat? = nil,
         caretQuality: CaretGeometryQuality = .exact,
         isCaretLineVerticallyUncalibrated: Bool = false,
+        lineTextBeforeCaret: String? = nil,
+        hostFont: NSFont? = nil,
         reason: CompletionRenderMode.MirrorReason = .userPreference
     ) -> MirrorOverlayLayout {
         MirrorOverlayLayout.make(
@@ -37,12 +40,14 @@ final class MirrorOverlayLayoutTests: XCTestCase {
                 inputFrameRect: inputFrame,
                 caretQuality: caretQuality,
                 isRightToLeft: isRightToLeft,
-                isCaretLineVerticallyUncalibrated: isCaretLineVerticallyUncalibrated
+                isCaretLineVerticallyUncalibrated: isCaretLineVerticallyUncalibrated,
+                lineTextBeforeCaret: lineTextBeforeCaret
             ),
             visibleFrame: visibleFrame ?? screen,
             showsAcceptanceHint: showsHint,
             sizeMultiplier: sizeMultiplier,
             hostFontSize: hostFontSize,
+            hostFont: hostFont,
             reason: reason
         )
     }
@@ -63,21 +68,6 @@ final class MirrorOverlayLayoutTests: XCTestCase {
                 XCTAssertEqual(layout.panelFrame.maxY, 499, accuracy: 0.001, label)
                 XCTAssertEqual(layout.panelFrame.height, 29, label)
             }
-        }
-    }
-
-    /// The highlighted next-accept prefix is drawn a weight heavier than the rest, so it is measured
-    /// that way too; measuring it at the base weight truncated the suggestion's end near the limit.
-    func test_measuredWidth_countsTheHighlightedPrefixAtItsHeavierWeight() {
-        let text = "a reasonably long suggestion"
-        for bold in [false, true] {
-            let plain = MirrorOverlayLayout.measuredWidth(
-                of: text, highlightedPrefix: "", fontSize: 13, isBold: bold, isItalic: false
-            )
-            let highlighted = MirrorOverlayLayout.measuredWidth(
-                of: text, highlightedPrefix: "a reasonably", fontSize: 13, isBold: bold, isItalic: false
-            )
-            XCTAssertGreaterThan(highlighted, plain, "bold: \(bold)")
         }
     }
 
@@ -386,5 +376,73 @@ final class MirrorOverlayLayoutTests: XCTestCase {
 
         XCTAssertEqual(layout.panelFrame.maxY, 469 - 1, accuracy: 0.5, "the card sits just under the caret line")
         XCTAssertEqual(layout.panelFrame.minX, 1117 - 10, accuracy: 0.5, "and its text starts under the caret")
+    }
+
+    // MARK: - Text before the caret
+
+    /// The card repeats the word being typed and the one before it, behind an ellipsis when the
+    /// line holds more (Jiayi, Dec 5: "So I think the an" showed only "swer is").
+    func test_caretContext_repeatsTheLastTwoWordsBehindAnEllipsis() {
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "So I think the an"), "\u{2026}the an")
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "So I think the "), "\u{2026}think the ")
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "Hello wor"), "Hello wor", "nothing left out, no ellipsis")
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "Hel"), "Hel")
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: ""), "")
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "   "), "")
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "First line\nsecond li"), "second li", "only the caret's line")
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "First line\n"), "")
+    }
+
+    /// Text written without spaces repeats its last few characters; a long word keeps its end.
+    func test_caretContext_takesTheLastCharactersOfSpacelessTextAndCapsLongWords() {
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "这个是被那个sft的问题影响"), "\u{2026}的问题影响")
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "问题"), "问题")
+        XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "我觉得，这样可以。"), "\u{2026}这样可以。")
+        XCTAssertEqual(
+            MirrorOverlayLayout.caretContext(before: "see https://example.com/a/very/long/path/to/some"),
+            "\u{2026}" + String("https://example.com/a/very/long/path/to/some".suffix(24))
+        )
+    }
+
+    /// The repeated text reaches back from the caret: the card widens by its width and its left
+    /// edge moves left by the same amount, so the suggestion still starts under the caret.
+    func test_make_repeatedTextKeepsTheSuggestionUnderTheCaret() {
+        let plain = makeLayout("swer is", showsHint: false, reason: .caretMidLine)
+        let withContext = makeLayout("swer is", showsHint: false, lineTextBeforeCaret: "So I think the an", reason: .caretMidLine)
+
+        XCTAssertEqual(withContext.caretContext, "\u{2026}the an")
+        let contextWidth = MirrorOverlayLayout.measuredWidth(of: "\u{2026}the an", font: withContext.font)
+        XCTAssertGreaterThan(contextWidth, 0)
+        XCTAssertEqual(withContext.panelFrame.minX, plain.panelFrame.minX - contextWidth, accuracy: 1)
+        XCTAssertEqual(withContext.panelFrame.width, plain.panelFrame.width + contextWidth, accuracy: 1)
+    }
+
+    /// Text the host has not published yet (a Tab just taken, letters still in transit) is part of
+    /// what the card repeats: in Chrome the card read "…the an" + "is" right after Tab took "swer".
+    func test_make_repeatedTextIncludesTextNotYetPublished() {
+        let layout = MirrorOverlayLayout.make(
+            suggestion: "is yes.",
+            geometry: CotabbyTestFixtures.overlayGeometry(
+                caretRect: CGRect(x: 720, y: 500, width: 2, height: 18),
+                lineTextBeforeCaret: "So I think the an", pendingInsertion: "swer "
+            ),
+            visibleFrame: screen, showsAcceptanceHint: false, reason: .caretMidLine
+        )
+        XCTAssertEqual(layout.caretContext, "\u{2026}the answer ")
+    }
+
+    /// No repeated text where the card does not start at the caret on its line: right to left, or
+    /// a caret with no line (the card is centered under the field).
+    func test_make_noRepeatedTextWithoutACaretLineOrRightToLeft() {
+        XCTAssertEqual(makeLayout(isRightToLeft: true, lineTextBeforeCaret: "So I think").caretContext, "")
+        XCTAssertEqual(makeLayout(caret: .zero, lineTextBeforeCaret: "So I think").caretContext, "")
+    }
+
+    /// A resolved host face replaces the card's fixed one, so the repeated text matches the host's.
+    func test_make_hostFontReplacesTheFixedFace() {
+        let host = NSFont(name: "Helvetica", size: 17) ?? NSFont.systemFont(ofSize: 17)
+        let layout = makeLayout(hostFont: host)
+        XCTAssertEqual(layout.fontSize, 17, accuracy: 0.001)
+        XCTAssertEqual(layout.font.familyName, host.familyName)
     }
 }

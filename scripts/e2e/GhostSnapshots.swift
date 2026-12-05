@@ -27,6 +27,9 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
         let fieldHint: String?
         /// Part of the title of a window the run opened for itself; it is closed (Command-W) at the end.
         let closeTitle: String?
+        /// Text typed first and left after the caret (the caret is moved back before it), so each
+        /// phrase is typed mid-line and Cotabby shows its card instead of the inline ghost.
+        let trailing: String?
 
         init?(environment: [String: String]) {
             guard let target = environment["GHOST_SNAPSHOT_TARGET"], let phrases = environment["GHOST_SNAPSHOT_PHRASES"],
@@ -39,6 +42,7 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
             tracePath = trace
             fieldHint = environment["GHOST_SNAPSHOT_FIELD_HINT"]
             closeTitle = environment["GHOST_SNAPSHOT_CLOSE_TITLE"]
+            trailing = environment["GHOST_SNAPSHOT_TRAILING"].flatMap { $0.isEmpty ? nil : $0 }
         }
     }
 
@@ -90,6 +94,10 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
         for (index, phrase) in configuration.phrases.enumerated() {
             try await clearField()
             try await waitForGhost(toSettle: 0.8, timeout: 2)
+            if let trailing = configuration.trailing {
+                for character in trailing { try await type(character) }
+                for _ in trailing { try await post(keyCode: 123, text: "") }
+            }
             for character in phrase { try await type(character) }
             guard let shown = try await waitForGhost(toSettle: 0.8, timeout: 8) else {
                 log.append("phrase \(index): no ghost after \(phrase.debugDescription)")
@@ -251,7 +259,9 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
         for isDown in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown) else { continue }
             event.flags = flags
-            if flags.isEmpty || flags == .maskShift { event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
+            if !units.isEmpty, flags.isEmpty || flags == .maskShift {
+                event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+            }
             event.post(tap: .cghidEventTap)
             if isDown { try? await Task.sleep(nanoseconds: 12_000_000) }
         }

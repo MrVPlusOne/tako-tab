@@ -57,60 +57,58 @@ struct MirrorOverlayView: View {
     /// inline ghost, and the next-accept-word highlight is suppressed (the correction is one unit).
     let isCorrection: Bool
 
-    /// The card is now a committed-dark HUD in every host appearance, so the suggestion text is
-    /// always the light-on-dark value rather than branching on the system scheme (which would bake
-    /// dark-gray text onto the dark card over a light host). The correction green likewise uses the
-    /// dark-appropriate tone.
+    /// The card follows the system appearance (dark card in dark mode, light card in light mode),
+    /// so it can use the same colors as the host: the repeated text before the caret as solid as
+    /// typed text, and the suggestion in the inline ghost's gray, as Jiayi picked (Dec 5) so gray
+    /// means "suggestion" in the card as it does inline.
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    /// The suggestion: the user's color or the inline ghost's gray, at the user's opacity.
     private var ghostColor: Color {
         if isCorrection {
-            return GhostTextPalette.correctionColor(dark: true).opacity(opacity)
+            return GhostTextPalette.correctionColor(dark: isDark).opacity(opacity)
         }
-        let baseColor = customColor ?? Color(red: 0.85, green: 0.85, blue: 0.85)
-        return baseColor.opacity(opacity)
+        return (customColor ?? GhostTextPalette.automaticTextColor(dark: isDark)).opacity(opacity)
     }
 
-    /// The next-accept word renders at full strength so it reads as "this is what Tab takes next."
-    /// The user's custom suggestion color (if set) is honored at full opacity; otherwise the primary
-    /// label color keeps strong contrast against the card backdrop in both appearances.
-    private var highlightColor: Color {
-        customColor ?? .primary
+    /// The repeated text before the caret, in the card's primary text color like typed text.
+    private var contextColor: Color {
+        isDark ? Color.white.opacity(0.95) : Color.black.opacity(0.88)
     }
 
-    /// The suggestion as one attributed run: the highlighted prefix (the next accept-word) is drawn
-    /// full-strength and semibold so it "lights up" as the word being completed, while the rest keeps
-    /// the muted ghost color. Building one `AttributedString` instead of two `Text`s keeps the card on
-    /// a single line and lets tail-truncation treat the whole suggestion as one unit.
-    private var styledSuggestion: AttributedString {
-        var attributed = AttributedString(layout.suggestionText)
-        attributed.font = cardFont(weight: layout.isBold ? .bold : .regular)
-        attributed.foregroundColor = ghostColor
+    /// The card's text as one attributed run so it stays one line and truncates as a unit: the
+    /// repeated text before the caret in `contextColor`, then the suggestion in the ghost color with
+    /// the piece the next Tab takes underlined, as the inline ghost marks it (`NextTabUnit`).
+    private var styledText: AttributedString {
+        var context = AttributedString(layout.caretContext)
+        context.font = cardFont
+        context.foregroundColor = contextColor
 
-        // A correction replaces the whole word, so the entire run stays green; the next-accept-word
-        // highlight (which marks where Tab stops mid-completion) does not apply to a correction.
-        guard !isCorrection else { return attributed }
-
+        var suggestion = AttributedString(layout.suggestionText)
+        suggestion.font = cardFont
+        suggestion.foregroundColor = ghostColor
+        // A correction replaces the whole word, so the whole run stays green and nothing is marked.
         let prefix = layout.highlightedPrefix
-        guard !prefix.isEmpty, layout.suggestionText.hasPrefix(prefix) else {
-            return attributed
+        if !isCorrection, !prefix.isEmpty, layout.suggestionText.hasPrefix(prefix) {
+            let characters = suggestion.characters
+            let end = characters.index(characters.startIndex, offsetBy: prefix.count)
+            suggestion[characters.startIndex..<end].underlineStyle = Text.LineStyle(
+                pattern: .solid, color: ghostColor.opacity(0.55)
+            )
         }
-        let characters = attributed.characters
-        let highlightEnd = characters.index(characters.startIndex, offsetBy: prefix.count)
-        let highlightRange = characters.startIndex..<highlightEnd
-        attributed[highlightRange].foregroundColor = highlightColor
-        attributed[highlightRange].font = cardFont(weight: layout.isBold ? .heavy : .semibold)
-        return attributed
+        return context + suggestion
     }
 
-    /// The card's system face at `weight`, slanted when the user chose italic suggestions. A bold
-    /// suggestion keeps its next-accept word a step heavier so the highlight still stands out.
-    private func cardFont(weight: Font.Weight) -> Font {
-        let font = Font.system(size: layout.fontSize, weight: weight)
-        return layout.isItalic ? font.italic() : font
+    /// The face the layout measured, already bold or italic as the user chose.
+    private var cardFont: Font {
+        Font(layout.font as CTFont)
     }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(styledSuggestion)
+            Text(styledText)
                 .lineLimit(1)
                 .truncationMode(.tail)
 
@@ -121,11 +119,10 @@ struct MirrorOverlayView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
         // The panel itself is sized by MirrorOverlayLayout to the card dimensions, so the content
-        // fills the panel exactly and the shared chrome paints the committed-dark backdrop. The
-        // forced-dark scheme inside `popupHUDChrome` is what flips `styledSuggestion` and the keycap
-        // to their light variants, so the popup reads the same dark over a white host as a dark one.
+        // fills the panel exactly and the shared chrome paints the backdrop: dark in dark mode,
+        // light in light mode, with the keycap following the same scheme.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .popupHUDChrome()
+        .popupHUDChrome(followsSystemAppearance: true)
         // Right-to-left hosts get the SwiftUI environment flip so the keycap lands on the leading
         // side of the suggestion text, mirroring how RTL languages read.
         .environment(\.layoutDirection, layout.isRightToLeft ? .rightToLeft : .leftToRight)

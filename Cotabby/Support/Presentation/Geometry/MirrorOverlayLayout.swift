@@ -16,27 +16,34 @@ struct MirrorOverlayLayout: Equatable {
     /// Final panel frame in screen coordinates. The caller passes this directly to `NSPanel.setFrame`.
     let panelFrame: CGRect
 
-    /// Fixed font size for the suggestion text. Mirror mode deliberately ignores the caret-derived
-    /// font sizing used by inline ghost text. The whole reason we are in mirror mode is that the
-    /// caret rect (and therefore its height) is untrustworthy, so deriving font size from it would
-    /// just propagate the same unreliable signal into the UI.
-    let fontSize: CGFloat
+    /// The face the card draws in, the user's bold and italic applied: the host's own face when the
+    /// caller resolved it (a trusted caret), so the repeated text before the caret sits under the
+    /// host's letters, else the system face at a fixed size. The caret-derived size of the inline
+    /// ghost is not used on its own: an estimated caret's height is often why the card is up.
+    let font: NSFont
+
+    var fontSize: CGFloat { font.pointSize }
+
+    /// The end of the caret's line repeated before the suggestion, ellipsis included, so the card
+    /// shows what the suggestion continues (`caretContext(before:)`); empty when there is none or
+    /// the card cannot sit under it.
+    let caretContext: String
 
     /// The suggestion to render. Whitespace collapsed for single-line display.
     let suggestionText: String
 
-    /// The leading run of `suggestionText` that the next accept-word keypress will insert, so the
-    /// card can highlight it as the word being completed. Always a prefix of `suggestionText` (empty
-    /// when there is nothing to highlight) so the renderer can split safely on its length.
+    /// The leading run of `suggestionText` that the next accept-word keypress will insert, which the
+    /// card underlines like the inline ghost does. Always a prefix of `suggestionText` (empty when
+    /// there is nothing to mark) so the renderer can split safely on its length.
     let highlightedPrefix: String
 
     /// Reading direction of the host text. `MirrorOverlayView` flips its layout direction from it,
     /// so the keycap lands on the leading side of the suggestion the way an RTL reader expects.
     let isRightToLeft: Bool
 
-    /// The user's bold/italic suggestion style (Settings → Appearance). Carried here, rather than
-    /// passed to the view separately, because the card's width is measured in the styled face: a
-    /// bold suggestion measured as regular would be cut short by the trailing ellipsis.
+    /// The user's bold/italic suggestion style (Settings → Appearance), already applied to `font`:
+    /// the card's width is measured in the styled face, and a bold suggestion measured as regular
+    /// would be cut short by the trailing ellipsis.
     let isBold: Bool
     let isItalic: Bool
 
@@ -56,6 +63,13 @@ struct MirrorOverlayLayout: Equatable {
         /// the `.padding` on `MirrorOverlayView`, since the card fills this computed panel frame.
         static let horizontalPadding: CGFloat = 10
         static let verticalPadding: CGFloat = 4
+
+        /// Most of the caret's line the card repeats: two words, or six characters of a script
+        /// written without spaces. Enough to see what the suggestion continues without turning the
+        /// card into a second copy of the line.
+        static let contextWords = 2
+        static let contextSpacelessCharacters = 6
+        static let contextMaximumCharacters = 24
 
         /// Estimated keycap pill width (matches GhostKeycap's roughly 28pt label + spacing). Used to
         /// reserve room for the acceptance hint when computing card width.
@@ -84,24 +98,32 @@ struct MirrorOverlayLayout: Equatable {
         showsAcceptanceHint: Bool,
         sizeMultiplier: CGFloat = 1,
         hostFontSize: CGFloat? = nil,
+        hostFont: NSFont? = nil,
         isBold: Bool = false,
         isItalic: Bool = false,
         reason: CompletionRenderMode.MirrorReason
     ) -> MirrorOverlayLayout {
         let normalizedSuggestion = normalizedDisplayText(suggestion)
         let highlightedPrefix = highlightedAcceptancePrefix(in: normalizedSuggestion)
+        // The repeated text needs the card's text to start at the caret on the caret's own line, so
+        // a card centered under the field, or a right-to-left line, shows the suggestion alone.
+        let caretContext = geometry.caretRect.describesCaretLine && !geometry.isRightToLeft
+            ? caretContext(before: (geometry.lineTextBeforeCaret ?? "") + geometry.pendingInsertion)
+            : ""
         // Mirror mode's font is fixed (the caret height is untrustworthy here), but the user's
         // "Ghost Text Size" knob still scales it so suggestions stay one consistent size across both
         // display modes. The shared legibility floor guards a low multiplier; the keycap pill keeps
         // its own fixed size, so its width reservation below is intentionally left unscaled.
         // With Match Original Text Size on, the host's reported size replaces the fixed one (the
         // caret height is what is untrustworthy here, not a size the host states outright).
+        // A resolved host face already carries the multiplier and the user's size limits.
         let baseFontSize = hostFontSize.flatMap { $0 > 0 && $0.isFinite ? $0 : nil } ?? Metrics.fontSize
         let scaledFontSize = max(Metrics.absoluteMinimumFontSize, baseFontSize * sizeMultiplier)
-        let measuredTextWidth = measuredWidth(
-            of: normalizedSuggestion, highlightedPrefix: highlightedPrefix,
-            fontSize: scaledFontSize, isBold: isBold, isItalic: isItalic
+        let font = GhostFontStyler.styled(
+            hostFont ?? NSFont.systemFont(ofSize: scaledFontSize), bold: isBold, italic: isItalic
         )
+        let contextWidth = measuredWidth(of: caretContext, font: font)
+        let measuredTextWidth = contextWidth + measuredWidth(of: normalizedSuggestion, font: font)
         let keycapReservation = showsAcceptanceHint ? Metrics.keycapReservation : 0
 
         // Reserve the keycap on top of the measured text width so the panel follows the actual
@@ -110,7 +132,7 @@ struct MirrorOverlayLayout: Equatable {
         let textContentWidth = min(textBudget, measuredTextWidth)
         let contentWidth = textContentWidth + keycapReservation
         let cardWidth = contentWidth + (Metrics.horizontalPadding * 2)
-        let cardHeight = ceil(scaledFontSize * 1.6) + (Metrics.verticalPadding * 2)
+        let cardHeight = ceil(font.pointSize * 1.6) + (Metrics.verticalPadding * 2)
 
         // An uncalibrated line is the one anchor no reason may trust: the popup reason only says why
         // the card is up ("Always Popup" shows it for a layout-estimated caret too), not how good
@@ -118,7 +140,8 @@ struct MirrorOverlayLayout: Equatable {
         let fieldToStayOutsideOf = uncalibratedEstimateField(geometry: geometry, reason: reason)
         let anchorTopY = fieldToStayOutsideOf.map { $0.minY - Metrics.anchorGap }
             ?? computeAnchorTopY(geometry: geometry)
-        var originX = computeAnchorOriginX(geometry: geometry, cardWidth: cardWidth)
+        // The repeated text reaches back left of the caret, under the text it repeats.
+        var originX = computeAnchorOriginX(geometry: geometry, cardWidth: cardWidth) - contextWidth
         // Card sits BELOW the field/caret. AppKit screen coordinates are bottom-up, so subtracting
         // the card height from the anchor's bottom edge places the card just under the anchor line.
         var originY = anchorTopY - cardHeight
@@ -151,7 +174,8 @@ struct MirrorOverlayLayout: Equatable {
 
         return MirrorOverlayLayout(
             panelFrame: panelFrame,
-            fontSize: scaledFontSize,
+            font: font,
+            caretContext: caretContext,
             suggestionText: normalizedSuggestion,
             highlightedPrefix: highlightedPrefix,
             isRightToLeft: geometry.isRightToLeft,
@@ -264,6 +288,55 @@ struct MirrorOverlayLayout: Equatable {
         return suggestionText.hasPrefix(chunk) ? chunk : ""
     }
 
+    /// The end of the caret's line the card repeats before the suggestion: the word being typed and
+    /// the one before it (whatever space follows them included), or for text written without
+    /// spaces its last few characters (up to the space or Latin word before them), behind an ellipsis when earlier text on the line is left
+    /// out. A stretch longer than the cap keeps only its end. Empty when the line holds no text.
+    static func caretContext(before lineText: String) -> String {
+        let line = lineText.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last ?? ""
+        guard line.contains(where: { !$0.isWhitespace }) else { return "" }
+        var start = line.endIndex
+        if let last = line.last(where: { !$0.isWhitespace }), isSpacelessScript(last) {
+            var taken = 0
+            while start > line.startIndex, taken < Metrics.contextSpacelessCharacters {
+                let previous = line.index(before: start)
+                let character = line[previous]
+                // Stop at the space or the Latin word before the run, not partway into it.
+                if taken > 0, character.isWhitespace || !isSpacelessScript(character) { break }
+                if !character.isWhitespace { taken += 1 }
+                start = previous
+            }
+            // A run that starts at a comma or full stop reads better from the word after it.
+            while start < line.endIndex, line[start].isPunctuation || line[start].isWhitespace,
+                  line[line.index(after: start)...].contains(where: { !$0.isWhitespace && !$0.isPunctuation }) {
+                start = line.index(after: start)
+            }
+        } else {
+            for _ in 0..<Metrics.contextWords {
+                while start > line.startIndex, line[line.index(before: start)].isWhitespace {
+                    start = line.index(before: start)
+                }
+                while start > line.startIndex, !line[line.index(before: start)].isWhitespace {
+                    start = line.index(before: start)
+                }
+            }
+        }
+        var context = line[start...]
+        if context.count > Metrics.contextMaximumCharacters {
+            context = context.suffix(Metrics.contextMaximumCharacters)
+        }
+        let leftOut = line[..<context.startIndex].contains { !$0.isWhitespace }
+        return (leftOut ? "\u{2026}" : "") + context
+    }
+
+    /// A character of a script written without spaces, or the full-width punctuation it uses
+    /// ("，", "。"), which would otherwise send a Chinese line down the two-word path.
+    private static func isSpacelessScript(_ character: Character) -> Bool {
+        if SuggestionUnits.isSpaceless(character) { return true }
+        guard let scalar = character.unicodeScalars.first else { return false }
+        return (0x3000...0x303F).contains(scalar.value) || (0xFF00...0xFFEF).contains(scalar.value)
+    }
+
     /// Collapses internal whitespace and trims edges so the card never renders a multi-line block.
     /// Mirror mode is single-line by design — the inline ghost is what handles multi-line wrapping.
     private static func normalizedDisplayText(_ text: String) -> String {
@@ -273,23 +346,10 @@ struct MirrorOverlayLayout: Equatable {
         return collapsed
     }
 
-    /// Width of the card's text drawn the way `MirrorOverlayView` draws it: the system face with the
-    /// user's bold and italic, and the highlighted next-accept prefix a weight heavier (semibold, or
-    /// heavy when the suggestion is bold). Measuring the prefix at the base weight under-reserved the
-    /// card and truncated the end of the suggestion near its width limit.
-    static func measuredWidth(
-        of text: String, highlightedPrefix: String, fontSize: CGFloat, isBold: Bool, isItalic: Bool
-    ) -> CGFloat {
-        let base = GhostFontStyler.styled(NSFont.systemFont(ofSize: fontSize), bold: isBold, italic: isItalic)
-        let highlight = GhostFontStyler.styled(
-            NSFont.systemFont(ofSize: fontSize, weight: isBold ? .heavy : .semibold), bold: false, italic: isItalic
-        )
-        let measured = NSMutableAttributedString(string: text, attributes: [.font: base])
-        if !highlightedPrefix.isEmpty, text.hasPrefix(highlightedPrefix) {
-            measured.addAttribute(
-                .font, value: highlight, range: NSRange(location: 0, length: (highlightedPrefix as NSString).length)
-            )
-        }
-        return measured.size().width
+    /// Width of `text` in the card's face, the way `MirrorOverlayView` draws it. The next-Tab
+    /// underline does not change the width.
+    static func measuredWidth(of text: String, font: NSFont) -> CGFloat {
+        guard !text.isEmpty else { return 0 }
+        return ceil(NSAttributedString(string: text, attributes: [.font: font]).size().width)
     }
 }

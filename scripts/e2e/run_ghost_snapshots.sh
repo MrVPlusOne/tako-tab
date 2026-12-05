@@ -17,6 +17,8 @@
 #   GHOST_SNAPSHOT_LABEL=<name>        file name prefix (default: the target's last name component)
 #   GHOST_SNAPSHOT_FIELD_HINT=<text>   placeholder text of the field to focus if focus is elsewhere
 #   GHOST_SNAPSHOT_CLOSE_TITLE=<text>  close the front window at the end when its title has this text
+#   GHOST_SNAPSHOT_TRAILING=<text>     typed first and left after the caret, so each phrase is typed
+#                                      mid-line and Cotabby shows its card (the popover) instead
 #   GHOST_SNAPSHOT_OUT=<dir>           default ~/tmp/cotabby-ghost-snapshots
 #   GHOST_SNAPSHOT_DEBUG=1             launch with -cotabby-debug, so ~/Library/Logs/Tako Tab/cotabby.jsonl
 #                                      records each ghost's font, size and caret (overlay-present)
@@ -62,7 +64,8 @@ sleep 4
 open -W -n --env GHOST_E2E_TRACE="$trace" --env GHOST_SNAPSHOT_DIR="$out" --env GHOST_SNAPSHOT_TARGET="$target" \
     --env GHOST_SNAPSHOT_PHRASES="$phrases" --env GHOST_SNAPSHOT_LABEL="$label" \
     ${GHOST_SNAPSHOT_FIELD_HINT:+--env GHOST_SNAPSHOT_FIELD_HINT="$GHOST_SNAPSHOT_FIELD_HINT"} \
-    ${GHOST_SNAPSHOT_CLOSE_TITLE:+--env GHOST_SNAPSHOT_CLOSE_TITLE="$GHOST_SNAPSHOT_CLOSE_TITLE"} "$e2e_app"
+    ${GHOST_SNAPSHOT_CLOSE_TITLE:+--env GHOST_SNAPSHOT_CLOSE_TITLE="$GHOST_SNAPSHOT_CLOSE_TITLE"} \
+    ${GHOST_SNAPSHOT_TRAILING:+--env GHOST_SNAPSHOT_TRAILING="$GHOST_SNAPSHOT_TRAILING"} "$e2e_app"
 
 cat "$out/$label-run.txt"
 ls "$out" | grep "^$label-.*\.png$" | wc -l | xargs echo "pictures:"

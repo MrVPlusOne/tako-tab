@@ -861,6 +861,7 @@ extension SuggestionCoordinator {
             isSingleLineField: context.isSingleLineField,
             elementFrameRect: context.elementFrameRect,
             lineTextBeforeCaret: GhostCaretRefinement.paragraphTextBeforeCaret(in: context.precedingText),
+            pendingInsertion: pendingInsertion,
             wrappedRun: context.observedContentEdges?.wrappedRun,
             observedContentEdges: context.observedContentEdges,
             isCaretLineVerticallyUncalibrated: anchor.isCaretLineVerticallyUncalibrated
