@@ -538,7 +538,7 @@ struct FocusSnapshotResolver {
                 )
             )
         }
-        return Self.mergingCaretAdvanceSample(measured, sample: caretAdvanceSample)
+        return Self.mergingCaretAdvanceSample(measured, sample: caretAdvanceSample, earlySample: caretAdvanceSamples.earlySample)
     }
 
     /// Whether this poll's caret is a measured glyph position, the only kind a width sample may be
@@ -581,9 +581,25 @@ struct FocusSnapshotResolver {
     }
 
     /// The probe's own width sample outranks the caret's: it is one query of the host's layout.
-    /// Only a host that answered none gets the sample measured from its caret.
-    static func mergingCaretAdvanceSample(_ metrics: HostTextMetrics?, sample: CaretAdvanceSampler.Sample?) -> HostTextMetrics? {
-        guard metrics?.sampleText == nil, let sample else { return metrics }
+    /// Only a host that answered none gets the sample measured from its caret, and until that sample
+    /// is long enough, its early part (`CaretAdvanceSampler.earlySample`).
+    static func mergingCaretAdvanceSample(
+        _ metrics: HostTextMetrics?,
+        sample: CaretAdvanceSampler.Sample?,
+        earlySample: CaretAdvanceSampler.Sample? = nil
+    ) -> HostTextMetrics? {
+        guard metrics?.sampleText == nil else { return metrics }
+        guard let sample else {
+            guard let earlySample else { return metrics }
+            return HostTextMetrics(
+                lineRect: metrics?.lineRect,
+                linePitch: metrics?.linePitch,
+                lineRectIsFromTextMarkers: metrics?.lineRectIsFromTextMarkers ?? false,
+                linePitchIsFromParagraphBox: metrics?.linePitchIsFromParagraphBox ?? false,
+                earlySampleText: earlySample.text,
+                earlySampleWidth: earlySample.width
+            )
+        }
         return HostTextMetrics(
             sampleText: sample.text,
             sampleWidth: sample.width,

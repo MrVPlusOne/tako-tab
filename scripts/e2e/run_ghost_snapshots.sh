@@ -18,6 +18,8 @@
 #   GHOST_SNAPSHOT_FIELD_HINT=<text>   placeholder text of the field to focus if focus is elsewhere
 #   GHOST_SNAPSHOT_CLOSE_TITLE=<text>  close the front window at the end when its title has this text
 #   GHOST_SNAPSHOT_OUT=<dir>           default ~/tmp/cotabby-ghost-snapshots
+#   GHOST_SNAPSHOT_DEBUG=1             launch with -cotabby-debug, so ~/Library/Logs/Tako Tab/cotabby.jsonl
+#                                      records each ghost's font, size and caret (overlay-present)
 #   COTABBY_APP=<path>                 the Tako Tab.app to picture (default: the running one)
 set -euo pipefail
 
@@ -44,13 +46,16 @@ mkdir -p "$out"
 restart() {
     pkill -x 'Tako Tab' || true
     while pgrep -x 'Tako Tab' >/dev/null; do sleep 0.2; done
-    open "$@"
+    # Launch Services can refuse a relaunch that follows a quit too closely (-600); retry once.
+    open "$@" || { sleep 1; open "$@"; }
 }
 
 trace="$out/ghost-trace.jsonl"
 : > "$trace"
+debug_args=()
+[[ "${GHOST_SNAPSHOT_DEBUG:-}" == 1 ]] && debug_args=(-cotabby-debug)
 restart --env COTABBY_GHOST_TRACE="$trace" --env COTABBY_GHOST_SNAPSHOT_DIR="$out" "$app" \
-    --args -cotabbyTypingHistoryRecordingEnabled NO
+    --args -cotabbyTypingHistoryRecordingEnabled NO ${debug_args[@]+"${debug_args[@]}"}
 trap 'restart "${previous_app:-$app}"' EXIT
 sleep 4
 

@@ -144,6 +144,59 @@ final class GhostFontResolverTests: XCTestCase {
         XCTAssertEqual(GhostFontResolver.width(of: sample, font: resolution.font) / hostWidth, 1, accuracy: 0.01)
     }
 
+    /// Measured 2026-12-05 in Safari, GitHub's Copilot box at 115%: no style, a 23pt caret (the
+    /// CSS line box) on text painted at 18.4. The box alone guessed 19.5; the caret's advance over
+    /// the first few characters brings the guess to the host's size before any full sample exists.
+    func testAnEarlyCaretAdvanceSizesTheCaretBoxGuess() {
+        let boxOnly = resolve(style: nil, caretBoxHeight: 23, renderer: .webEngine)
+        XCTAssertEqual(boxOnly.font.pointSize, 19.5, accuracy: 0.01)
+        let early = "You get"
+        let hostWidth = GhostFontResolver.width(of: early, font: NSFont.systemFont(ofSize: 18.4))
+        let resolution = resolve(
+            style: nil,
+            metrics: HostTextMetrics(earlySampleText: early, earlySampleWidth: hostWidth),
+            caretBoxHeight: 23,
+            renderer: .webEngine
+        )
+        // Still a guess: nothing that trusts a measured size may take it as one.
+        XCTAssertEqual(resolution.provenance, .caretDerived)
+        XCTAssertEqual(GhostFontResolver.width(of: early, font: resolution.font) / hostWidth, 1, accuracy: 0.01)
+        XCTAssertLessThan(resolution.font.pointSize, 18.7)
+    }
+
+    /// The early advance is held to the same bound as a full sample: one that far from the box's
+    /// face describes another face (a Menlo textarea), not another size.
+    func testAnEarlyCaretAdvanceFromAnotherFaceLeavesTheCaretBoxGuess() throws {
+        let early = "it is still"
+        let boxOnly = resolve(style: nil, caretBoxHeight: 18, renderer: .webEngine)
+        let hostWidth = GhostFontResolver.width(of: early, font: try XCTUnwrap(NSFont(name: "Menlo-Regular", size: 14.3)))
+        XCTAssertGreaterThan(hostWidth / GhostFontResolver.width(of: early, font: boxOnly.font), 1.15, "a face apart, not a size")
+        let resolution = resolve(
+            style: nil,
+            metrics: HostTextMetrics(earlySampleText: early, earlySampleWidth: hostWidth),
+            caretBoxHeight: 18,
+            renderer: .webEngine
+        )
+        XCTAssertEqual(resolution.provenance, .caretDerived)
+        XCTAssertEqual(resolution.font.pointSize, boxOnly.font.pointSize, accuracy: 0.01)
+    }
+
+    /// A full sample, once there is one, is what calibrates the box (`caretDerivedCalibrated`).
+    func testAFullSampleOutranksTheEarlyAdvance() {
+        let sample = "You get auto complete"
+        let hostWidth = GhostFontResolver.width(of: sample, font: NSFont.systemFont(ofSize: 18.4))
+        let resolution = resolve(
+            style: nil,
+            metrics: HostTextMetrics(
+                sampleText: sample, sampleWidth: hostWidth, earlySampleText: "You", earlySampleWidth: hostWidth
+            ),
+            caretBoxHeight: 23,
+            renderer: .webEngine
+        )
+        XCTAssertEqual(resolution.provenance, .caretDerivedCalibrated)
+        XCTAssertEqual(GhostFontResolver.width(of: sample, font: resolution.font) / hostWidth, 1, accuracy: 0.01)
+    }
+
     /// The monospaced system face names its family ".AppleSystemUIFontMonospaced"; read as a dotted
     /// system name it became the proportional face, so a field that matched it failed every later
     /// sample in it (a Menlo textarea in Chrome, 2026-09-11, then settled on SF scaled to 17.2).

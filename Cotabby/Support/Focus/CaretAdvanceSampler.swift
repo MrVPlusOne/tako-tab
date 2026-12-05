@@ -77,6 +77,9 @@ nonisolated struct CaretAdvanceSampler: Equatable, Sendable {
     /// Characters a sample needs before it is worth scaling a face to: Chromium rounds caret boxes
     /// to whole pixels, so a sample this long carries at most about a percent of rounding.
     static let minimumLength = 12
+    /// Characters an early sample needs (see `earlySample`): a few words' worth, whose whole-pixel
+    /// rounding is a few percent, still far closer than a size guessed from the caret's box.
+    static let earlyMinimumLength = 4
     /// Newest characters kept; older chunks fall off the front.
     static let maximumLength = 32
     /// Most characters one poll may add before the change is not typing (a paste, an autocorrect).
@@ -120,9 +123,21 @@ nonisolated struct CaretAdvanceSampler: Equatable, Sendable {
     /// The current sample, or nil until enough same-line typing has been seen. Chunks that end in
     /// whitespace are left off its end (their advance may still be pending), never off its front.
     var sample: Sample? {
+        sample(minimumLength: Self.minimumLength)
+    }
+
+    /// The sample from `earlyMinimumLength` characters on, before it is long enough to judge a face
+    /// by. Only a size guessed from the caret's box may be scaled to it: in Safari the caret box is
+    /// the CSS line box, so the guess runs as large as the page's line-height (GitHub's Copilot
+    /// box, 2026-12-05: 19.5pt guessed from a 23pt caret for text painted at 18.4).
+    var earlySample: Sample? {
+        sample(minimumLength: Self.earlyMinimumLength)
+    }
+
+    private func sample(minimumLength: Int) -> Sample? {
         let usable = chunks.reversed().drop(while: { $0.text.last?.isWhitespace == true }).reversed()
         let text = usable.map(\.text).joined()
-        guard text.count >= Self.minimumLength else { return nil }
+        guard text.count >= minimumLength else { return nil }
         return Sample(text: text, width: usable.reduce(0) { $0 + $1.width })
     }
 

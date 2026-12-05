@@ -49,6 +49,18 @@ final class CaretAdvanceSamplerTests: XCTestCase {
         XCTAssertEqual(sampler.sample?.text, "the user wri")
     }
 
+    /// The early sample (for sizing a caret-box guess only) starts at four characters; the full
+    /// sample still waits for twelve.
+    func testTheEarlySampleStartsBeforeTheFullOne() {
+        var sampler = CaretAdvanceSampler()
+        _ = typed("the", after: "as", from: 500, advance: 7.5, into: &sampler)
+        XCTAssertNil(sampler.earlySample, "three characters are too few even for a guess")
+        _ = typed(" u", after: "asthe", from: 500 + 7.5 * 3, advance: 7.5, into: &sampler)
+        XCTAssertEqual(sampler.earlySample?.text, "the u")
+        XCTAssertEqual(sampler.earlySample?.width ?? 0, 7.5 * 5, accuracy: 0.001)
+        XCTAssertNil(sampler.sample)
+    }
+
     func testASampleNeverEndsOnASpaceBecauseALineEndSpaceMayHang() {
         var sampler = CaretAdvanceSampler()
         let x = typed("the user writes", after: "as", from: 500, advance: 7.5, into: &sampler)

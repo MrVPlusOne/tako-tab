@@ -255,6 +255,11 @@ nonisolated struct HostTextMetrics: Equatable, Sendable {
     /// that box out to whole points, 24 for a 23.1pt line at 110% (2026-09-11), so a pitch the host
     /// style measured between lines outranks it, and it is never remembered in that one's place.
     let linePitchIsFromParagraphBox: Bool
+    /// The caret's advance over fewer characters than a width sample needs
+    /// (`CaretAdvanceSampler.earlySample`), while there is no `sampleText`. Too short to judge a
+    /// face by; `GhostFontResolver` only scales a size guessed from the caret box to it.
+    let earlySampleText: String?
+    let earlySampleWidth: CGFloat?
 
     init(
         sampleText: String? = nil,
@@ -262,7 +267,9 @@ nonisolated struct HostTextMetrics: Equatable, Sendable {
         lineRect: CGRect? = nil,
         linePitch: CGFloat? = nil,
         lineRectIsFromTextMarkers: Bool = false,
-        linePitchIsFromParagraphBox: Bool = false
+        linePitchIsFromParagraphBox: Bool = false,
+        earlySampleText: String? = nil,
+        earlySampleWidth: CGFloat? = nil
     ) {
         self.sampleText = sampleText
         self.sampleWidth = sampleWidth
@@ -270,10 +277,12 @@ nonisolated struct HostTextMetrics: Equatable, Sendable {
         self.linePitch = linePitch
         self.lineRectIsFromTextMarkers = lineRectIsFromTextMarkers
         self.linePitchIsFromParagraphBox = linePitchIsFromParagraphBox
+        self.earlySampleText = earlySampleText
+        self.earlySampleWidth = earlySampleWidth
     }
 
     var isEmpty: Bool {
-        sampleText == nil && lineRect == nil && linePitch == nil
+        sampleText == nil && lineRect == nil && linePitch == nil && earlySampleText == nil
     }
 }
 

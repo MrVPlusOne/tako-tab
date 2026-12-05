@@ -295,7 +295,7 @@ enum GhostFontResolver {
         let derived = resized(face, to: solvedSize)
         guard let sample = input.hostMetrics?.sampleText, let sampleWidth = input.hostMetrics?.sampleWidth,
               sampleWidth > 0, !sample.isEmpty else {
-            return Resolution(font: derived, provenance: .caretDerived, widthAgreement: 1)
+            return earlyCalibrated(derived, input)
         }
         let calibrated = Self.scaled(derived, toSample: sample, width: sampleWidth)
         // A sample this far from the caret box's face is another face, not another size: scaled to
@@ -307,6 +307,25 @@ enum GhostFontResolver {
             return Resolution(font: derived, provenance: .caretDerived, widthAgreement: widthAgreement(of: derived, input))
         }
         return Resolution(font: calibrated, provenance: .caretDerivedCalibrated, widthAgreement: widthAgreement(of: calibrated, input))
+    }
+
+    /// The caret box's size scaled to the caret's early advance (`HostTextMetrics.earlySampleText`),
+    /// when there is one and it stays within `maximumCaretBoxScale` of the box. A web engine's caret
+    /// box is not always the glyph box: Safari's spans the CSS line box, so GitHub's Copilot box (a
+    /// 23pt caret on text painted at 18.4) got 19.5pt ghosts until a pixel match landed, and longer
+    /// if none did. A few characters of the host's own advance are within a few percent. The result
+    /// keeps `.caretDerived`: the size is still not measured well enough for anything that trusts a
+    /// measured size (the pixel match's size search, the face memory).
+    private static func earlyCalibrated(_ derived: NSFont, _ input: Input) -> Resolution {
+        guard let sample = input.hostMetrics?.earlySampleText, let sampleWidth = input.hostMetrics?.earlySampleWidth,
+              sampleWidth > 0, !sample.isEmpty else {
+            return Resolution(font: derived, provenance: .caretDerived, widthAgreement: 1)
+        }
+        let calibrated = Self.scaled(derived, toSample: sample, width: sampleWidth)
+        guard maximumCaretBoxScale.contains(calibrated.pointSize / max(derived.pointSize, 0.01)) else {
+            return Resolution(font: derived, provenance: .caretDerived, widthAgreement: 1)
+        }
+        return Resolution(font: calibrated, provenance: .caretDerived, widthAgreement: 1)
     }
 
     /// How far a width sample may rescale the face solved from a caret box (see

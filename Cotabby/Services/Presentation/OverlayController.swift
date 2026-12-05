@@ -993,6 +993,7 @@ final class OverlayController: SuggestionOverlayControlling {
             "panel_w": .stringConvertible(Double(panelFrame.width)),
             "panel_h": .stringConvertible(Double(panelFrame.height)),
             "has_width_sample": .stringConvertible(session.geometry.hostTextMetrics?.sampleWidth != nil),
+            "has_early_sample": .stringConvertible(session.geometry.hostTextMetrics?.earlySampleWidth != nil),
             "line_pitch": .stringConvertible(Double(session.geometry.hostTextMetrics?.linePitch ?? 0)),
             // The pitch the rows were actually laid out at (measured, remembered, or the caret box).
             "row_pitch": .stringConvertible(Double(

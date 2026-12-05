@@ -32,6 +32,12 @@ final class CaretAdvanceSampleStore {
         return sample
     }
 
+    /// The current field's early sample (`CaretAdvanceSampler.earlySample`) after the last poll fed
+    /// to `sample(forKey:observation:)`.
+    var earlySample: CaretAdvanceSampler.Sample? {
+        entry.sampler.earlySample
+    }
+
     /// Debug-only record of each changed observation and the sample after it. It is the evidence
     /// for how a host orders its updates: whether the caret box moves before or after the
     /// keystroke's text is published decides how a width sample pairs characters with advances.

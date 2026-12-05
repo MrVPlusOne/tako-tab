@@ -390,4 +390,28 @@ final class CaretMeasuresGlyphsTests: XCTestCase {
         }
         XCTAssertFalse(FocusSnapshotResolver.caretMeasuresGlyphs(quality: .estimated, sourceDetail: nil))
     }
+
+    /// A host that answers no width query gets the caret's early advance while its full sample is
+    /// still too short; the full sample replaces it, and the probe's own sample outranks both.
+    func testTheEarlyCaretAdvanceFillsInOnlyWhileNothingLongerExists() throws {
+        let line = CGRect(x: 10, y: 10, width: 300, height: 23)
+        let early = CaretAdvanceSampler.Sample(text: "You get", width: 61)
+        let full = CaretAdvanceSampler.Sample(text: "You get auto", width: 103)
+
+        let onlyEarly = try XCTUnwrap(FocusSnapshotResolver.mergingCaretAdvanceSample(
+            HostTextMetrics(lineRect: line), sample: nil, earlySample: early
+        ))
+        XCTAssertNil(onlyEarly.sampleText)
+        XCTAssertEqual(onlyEarly.earlySampleText, "You get")
+        XCTAssertEqual(onlyEarly.lineRect, line)
+
+        let withFull = try XCTUnwrap(FocusSnapshotResolver.mergingCaretAdvanceSample(
+            HostTextMetrics(lineRect: line), sample: full, earlySample: early
+        ))
+        XCTAssertEqual(withFull.sampleText, "You get auto")
+        XCTAssertNil(withFull.earlySampleText)
+
+        let probed = HostTextMetrics(sampleText: "You get auto complete", sampleWidth: 184)
+        XCTAssertEqual(FocusSnapshotResolver.mergingCaretAdvanceSample(probed, sample: full, earlySample: early), probed)
+    }
 }
