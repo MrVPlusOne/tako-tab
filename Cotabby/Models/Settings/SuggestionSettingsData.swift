@@ -10,7 +10,7 @@ struct SuggestionGeneralSettings: Equatable {
     var pauseState: SuggestionPauseState?
     var disabledAppRules: [DisabledApplicationRule]
     var suggestInIntegratedTerminals: Bool
-    var isPerformanceTrackingEnabled: Bool
+    var isDebugRecordingEnabled: Bool
     /// Whether suggestions pause while Low Power Mode is active.
     var isLowPowerModeAutoDisableEnabled: Bool
 }
@@ -150,7 +150,7 @@ extension SuggestionSettingsData {
 
     var suggestInIntegratedTerminals: Bool { general.suggestInIntegratedTerminals }
 
-    var isPerformanceTrackingEnabled: Bool { general.isPerformanceTrackingEnabled }
+    var isDebugRecordingEnabled: Bool { general.isDebugRecordingEnabled }
 
     var isLowPowerModeAutoDisableEnabled: Bool { general.isLowPowerModeAutoDisableEnabled }
 

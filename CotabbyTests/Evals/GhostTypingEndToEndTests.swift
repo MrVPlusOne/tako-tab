@@ -15,7 +15,7 @@ import XCTest
 ///
 /// Opt-in. Run `-only-testing:CotabbyTests/GhostTypingEndToEndTests` with
 /// `TEST_RUNNER_COTABBY_GHOST_E2E_MODEL=<gguf>`, and optionally `..._TOKEN_LIMIT` (default 6),
-/// `..._STREAM=1` (stream while generating), `..._CUTOFF=1` (certainty cutoff on), `..._KEY_MS` (between keys, default 90), `..._PHRASES=<n>` and `..._OUT=<report.json>`. Use a
+/// `..._STREAM=1` (stream while generating), `..._KEY_MS` (between keys, default 90), `..._PHRASES=<n>` and `..._OUT=<report.json>`. Use a
 /// Release build: Debug decodes too slowly to type against.
 @MainActor
 final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
@@ -49,10 +49,6 @@ final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
             // The app answers from typing history before the model, as it does in the user's app.
             generationEngine: TypingHistoryPhraseEngine(wrapping: engine, history: ScenarioHistory(), engineKind: { .llamaOpenSource })
         ))
-        // The menu's certainty cutoff, off unless asked for (the user has it off).
-        rig.coordinator.userDefaults.set(
-            environment["COTABBY_GHOST_E2E_CUTOFF"] == "1", forKey: LlamaSuggestionEngine.certaintyCutoffEnabledKey
-        )
         rig.visualContext.excerptValue = "Notes from Thursday's sync. Onboarding flow launch checklist: welcome screen copy, analytics events."
         let field = SimulatedGhostField(rig: rig, text: GhostTypingScenario.prefill)
         let phraseLimit = environment["COTABBY_GHOST_E2E_PHRASES"].flatMap(Int.init)

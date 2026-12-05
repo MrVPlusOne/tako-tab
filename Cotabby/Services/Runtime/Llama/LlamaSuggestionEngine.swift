@@ -36,42 +36,6 @@ final class LlamaSuggestionEngine {
     static let confidenceFloorOverrideKey = "cotabbyConfidenceFloorOverride"
     static let argmaxStopDisabledKey = "cotabbyArgmaxStopDisabled"
 
-    /// Shipped certainty cutoff (see `SuggestionWindow`): the ghost ends before the word that would
-    /// make what it shows, counted from the caret, less than this likely; the first word always
-    /// shows. As a decode stop on the phrase benchmark (Qwen3.5 4B, 140 English sentences with
-    /// screen text) the same floor cut ghosts from 5.5 to 1.7 words and raised the share that is
-    /// right in full from 9% to 42%. With the cutoff off the ghost shows the whole token limit.
-    static let defaultSequenceProbabilityFloor = 0.2
-    static let sequenceProbabilityFloorOverrideKey = "cotabbySequenceProbabilityFloor"
-    /// The menu's "Certainty cutoff" switch; the floor keeps its value while the cutoff is off.
-    static let certaintyCutoffEnabledKey = "cotabbyCertaintyCutoffEnabled"
-
-    /// The completion log (menu: "Record completions", on by default) needs each generation's
-    /// token trace; the per-token probabilities it reads cost two vocabulary passes per token.
-    static let recordsCompletionsKey = "cotabbyRecordCompletions"
-
-    static func resolvedRecordsCompletions(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: recordsCompletionsKey) as? Bool ?? true
-    }
-
-    /// Whether the certainty cutoff is on: off unless switched on (Jiayi, Dec 4: the ghost shows
-    /// the whole token limit by default). Before the switch existed a saved floor above zero meant
-    /// on, so an install that set one and never used the switch keeps it.
-    static func resolvedCertaintyCutoffEnabled(_ defaults: UserDefaults = .standard) -> Bool {
-        if let enabled = defaults.object(forKey: certaintyCutoffEnabledKey) as? Bool { return enabled }
-        guard defaults.object(forKey: sequenceProbabilityFloorOverrideKey) != nil else { return false }
-        return defaults.double(forKey: sequenceProbabilityFloorOverrideKey) > 0
-    }
-
-    /// The floor in force: zero while the cutoff is off, else the saved floor (the default when none
-    /// above zero is saved).
-    static func resolvedSequenceProbabilityFloor(_ defaults: UserDefaults = .standard) -> Double {
-        guard resolvedCertaintyCutoffEnabled(defaults) else { return 0 }
-        // A probability: a stray percentage (20 for 0.2) would otherwise hide every word but one.
-        let floor = defaults.double(forKey: sequenceProbabilityFloorOverrideKey)
-        return floor.isFinite && floor > 0 ? min(floor, 0.95) : defaultSequenceProbabilityFloor
-    }
-
     static func resolvedConfidenceFloor(_ defaults: UserDefaults = .standard) -> Double {
         guard defaults.object(forKey: confidenceFloorOverrideKey) != nil else {
             return defaultConfidenceFloor
@@ -371,8 +335,9 @@ final class LlamaSuggestionEngine {
                 trailingText: request.context.trailingText
             ),
             confidenceFloor: resolvedConfidenceFloor(),
-            sequenceProbabilityFloor: resolvedSequenceProbabilityFloor(),
-            recordsTrace: resolvedRecordsCompletions(),
+            // The completion log needs each generation's token trace; the per-token probabilities
+            // it reads cost two vocabulary passes per token, so only while debug recording is on.
+            recordsTrace: CotabbyDebugOptions.isRecording(),
             stopAtArgmaxEOG: resolvedStopAtArgmaxEOG()
         )
     }

@@ -27,10 +27,6 @@ final class PhrasePredictionEvalTests: XCTestCase {
         var replayArgumentDomain = previousArgumentDomain
         replayArgumentDomain[LlamaSuggestionEngine.confidenceFloorOverrideKey] = NSNumber(value: LlamaSuggestionEngine.defaultConfidenceFloor)
         replayArgumentDomain[LlamaSuggestionEngine.argmaxStopDisabledKey] = false
-        let floor = Double(environment["COTABBY_PHRASE_SEQUENCE_PROBABILITY_FLOOR"] ?? "")
-            ?? LlamaSuggestionEngine.defaultSequenceProbabilityFloor
-        replayArgumentDomain[LlamaSuggestionEngine.sequenceProbabilityFloorOverrideKey] = NSNumber(value: floor)
-        replayArgumentDomain[LlamaSuggestionEngine.certaintyCutoffEnabledKey] = floor > 0
         defaults.setVolatileDomain(replayArgumentDomain, forName: UserDefaults.argumentDomain)
         defer { defaults.setVolatileDomain(previousArgumentDomain, forName: UserDefaults.argumentDomain) }
         let corpusURL = try options.corpusURL ?? XCTUnwrap(Bundle(for: Self.self).url(forResource: "phrase-prediction-1337", withExtension: "json"))
@@ -72,7 +68,6 @@ final class PhrasePredictionEvalTests: XCTestCase {
         configurationRecord["processors"] = String(ProcessInfo.processInfo.processorCount)
         configurationRecord["confidenceFloor"] = String(LlamaSuggestionEngine.resolvedConfidenceFloor())
         configurationRecord["stopAtArgmaxEOG"] = String(LlamaSuggestionEngine.resolvedStopAtArgmaxEOG())
-        configurationRecord["sequenceProbabilityFloor"] = String(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor())
         configurationRecord["enginePreferenceSource"] = "test-process argument domain; product defaults"
         configurationRecord["selectionSplit"] = options.split
         configurationRecord["selectionSplitSeed"] = String(options.splitSeed)
@@ -135,8 +130,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         // These developer escape hatches are read by the engine on every generation. Record and
         // verify their effective values without writing to the user's persisted preferences.
         guard configurationRecord["confidenceFloor"] == String(LlamaSuggestionEngine.resolvedConfidenceFloor()),
-              configurationRecord["stopAtArgmaxEOG"] == String(LlamaSuggestionEngine.resolvedStopAtArgmaxEOG()),
-              configurationRecord["sequenceProbabilityFloor"] == String(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor()) else {
+              configurationRecord["stopAtArgmaxEOG"] == String(LlamaSuggestionEngine.resolvedStopAtArgmaxEOG()) else {
             throw Options.invalid("Generation preferences changed during replay; rerun with stable settings")
         }
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -272,8 +266,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
             switch decision {
             case let .show(text, wordOnly):
                 // What the ghost shows of it, as a live suggestion would (`SuggestionWindow`).
-                let length = SuggestionLength(tokenLimit: settings.suggestionTokenLimit,
-                                              certaintyFloor: LlamaSuggestionEngine.resolvedSequenceProbabilityFloor())
+                let length = SuggestionLength(tokenLimit: settings.suggestionTokenLimit)
                 shown = wordOnly || text != result.text ? text : SuggestionWindow.visibleText(
                     in: text, from: 0, tokens: SuggestionToken.spans(for: text, from: result.tokens),
                     length: length, isOpen: result.reachedTokenLimit

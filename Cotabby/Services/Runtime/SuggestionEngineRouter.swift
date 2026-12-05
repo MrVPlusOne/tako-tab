@@ -140,11 +140,11 @@ final class SuggestionEngineRouter {
     }
 
     /// Persists one (timestamp, model, latency) triple into the rolling ring buffer when the
-    /// Performance pane toggle is on. The router is the right home for this seam because it is
+    /// debug recording is on. The router is the right home for this seam because it is
     /// the single point that sees a finished `SuggestionResult` and knows which engine produced
     /// it — every backend would otherwise need to take a dependency on the metrics store.
     private func recordPerformanceMetric(modelName: String, latency: TimeInterval) {
-        guard suggestionSettings.isPerformanceTrackingEnabled else { return }
+        guard suggestionSettings.isDebugRecordingEnabled else { return }
         let latencyMs = Int((latency * 1000).rounded())
         performanceMetricsStore.record(modelName: modelName, latencyMs: latencyMs)
     }

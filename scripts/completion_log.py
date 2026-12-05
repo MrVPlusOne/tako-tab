@@ -89,7 +89,7 @@ def markdown(record):
         + (f" (reread: {trace['rebuildReason']})" if trace.get("rebuildReason") else ""),
         f"- Shown: {json.dumps(record['output'].get('shown'), ensure_ascii=False)}"
         + (f" (hidden: {record['output'].get('hiddenReason')})" if record["output"].get("shown") is None else ""),
-        f"- Stop: {trace.get('stopReason', 'n/a')}, certainty floor {trace.get('certaintyFloor', 0):.0%}, "
+        f"- Stop: {trace.get('stopReason', 'n/a')}, "
         f"length {record['inputs'].get('lengthPreset') or 'n/a'}",
         f"- Tokens: {tokens}" + (f" · stopped before `{rejected['text']}` {rejected['probability']:.0%}" if rejected else ""),
         f"- Accepted: {json.dumps(record['outcome'].get('acceptedText', ''), ensure_ascii=False)}; "

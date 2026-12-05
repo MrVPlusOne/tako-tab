@@ -605,8 +605,6 @@ def run(args):
         }
         if getattr(args, "token_limit", None):
             environment["COTABBY_PHRASE_TOKEN_LIMIT"] = str(args.token_limit)
-        if getattr(args, "sequence_probability_floor", None) is not None:
-            environment["COTABBY_PHRASE_SEQUENCE_PROBABILITY_FLOOR"] = str(args.sequence_probability_floor)
         typing_artifact = host.parent / "typing.json"
         if getattr(args, "runtime_checks", False):
             environment["COTABBY_TYPING_OUTPUT"] = str(typing_artifact)
@@ -829,8 +827,6 @@ def main():
             command.add_argument("--output", type=pathlib.Path, help="New results directory; never overwrites a previous run")
             command.add_argument("--label", default="baseline")
             command.add_argument("--runtime-checks", action="store_true", help="Also verify cache restoration, cancellation and streamed typing with the selected model")
-            command.add_argument("--sequence-probability-floor", type=float,
-                                 help="Certainty cutoff: the ghost ends before the word that takes the joint probability of what it shows below this (its first word always shows); 0 turns it off; omitted uses the product default")
             command.add_argument("--skip-build", action="store_true",
                                  help="Reuse a successful CLI build only if source and app/test fingerprints still match")
     command = commands.add_parser("compare")

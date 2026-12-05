@@ -44,19 +44,14 @@ extension SuggestionCoordinator {
 
     /// A streamed partial's window. Without animated streaming it is only the first complete word,
     /// which the final result keeps, so the ghost only grows. With it the words show as they form,
-    /// up to the token limit; partials carry no token probabilities, so the final result may then
-    /// end earlier at the certainty cutoff.
+    /// up to the token limit.
     var partialLength: SuggestionLength {
         SuggestionLength(tokenLimit: settingsSnapshot.streamSuggestionsWhileGenerating ? settingsSnapshot.suggestionTokenLimit : 1)
     }
 
-    /// The configured window: the settings' token limit and the menu's certainty cutoff, read for
-    /// each new suggestion so a change applies to the next one.
+    /// The configured window: the settings' token limit.
     var suggestionLength: SuggestionLength {
-        SuggestionLength(
-            tokenLimit: settingsSnapshot.suggestionTokenLimit,
-            certaintyFloor: LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(userDefaults)
-        )
+        SuggestionLength(tokenLimit: settingsSnapshot.suggestionTokenLimit)
     }
 
     func completionPresentation(

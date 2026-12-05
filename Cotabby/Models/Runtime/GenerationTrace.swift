@@ -3,7 +3,7 @@ import Foundation
 /// File overview:
 /// What one llama generation did, token by token, for the completion log
 /// (`CompletionLogRecorder`): each generated piece with its probability under the model's raw
-/// distribution, the token the certainty stop turned away, why decoding stopped, and how much of
+/// distribution, the token the retired certainty stop turned away, why decoding stopped, and how much of
 /// the prompt came from the cache. Recorded only when the completion log is on.
 nonisolated struct GenerationTrace: Codable, Equatable, Sendable {
     nonisolated struct Token: Codable, Equatable, Sendable {
@@ -22,8 +22,6 @@ nonisolated struct GenerationTrace: Codable, Equatable, Sendable {
     var reusedPromptTokens = 0
     /// Why the prompt was read in full instead of reused from the cache, when it was.
     var rebuildReason: String?
-    /// The certainty cutoff in force when the suggestion was shown (see `SuggestionWindow`).
-    var certaintyFloor = 0.0
 }
 
 /// Accumulates a `GenerationTrace` inside the decode loop. A disabled trace ignores every call, so
@@ -33,7 +31,7 @@ nonisolated struct DecodeTrace {
 
     init(enabled: Bool, options: LlamaGenerationOptions) {
         guard enabled else { return }
-        trace = GenerationTrace(certaintyFloor: options.sequenceProbabilityFloor)
+        trace = GenerationTrace()
     }
 
     mutating func accept(_ text: String, logprob: Float) {

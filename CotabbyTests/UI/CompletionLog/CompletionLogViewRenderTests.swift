@@ -89,8 +89,7 @@ final class CompletionLogViewRenderTests: XCTestCase {
                               latencyMilliseconds: total, firstWordMilliseconds: firstWord,
                               trace: GenerationTrace(
                                   tokens: tokens,
-                                  stopReason: "budget_exhausted", promptTokens: 1103, reusedPromptTokens: 1101,
-                                  certaintyFloor: 0.15
+                                  stopReason: "budget_exhausted", promptTokens: 1103, reusedPromptTokens: 1101
                               ))
             )
             record.outcome.displayedText = displayed

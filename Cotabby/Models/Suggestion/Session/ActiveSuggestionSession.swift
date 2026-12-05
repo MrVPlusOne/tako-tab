@@ -21,7 +21,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     /// How much of the buffer the ghost offers from the caret (see `SuggestionWindow`); nil offers
     /// all of it.
     let length: SuggestionLength?
-    /// Each decoded token's share of `fullText`, for the window's token count and certainty.
+    /// Each decoded token's share of `fullText`, for the window's token count.
     let tokens: [SuggestionToken]
     /// True while more text may follow `fullText` (decoding ran to its budget, or is still
     /// streaming): its last word may be cut off, so the window does not offer it yet.
@@ -95,7 +95,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     /// reaches its end: a held-back word of three tokens kept the count past the shown words at three
     /// while Tabs and typing shrank the ghost to one word, and no refill started (Jiayi, Dec 4).
     var tokensAheadOfCaret: Int {
-        SuggestionWindow.span(tokens, from: consumedCharacterCount, to: fullText.count).count
+        SuggestionWindow.tokenCount(tokens, from: consumedCharacterCount, to: fullText.count)
     }
 
     /// True when the ghost stops before a piece of the buffer that would take it past the token
@@ -106,7 +106,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         let visibleEnd = consumedCharacterCount + remainingText.count
         let unit = SuggestionSessionReconciler.nextAcceptanceChunk(from: String(fullText.dropFirst(visibleEnd)))
         guard !unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        return SuggestionWindow.span(tokens, from: consumedCharacterCount, to: visibleEnd + unit.count).count > length.tokenLimit
+        return SuggestionWindow.tokenCount(tokens, from: consumedCharacterCount, to: visibleEnd + unit.count) > length.tokenLimit
     }
 
     /// Returns a new session advanced by the accepted or typed character count.

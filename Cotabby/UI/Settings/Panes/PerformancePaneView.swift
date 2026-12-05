@@ -24,16 +24,17 @@ struct PerformancePaneView: View {
             suggestionQualitySection
 
             Section("Tracking") {
-                Toggle(isOn: suggestionSettings.binding(\.isPerformanceTrackingEnabled) { $0.setPerformanceTrackingEnabled($1) }) {
+                // The same switch as the menu bar's: one setting for everything kept for debugging.
+                Toggle(isOn: suggestionSettings.binding(\.isDebugRecordingEnabled) { $0.setDebugRecordingEnabled($1) }) {
                     SettingsRowLabel(
-                        title: "Enable Performance Tracking",
-                        description: "Record the timestamp, model, and elapsed time of every LLM " +
-                            "request. Only the most recent " +
-                            "\(PerformanceMetricsStore.maximumEntries) requests are retained.",
-                        systemImage: "stopwatch"
+                        title: "Debug Recording",
+                        description: "Keep data for debugging on this Mac: the timing of the last " +
+                            "\(PerformanceMetricsStore.maximumEntries) model requests below, and the recent " +
+                            "completions (prompt, suggestion, screen capture, what you typed next).",
+                        systemImage: "record.circle"
                     )
                 }
-                .settingsItem(.performanceTracking)
+                .settingsItem(.debugRecording)
             }
 
             Section {
@@ -369,10 +370,10 @@ struct PerformancePaneView: View {
     }
 
     private var emptyStateMessage: String {
-        if suggestionSettings.isPerformanceTrackingEnabled {
+        if suggestionSettings.isDebugRecordingEnabled {
             return "No requests recorded yet. Trigger a suggestion to start populating this list."
         }
-        return "Performance tracking is off. Enable the toggle above to start recording requests."
+        return "Debug recording is off. Turn it on above to start recording requests."
     }
 
     private static let bytesPerMB: Double = 1024 * 1024

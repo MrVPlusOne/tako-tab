@@ -5,27 +5,48 @@ import SwiftUI
 /// Small, focused components used by the menu-bar panel.
 /// These stay purely presentational — all state derivation lives in `MenuBarView`.
 
-/// Compact labeled row for menu-bar pickers. Keeps label width consistent across
-/// Engine / Model / Length rows without a heavy generic layout container.
-struct MenuBarPickerRow<Content: View>: View {
+/// A label with its switch at the row's trailing edge, so the menu's switches line up in one
+/// column instead of each sitting right after its own label.
+struct MenuBarSwitchRow: View {
     let title: String
-    let content: Content
-
-    init(title: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.content = content()
-    }
+    @Binding var isOn: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(spacing: 8) {
             Text(title)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(width: 52, alignment: .leading)
-
-            content
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 8)
+            Toggle(title, isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
         }
+    }
+}
+
+/// The menu's line of usage numbers, read once each time the menu opens: words taken with Tab, and
+/// how many of the words taken with Tab the user kept rather than deleting or rewriting right after
+/// (the completion log's judgment, so only while debug recording is on), all time and over the
+/// most recent suggestions.
+struct MenuBarUsageStats: Equatable {
+    let acceptedWords: Int
+    let counters: SuggestionQualityMetricsStore.Counters
+
+    var line: String {
+        guard acceptedWords > 0 else { return "No words accepted yet" }
+        var parts = ["\(acceptedWords.formatted()) words accepted"]
+        if let kept = counters.keptRate {
+            parts.append("\(Self.percent(kept)) kept")
+        }
+        if let recent = counters.recentKeptRate {
+            parts.append("last \(counters.recentJudgments.count): \(Self.percent(recent))")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private static func percent(_ rate: Double) -> String {
+        "\(Int((rate * 100).rounded()))%"
     }
 }
 

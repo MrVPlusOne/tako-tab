@@ -174,7 +174,6 @@ struct SuggestionSettingsStore {
     private static let offerTypoCorrectionsDefaultsKey = "cotabbyOfferTypoCorrections"
     private static let spellingDictionaryCodesDefaultsKey = "cotabbyEnabledSpellingDictionaryCodes"
     private static let automaticallyFixTyposDefaultsKey = "cotabbyAutomaticallyFixTypos"
-    private static let performanceTrackingEnabledDefaultsKey = "cotabbyPerformanceTrackingEnabled"
     private static let lowPowerModeAutoDisableDefaultsKey = "cotabbyLowPowerModeAutoDisableEnabled"
     /// Shared with `CotabbyApp` because SwiftUI's scene-level `@AppStorage` is what invalidates the
     /// `MenuBarExtra` insertion binding when the settings model writes this preference.
@@ -264,7 +263,7 @@ struct SuggestionSettingsStore {
         offerTypoCorrectionsDefaultsKey,
         spellingDictionaryCodesDefaultsKey,
         automaticallyFixTyposDefaultsKey,
-        performanceTrackingEnabledDefaultsKey,
+        CotabbyDebugOptions.recordingDefaultsKey,
         lowPowerModeAutoDisableDefaultsKey,
         mirrorPreferenceDefaultsKey,
         userNameDefaultsKey,
@@ -391,9 +390,13 @@ struct SuggestionSettingsStore {
             )
         }()
         let resolvedAutomaticallyFixTypos = bool(forKey: Self.automaticallyFixTyposDefaultsKey, default: false)
-        // Defaults to false so the metrics ring buffer stays empty until the user explicitly opts
-        // in from the Performance pane.
-        let resolvedPerformanceTrackingEnabled = bool(forKey: Self.performanceTrackingEnabledDefaultsKey, default: false)
+        // Off for a fresh install, so a normal user keeps nothing for debugging. The switch used to
+        // be "Record completions", on by default, so an install that has run before (its
+        // preferences were written back below) keeps recording until the user turns it off.
+        let resolvedDebugRecordingEnabled = bool(
+            forKey: CotabbyDebugOptions.recordingDefaultsKey,
+            default: userDefaults.object(forKey: Self.isGloballyEnabledDefaultsKey) != nil
+        )
         // Existing installs lack this key; defaulting to true keeps the feature opt-out.
         let resolvedLowPowerModeAutoDisableEnabled = bool(forKey: Self.lowPowerModeAutoDisableDefaultsKey, default: true)
         // Existing installs keep the status item unless the user explicitly hides it. Hiding the
@@ -539,7 +542,7 @@ struct SuggestionSettingsStore {
                 pauseState: resolvedPauseState,
                 disabledAppRules: resolvedDisabledAppRules,
                 suggestInIntegratedTerminals: resolvedSuggestInIntegratedTerminals,
-                isPerformanceTrackingEnabled: resolvedPerformanceTrackingEnabled,
+                isDebugRecordingEnabled: resolvedDebugRecordingEnabled,
                 isLowPowerModeAutoDisableEnabled: resolvedLowPowerModeAutoDisableEnabled
             ),
             engine: SuggestionEngineSettings(
@@ -655,7 +658,7 @@ struct SuggestionSettingsStore {
         saveOfferTypoCorrections(data.offerTypoCorrections)
         saveEnabledSpellingDictionaryCodes(data.enabledSpellingDictionaryCodes)
         saveAutomaticallyFixTypos(data.automaticallyFixTypos)
-        savePerformanceTrackingEnabled(data.isPerformanceTrackingEnabled)
+        saveDebugRecordingEnabled(data.isDebugRecordingEnabled)
         saveLowPowerModeAutoDisableEnabled(data.isLowPowerModeAutoDisableEnabled)
         saveMenuBarIconVisible(data.isMenuBarIconVisible)
         saveMirrorPreference(data.mirrorPreference)
@@ -935,8 +938,8 @@ struct SuggestionSettingsStore {
         userDefaults.set(enabled, forKey: Self.automaticallyFixTyposDefaultsKey)
     }
 
-    func savePerformanceTrackingEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.performanceTrackingEnabledDefaultsKey)
+    func saveDebugRecordingEnabled(_ enabled: Bool) {
+        userDefaults.set(enabled, forKey: CotabbyDebugOptions.recordingDefaultsKey)
     }
 
     func saveLowPowerModeAutoDisableEnabled(_ enabled: Bool) {

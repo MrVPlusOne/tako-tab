@@ -144,8 +144,8 @@ and cohesive mutable sub-state to smaller boundaries:
   request construction and the selected backend's developer-debug prompt payload. Nothing is generated
   with the caret inside a token ([CaretTokenPosition.swift](Cotabby/Support/Suggestion/Request/CaretTokenPosition.swift)).
   The length setting is a token limit: one generation decodes it plus a three-token lookahead,
-  and the ghost shows the whole words that fit within it from the caret, cut earlier by the
-  optional certainty cutoff ([SuggestionWindow.swift](Cotabby/Support/Suggestion/Session/SuggestionWindow.swift)).
+  and the ghost shows the whole words that fit within it from the caret
+  ([SuggestionWindow.swift](Cotabby/Support/Suggestion/Session/SuggestionWindow.swift)).
   Accepting a word reveals the next decoded ones without changing any already shown. Once
   accepts use up the lookahead, the model keeps decoding from its own last token with the
   suggestion's prompt unchanged (`refillIfRunningLow`, `LlamaRuntimeCore.continueGeneration`):

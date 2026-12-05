@@ -10,7 +10,6 @@ final class CompletionReplayer {
     nonisolated deinit {}
 
     struct Request {
-        var certaintyFloor: Double
         var tokenLimit: Int
         var maxTokens: Int
         /// Nil replays the recorded prompt.
@@ -37,7 +36,6 @@ final class CompletionReplayer {
             seed: 42
         )
         options.singleLine = true
-        options.sequenceProbabilityFloor = request.certaintyFloor
         options.recordsTrace = true
         let started = Date()
         let output = try await runtimeManager.generate(
@@ -47,12 +45,12 @@ final class CompletionReplayer {
         let text = output.text.trimmingCharacters(in: .newlines)
         let shown = SuggestionWindow.visibleText(
             in: text, from: 0, tokens: SuggestionToken.spans(for: text, from: output.tokens),
-            length: SuggestionLength(tokenLimit: request.tokenLimit, certaintyFloor: request.certaintyFloor),
+            length: SuggestionLength(tokenLimit: request.tokenLimit),
             isOpen: output.reachedTokenLimit
         )
         let replay = CompletionRecord.Replay(
             createdAt: Date(), model: runtimeManager.currentModelFilename,
-            certaintyFloor: request.certaintyFloor, tokenLimit: request.tokenLimit,
+            tokenLimit: request.tokenLimit,
             maxTokens: request.maxTokens, editedPrompt: request.editedPrompt,
             raw: output.text, shown: shown,
             latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1000), trace: output.trace

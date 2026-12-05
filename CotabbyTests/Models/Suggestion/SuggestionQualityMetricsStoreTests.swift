@@ -48,6 +48,34 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         XCTAssertEqual(store.counters.acceptanceRate ?? 0, 0.25, accuracy: 0.0001)
     }
 
+    /// The menu's recent kept rate covers the last `recentWindow` judged suggestions.
+    func testRecentKeptRateCoversTheLastJudgedSuggestions() throws {
+        let store = SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make())
+        XCTAssertNil(store.counters.recentKeptRate)
+        store.recordTabbedWords(3, kept: 1)
+        store.recordTabbedWords(1, kept: 1)
+        XCTAssertEqual(try XCTUnwrap(store.counters.recentKeptRate), 0.5, accuracy: 0.0001)
+
+        for _ in 0..<SuggestionQualityMetricsStore.Counters.recentWindow { store.recordTabbedWords(1, kept: 0) }
+        XCTAssertEqual(store.counters.recentJudgments.count, SuggestionQualityMetricsStore.Counters.recentWindow)
+        XCTAssertEqual(store.counters.recentKeptRate, 0)
+        XCTAssertEqual(store.counters.tabbedWordsKept, 2, "the lifetime count keeps everything")
+    }
+
+    /// The menu's one line of numbers.
+    func testMenuBarUsageLine() {
+        var counters = SuggestionQualityMetricsStore.Counters()
+        XCTAssertEqual(MenuBarUsageStats(acceptedWords: 0, counters: counters).line, "No words accepted yet")
+        XCTAssertEqual(MenuBarUsageStats(acceptedWords: 12, counters: counters).line, "12 words accepted")
+        counters.tabbedWordsJudged = 50
+        counters.tabbedWordsKept = 41
+        counters.recentJudgments = [.init(tabbed: 4, kept: 3)]
+        XCTAssertEqual(
+            MenuBarUsageStats(acceptedWords: 1204, counters: counters).line,
+            "\(1204.formatted()) words accepted · 82% kept · last 1: 75%"
+        )
+    }
+
     // MARK: - Suppression recovery
 
     func testLocalFallbackReclassifiesSuppressedRequestAsShown() {

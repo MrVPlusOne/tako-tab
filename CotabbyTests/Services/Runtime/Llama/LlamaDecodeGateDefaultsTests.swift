@@ -41,40 +41,4 @@ final class LlamaDecodeGateDefaultsTests: XCTestCase {
         defaults.set(true, forKey: LlamaSuggestionEngine.argmaxStopDisabledKey)
         XCTAssertFalse(LlamaSuggestionEngine.resolvedStopAtArgmaxEOG(defaults))
     }
-
-    // MARK: - Certainty cutoff
-
-    /// A fresh install has the cutoff off; switched on, it uses the shipped floor.
-    func test_certaintyCutoff_offByDefaultAndOnAtTheShippedFloor() {
-        XCTAssertFalse(LlamaSuggestionEngine.resolvedCertaintyCutoffEnabled(defaults))
-        XCTAssertEqual(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(defaults), 0)
-        defaults.set(true, forKey: LlamaSuggestionEngine.certaintyCutoffEnabledKey)
-        XCTAssertEqual(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(defaults), 0.2)
-    }
-
-    /// A floor saved above zero before the switch existed still means on.
-    func test_certaintyCutoff_oldPositiveFloorReadsAsOn() {
-        defaults.set(0.15, forKey: LlamaSuggestionEngine.sequenceProbabilityFloorOverrideKey)
-        XCTAssertTrue(LlamaSuggestionEngine.resolvedCertaintyCutoffEnabled(defaults))
-        XCTAssertEqual(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(defaults), 0.15)
-    }
-
-    /// The switch turns the cutoff off without losing the floor, which applies again once it is on.
-    func test_certaintyCutoff_switchKeepsTheFloor() {
-        defaults.set(0.35, forKey: LlamaSuggestionEngine.sequenceProbabilityFloorOverrideKey)
-        defaults.set(false, forKey: LlamaSuggestionEngine.certaintyCutoffEnabledKey)
-        XCTAssertEqual(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(defaults), 0)
-        defaults.set(true, forKey: LlamaSuggestionEngine.certaintyCutoffEnabledKey)
-        XCTAssertEqual(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(defaults), 0.35)
-    }
-
-    /// Before the switch, a floor of zero meant off; such an install stays off until the switch is
-    /// used, and switching on with that old zero uses the shipped floor.
-    func test_certaintyCutoff_oldZeroFloorReadsAsOff() {
-        defaults.set(0, forKey: LlamaSuggestionEngine.sequenceProbabilityFloorOverrideKey)
-        XCTAssertFalse(LlamaSuggestionEngine.resolvedCertaintyCutoffEnabled(defaults))
-        XCTAssertEqual(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(defaults), 0)
-        defaults.set(true, forKey: LlamaSuggestionEngine.certaintyCutoffEnabledKey)
-        XCTAssertEqual(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(defaults), 0.2)
-    }
 }

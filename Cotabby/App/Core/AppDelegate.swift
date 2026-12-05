@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let welcomeCoordinator: WelcomeCoordinator
     let settingsCoordinator: SettingsCoordinator
     let completionLogWindowCoordinator: CompletionLogWindowCoordinator
+    let qualityMetricsStore: SuggestionQualityMetricsStore
     private var saveCompletionHotKey: GlobalHotKey?
 
     private let statusIndicatorController: ModelStatusIndicatorController
@@ -62,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inlineCommandCoordinator = environment.inlineCommandCoordinator
         welcomeCoordinator = environment.welcomeCoordinator
         settingsCoordinator = environment.settingsCoordinator
+        qualityMetricsStore = environment.qualityMetricsStore
         let completionLog = environment.completionLogRecorder
         completionLogWindowCoordinator = CompletionLogWindowCoordinator(
             store: completionLog.store,

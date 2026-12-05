@@ -5,7 +5,8 @@ import Foundation
 /// File overview:
 /// Feeds the completion log (`CompletionLogStore`) from the suggestion pipeline: one record per
 /// finished request, with what the user took from it and the text they kept after it filled in
-/// afterwards. On by default ("Record completions" in the menu); secure fields are never recorded.
+/// afterwards. Only while debug recording is on (`CotabbyDebugOptions.isRecording`); secure fields are
+/// never recorded.
 @MainActor
 final class CompletionLogRecorder: SuggestionCompletionLogging {
     // Deinit runs off the main actor: see `OverlayController` on the macOS 15 back-deploy abort.
@@ -60,7 +61,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
             .store(in: &cancellables)
     }
 
-    var isEnabled: Bool { LlamaSuggestionEngine.resolvedRecordsCompletions(defaults) }
+    var isEnabled: Bool { CotabbyDebugOptions.isRecording(defaults) }
 
     func record(_ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?) {
         guard isEnabled, !request.context.isSecure else { return }
@@ -74,7 +75,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         let trace = result.trace
         let dedupeKey = StableHash.hex([
             request.prompt, settings.model ?? "", "\(settings.maxTokens)", "\(settings.temperature)",
-            "\(trace?.certaintyFloor ?? -1)", "\(request.suggestionTokenLimit ?? 0)"
+            "\(request.suggestionTokenLimit ?? 0)"
         ].joined(separator: "\u{1}"))
         var record = CompletionRecord(
             id: UUID().uuidString, dedupeKey: dedupeKey, createdAt: now, lastSeenAt: now,

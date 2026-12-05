@@ -24,6 +24,17 @@ nonisolated enum CotabbyDebugOptions {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
     }
 
+    /// The "Debug recording" switch (menu bar, Settings > Performance): everything Cotabby keeps on
+    /// this Mac to debug and improve suggestions, which is the completion log (prompts, outputs,
+    /// token traces, screen captures, what was typed next) and the per-request latency log. The
+    /// settings model owns the value; code off the main actor reads it here. The key is the old
+    /// "Record completions" one, so that choice carries over.
+    static let recordingDefaultsKey = "cotabbyRecordCompletions"
+
+    static func isRecording(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: recordingDefaultsKey)
+    }
+
     /// `~/Library/Logs/<app>/`, created on demand: where every debug artifact goes (logs, screen
     /// captures, the AX dump). Debug output holds typed text and screen captures, so it stays in a
     /// local folder; the Desktop is often synced to iCloud or OneDrive.

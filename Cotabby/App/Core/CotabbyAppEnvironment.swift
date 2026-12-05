@@ -42,7 +42,7 @@ final class CotabbyAppEnvironment {
     let welcomeCoordinator: WelcomeCoordinator
     private let huggingFaceSearchService: HuggingFaceSearchService
     private let performanceMetricsStore: PerformanceMetricsStore
-    private let qualityMetricsStore: SuggestionQualityMetricsStore
+    let qualityMetricsStore: SuggestionQualityMetricsStore
     let typingHistoryStore: TypingHistoryStore
     let settingsCoordinator: SettingsCoordinator
     let statusIndicatorController: ModelStatusIndicatorController

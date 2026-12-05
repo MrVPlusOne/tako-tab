@@ -26,24 +26,20 @@ struct CotabbyApp: App {
                 suggestionSettings: appDelegate.suggestionSettings,
                 foundationModelAvailabilityService: appDelegate.foundationModelAvailabilityService,
                 powerSourceMonitor: appDelegate.powerSourceMonitor,
-                appUpdateManager: appDelegate.appUpdateManager,
                 latestExternalApplication: { appDelegate.focusModel.externalApplication.application },
+                usageStats: {
+                    MenuBarUsageStats(
+                        acceptedWords: UserDefaults.standard.integer(
+                            forKey: SuggestionCoordinator.totalTabAcceptedWordCountDefaultsKey
+                        ),
+                        counters: appDelegate.qualityMetricsStore.counters
+                    )
+                },
                 onOpenSettings: {
                     appDelegate.settingsCoordinator.showSettings()
                 },
                 onOpenCompletionLog: {
                     appDelegate.completionLogWindowCoordinator.show()
-                },
-                onReportFeedback: {
-                    // Reports belong with this fork's source and releases.
-                    let feedbackURL = "https://github.com/FuJacob/cotabby/issues"
-                    guard let baseURL = URL(string: feedbackURL) else {
-                        return
-                    }
-                    // Attach host details so the landing form can pre-fill the Environment block
-                    // (Cotabby + macOS + hardware) and the user only has to write the actual report.
-                    let url = DeviceInfo.snapshot().appending(to: baseURL)
-                    NSWorkspace.shared.open(url)
                 }
             )
         } label: {

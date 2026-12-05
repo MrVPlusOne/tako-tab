@@ -7,11 +7,9 @@ import XCTest
 final class SuggestionConfigurationTests: XCTestCase {
     // MARK: - SuggestionLength
 
-    func test_suggestionLength_clampsTheTokenLimitAndTheFloor() {
+    func test_suggestionLength_clampsTheTokenLimit() {
         XCTAssertEqual(SuggestionLength(tokenLimit: 0).tokenLimit, 1)
         XCTAssertEqual(SuggestionLength(tokenLimit: 999).tokenLimit, SuggestionLength.tokenLimits.upperBound)
-        XCTAssertEqual(SuggestionLength(tokenLimit: 6, certaintyFloor: 20).certaintyFloor, 0.95)
-        XCTAssertEqual(SuggestionLength(tokenLimit: 6, certaintyFloor: .nan).certaintyFloor, 0)
     }
 
     /// One generation decodes what may be shown plus a small lookahead, enough to finish a cut-off

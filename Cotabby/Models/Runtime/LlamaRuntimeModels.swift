@@ -194,16 +194,13 @@ struct LlamaGenerationOptions: Equatable, Sendable {
     /// Average per-token log-probability below which a completion is suppressed as low-confidence.
     /// Defaults to -infinity, which disables suppression entirely.
     var confidenceFloor: Double = -.infinity
-    /// The certainty cutoff in force (see `SuggestionWindow`). Decoding never stops on it: the ghost
-    /// applies it to the decoded tokens' probabilities, which a floor above zero needs computed.
-    var sequenceProbabilityFloor: Double = 0
     /// Records a `GenerationTrace` for the completion log; needs per-token probabilities.
     var recordsTrace: Bool = false
     /// Whether the engine should compute per-token log-probabilities at all. They cost two
-    /// O(vocab) passes per token and only the confidence gate, the certainty cutoff and the trace
-    /// read them; without them every token reads as certain.
+    /// O(vocab) passes per token and only the confidence gate and the trace read them; without them
+    /// every token reads as certain.
     nonisolated var computesLogprob: Bool {
-        confidenceFloor > -.infinity || sequenceProbabilityFloor > 0 || recordsTrace
+        confidenceFloor > -.infinity || recordsTrace
     }
 
     /// Stop decoding the moment the raw distribution's most-likely next token is end-of-generation,
@@ -226,7 +223,7 @@ struct LlamaGenerationOutput: Equatable, Sendable {
     /// Token-level record for the completion log; nil unless `recordsTrace` was set.
     var trace: GenerationTrace?
     /// Every generated token with its probability (1 when probabilities were not computed), so the
-    /// ghost can count tokens and apply the certainty cutoff (see `SuggestionWindow`).
+    /// ghost can count tokens (see `SuggestionWindow`).
     var tokens: [GenerationTrace.Token] = []
     /// True when decoding ran to the token budget: more text may follow, and the last word may be
     /// cut off.

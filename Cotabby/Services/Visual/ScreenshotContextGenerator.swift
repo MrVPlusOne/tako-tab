@@ -176,7 +176,7 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
         guard hasMeaningfulSignal(finalContextText, configuration: configuration) else {
             throw Self.noVisibleTextError
         }
-        if LlamaSuggestionEngine.resolvedRecordsCompletions() {
+        if CotabbyDebugOptions.isRecording() {
             ScreenCaptureMemory.shared.remember(.init(
                 fieldKey: CompletionLogRecorder.fieldKey(context.elementIdentifier, context.focusChangeSequence),
                 screenText: finalContextText,

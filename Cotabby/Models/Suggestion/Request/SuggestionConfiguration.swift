@@ -5,23 +5,18 @@ import Foundation
 
 /// How long a suggestion may be. The ghost shows the whole words that fit within `tokenLimit` model
 /// tokens from the caret, always at least one word: tokens rather than words, so a degenerate very
-/// long word cannot fill the field. With a `certaintyFloor` above zero it also ends before the word
-/// that would take the joint probability of what is shown, counted from the caret, below the floor
-/// (`SuggestionWindow`). One generation decodes further than it shows, and accepted words reveal
-/// the next ones without changing them (`ActiveSuggestionSession`).
+/// long word cannot fill the field (`SuggestionWindow`). One generation decodes further than it
+/// shows, and accepted words reveal the next ones without changing them (`ActiveSuggestionSession`).
 struct SuggestionLength: Equatable, Hashable, Sendable {
     let tokenLimit: Int
-    /// Zero turns the certainty cutoff off.
-    let certaintyFloor: Double
 
     static let tokenLimits = 1...32
     /// The retired word-count presets as token limits, so a saved preset carries over
     /// (`SuggestionSettingsStore`). "3-7" predates the 2-4 and 4-7 split.
     static let presetTokenLimits = ["1": 3, "2-4": 6, "3-7": 10, "4-7": 10, "7-12": 16, "12-20": 26]
 
-    init(tokenLimit: Int, certaintyFloor: Double = 0) {
+    init(tokenLimit: Int) {
         self.tokenLimit = min(max(tokenLimit, Self.tokenLimits.lowerBound), Self.tokenLimits.upperBound)
-        self.certaintyFloor = certaintyFloor.isFinite ? min(max(certaintyFloor, 0), 0.95) : 0
     }
 
     /// Tokens decoded past what may be shown: enough to finish a word the limit cuts off and to have

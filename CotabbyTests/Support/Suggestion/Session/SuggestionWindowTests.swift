@@ -2,7 +2,7 @@ import XCTest
 @testable import Cotabby
 
 /// The ghost's window over a decoded suggestion (`SuggestionWindow`): whole words within the token
-/// limit, always at least one, cut earlier by the certainty cutoff, never a word an open buffer may
+/// limit, always at least one, never a word an open buffer may
 /// still be extending, and stable as words are accepted (a shown word never disappears).
 final class SuggestionWindowTests: XCTestCase {
     func test_showsTheWholeWordsThatFitTheTokenLimit() {
@@ -34,34 +34,22 @@ final class SuggestionWindowTests: XCTestCase {
         XCTAssertEqual(visible(half, halfTokens, limit: 6, isOpen: true), "")
     }
 
-    /// The cutoff ends the window before the word that takes the joint probability of what is
-    /// shown, counted from the caret, below the floor; the first word shows regardless.
-    func test_certaintyCutoffEndsTheWindowEarlier() {
-        let (text, tokens) = decoded([" see", " you", " at", " noon"], probabilities: [0.4, 0.9, 0.5, 0.9])
-        XCTAssertEqual(visible(text, tokens, limit: 8, floor: 0.3), " see you")
-        XCTAssertEqual(visible(text, tokens, limit: 8, floor: 0.5), " see")
-        XCTAssertEqual(visible(text, tokens, limit: 8, floor: 0), " see you at noon")
-    }
-
     /// Jiayi's stability rule: accepting a word only makes room. Everything still shown after it
     /// is what was shown before, then possibly more, for every accept along the suggestion.
     func test_acceptingAWordNeverChangesTheWordsAfterIt() {
         let (text, tokens) = decoded(
-            [" I", "'ll", " send", " the", " report", ",", " and", " the", " notes", " tomorrow", "."],
-            probabilities: [0.9, 0.9, 0.8, 0.9, 0.7, 0.6, 0.9, 0.8, 0.5, 0.9, 0.9]
+            [" I", "'ll", " send", " the", " report", ",", " and", " the", " notes", " tomorrow", "."]
         )
-        for floor in [0, 0.2] {
-            var offset = 0
-            var shown = visible(text, tokens, limit: 4, floor: floor)
-            while !shown.isEmpty {
-                let accepted = SuggestionSessionReconciler.nextAcceptanceChunk(from: shown)
-                offset += accepted.count
-                let next = visible(text, tokens, from: offset, limit: 4, floor: floor)
-                XCTAssertTrue(next.hasPrefix(String(shown.dropFirst(accepted.count))), "floor \(floor) after \(offset)")
-                shown = next
-            }
-            XCTAssertEqual(offset, text.count)
+        var offset = 0
+        var shown = visible(text, tokens, limit: 4)
+        while !shown.isEmpty {
+            let accepted = SuggestionSessionReconciler.nextAcceptanceChunk(from: shown)
+            offset += accepted.count
+            let next = visible(text, tokens, from: offset, limit: 4)
+            XCTAssertTrue(next.hasPrefix(String(shown.dropFirst(accepted.count))), "after \(offset)")
+            shown = next
         }
+        XCTAssertEqual(offset, text.count)
     }
 
     func test_trailingPunctuationShowsAsTheLastUnit() {
@@ -78,32 +66,28 @@ final class SuggestionWindowTests: XCTestCase {
             for: " Hello world",
             from: [.init(text: "Hello", probability: 0.5), .init(text: " world", probability: 0.25)]
         )
-        XCTAssertEqual(spans, [.init(characterCount: 6, probability: 0.5), .init(characterCount: 6, probability: 0.25)])
+        XCTAssertEqual(spans, [.init(characterCount: 6), .init(characterCount: 6)])
     }
 
     /// Without model tokens (other engines, cached suggestions) the count is estimated: about four
-    /// characters a token, one per Chinese character, all certain.
+    /// characters a token, one per Chinese character.
     func test_spansWithoutModelTokensAreEstimated() {
         XCTAssertEqual(SuggestionToken.spans(for: " report", from: []).map(\.characterCount), [4, 3])
         XCTAssertEqual(SuggestionToken.spans(for: "明天见", from: []).map(\.characterCount), [1, 1, 1])
-        XCTAssertEqual(SuggestionToken.spans(for: "text", from: [.init(text: "other", probability: 0.1)]).map(\.probability), [1])
+        XCTAssertEqual(SuggestionToken.spans(for: "text", from: [.init(text: "other", probability: 0.1)]).map(\.characterCount), [4])
     }
 
     // MARK: - Helpers
 
-    private func decoded(_ pieces: [String], probabilities: [Double]? = nil) -> (String, [SuggestionToken]) {
-        let tokens = pieces.enumerated().map { index, piece in
-            SuggestionToken(characterCount: piece.count, probability: probabilities?[index] ?? 1)
-        }
-        return (pieces.joined(), tokens)
+    private func decoded(_ pieces: [String]) -> (String, [SuggestionToken]) {
+        (pieces.joined(), pieces.map { SuggestionToken(characterCount: $0.count) })
     }
 
     private func visible(
-        _ text: String, _ tokens: [SuggestionToken], from offset: Int = 0, limit: Int, floor: Double = 0, isOpen: Bool = false
+        _ text: String, _ tokens: [SuggestionToken], from offset: Int = 0, limit: Int, isOpen: Bool = false
     ) -> String {
         SuggestionWindow.visibleText(
-            in: text, from: offset, tokens: tokens,
-            length: SuggestionLength(tokenLimit: limit, certaintyFloor: floor), isOpen: isOpen
+            in: text, from: offset, tokens: tokens, length: SuggestionLength(tokenLimit: limit), isOpen: isOpen
         )
     }
 }

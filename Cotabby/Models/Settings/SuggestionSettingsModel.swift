@@ -84,10 +84,10 @@ final class SuggestionSettingsModel: ObservableObject {
     /// When on (and typo suppression is on), pressing Space after a misspelled word applies the best
     /// local correction immediately. Kept opt-in because this changes text without confirmation.
     @Published private(set) var automaticallyFixTypos: Bool
-    /// Whether the Performance pane is recording per-request latency. Defaults to false so the
-    /// default user never pays any extra storage or write cost — recording only kicks in once the
-    /// user opts in from Settings.
-    @Published private(set) var isPerformanceTrackingEnabled: Bool
+    /// The one switch for everything kept for debugging: the completion log and the per-request
+    /// latency log (see `CotabbyDebugOptions.recordingDefaultsKey`). Off for a fresh install, so a
+    /// normal user pays no storage or write cost.
+    @Published private(set) var isDebugRecordingEnabled: Bool
     /// UI-facing preference for pausing suggestions in Low Power Mode.
     @Published private(set) var isLowPowerModeAutoDisableEnabled: Bool
     /// Whether Cotabby's status item is inserted into the menu bar. The process and suggestion
@@ -222,7 +222,7 @@ final class SuggestionSettingsModel: ObservableObject {
         offerTypoCorrections = data.offerTypoCorrections
         enabledSpellingDictionaryCodes = data.enabledSpellingDictionaryCodes
         automaticallyFixTypos = data.automaticallyFixTypos
-        isPerformanceTrackingEnabled = data.isPerformanceTrackingEnabled
+        isDebugRecordingEnabled = data.isDebugRecordingEnabled
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
         mirrorPreference = data.mirrorPreference
@@ -299,7 +299,7 @@ final class SuggestionSettingsModel: ObservableObject {
         offerTypoCorrections = data.offerTypoCorrections
         enabledSpellingDictionaryCodes = data.enabledSpellingDictionaryCodes
         automaticallyFixTypos = data.automaticallyFixTypos
-        isPerformanceTrackingEnabled = data.isPerformanceTrackingEnabled
+        isDebugRecordingEnabled = data.isDebugRecordingEnabled
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
         mirrorPreference = data.mirrorPreference
@@ -359,7 +359,7 @@ final class SuggestionSettingsModel: ObservableObject {
                 pauseState: pauseState,
                 disabledAppRules: disabledAppRules,
                 suggestInIntegratedTerminals: suggestInIntegratedTerminals,
-                isPerformanceTrackingEnabled: isPerformanceTrackingEnabled,
+                isDebugRecordingEnabled: isDebugRecordingEnabled,
                 isLowPowerModeAutoDisableEnabled: isLowPowerModeAutoDisableEnabled
             ),
             engine: SuggestionEngineSettings(
@@ -754,13 +754,13 @@ final class SuggestionSettingsModel: ObservableObject {
         store.saveAutomaticallyFixTypos(enabled)
     }
 
-    func setPerformanceTrackingEnabled(_ enabled: Bool) {
-        guard isPerformanceTrackingEnabled != enabled else {
+    func setDebugRecordingEnabled(_ enabled: Bool) {
+        guard isDebugRecordingEnabled != enabled else {
             return
         }
 
-        isPerformanceTrackingEnabled = enabled
-        store.savePerformanceTrackingEnabled(enabled)
+        isDebugRecordingEnabled = enabled
+        store.saveDebugRecordingEnabled(enabled)
     }
 
     func setLowPowerModeAutoDisableEnabled(_ enabled: Bool) {

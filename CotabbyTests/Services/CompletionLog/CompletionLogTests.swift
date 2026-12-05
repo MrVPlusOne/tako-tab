@@ -126,7 +126,7 @@ final class CompletionLogTests: XCTestCase {
 
     func test_recorderStoresTheRequestAndWhatTheUserTypedNext() async throws {
         let store = CompletionLogStore(directory: directory)
-        let defaults = IsolatedUserDefaults.make()
+        let defaults = Self.recordingDefaults()
         let focus = PassthroughSubject<FocusSnapshot, Never>()
         let recorder = CompletionLogRecorder(
             store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: defaults, modelName: { "m.gguf" }
@@ -169,7 +169,7 @@ final class CompletionLogTests: XCTestCase {
         let store = CompletionLogStore(directory: directory)
         let focus = PassthroughSubject<FocusSnapshot, Never>()
         let recorder = CompletionLogRecorder(
-            store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make()
+            store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: Self.recordingDefaults()
         )
         func record(after text: String, suggestion: String) {
             let request = SuggestionRequestFactory.buildRequest(
@@ -251,7 +251,7 @@ final class CompletionLogTests: XCTestCase {
         let store = CompletionLogStore(directory: directory)
         let focus = PassthroughSubject<FocusSnapshot, Never>()
         let recorder = CompletionLogRecorder(
-            store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make()
+            store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: Self.recordingDefaults()
         )
         var judged: [(Int, Int)] = []
         recorder.onTabbedWordsJudged = { judged.append(($0, $1)) }
@@ -288,7 +288,7 @@ final class CompletionLogTests: XCTestCase {
     func test_recorderKeepsWhatWasDisplayedAndEachRefill() throws {
         let store = CompletionLogStore(directory: directory)
         let recorder = CompletionLogRecorder(
-            store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make()
+            store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: Self.recordingDefaults()
         )
         let context = FocusedInputContext(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "See you at the"), generation: 1
@@ -322,7 +322,7 @@ final class CompletionLogTests: XCTestCase {
         let store = CompletionLogStore(directory: directory)
         var now = Date()
         let recorder = CompletionLogRecorder(
-            store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make(),
+            store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: Self.recordingDefaults(),
             clock: { now }
         )
         let typed = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "See you at the")
@@ -342,10 +342,17 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertEqual(outcome.visibleMilliseconds, 250)
     }
 
+    /// Defaults with debug recording on, which a fresh install has off.
+    private static func recordingDefaults() -> UserDefaults {
+        let defaults = IsolatedUserDefaults.make()
+        defaults.set(true, forKey: CotabbyDebugOptions.recordingDefaultsKey)
+        return defaults
+    }
+
     func test_nothingIsRecordedWhenRecordingIsOff() {
         let store = CompletionLogStore(directory: directory)
         let defaults = IsolatedUserDefaults.make()
-        defaults.set(false, forKey: LlamaSuggestionEngine.recordsCompletionsKey)
+        defaults.set(false, forKey: CotabbyDebugOptions.recordingDefaultsKey)
         let recorder = CompletionLogRecorder(store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: defaults)
         let typed = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "See you at the")
         let request = SuggestionRequestFactory.buildRequest(

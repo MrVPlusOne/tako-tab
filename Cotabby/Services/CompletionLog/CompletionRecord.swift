@@ -98,7 +98,6 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var id = UUID().uuidString
         var createdAt: Date
         var model: String?
-        var certaintyFloor: Double
         /// Nil in replays from before the token limit.
         var tokenLimit: Int?
         var maxTokens: Int
@@ -268,7 +267,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
             "## Completion \(id.prefix(8)): \(applicationName)\(windowTitle.map { " · \($0)" } ?? "")",
             "",
             "- Time: \(ISO8601DateFormatter().string(from: createdAt)) (seen \(seenCount)x)",
-            "- Model: \(settings.model ?? "unknown"), certainty floor \(output.trace.map { "\(Int($0.certaintyFloor * 100))%" } ?? "n/a"), "
+            "- Model: \(settings.model ?? "unknown"), "
                 + "length \(inputs.lengthPreset ?? "n/a"), max tokens \(settings.maxTokens)",
             "- Shown: \(output.shown.map { "`\($0)`" } ?? "nothing") \(output.hiddenReason.map { "(\($0))" } ?? "")",
             "- Stop reason: \(output.trace?.stopReason ?? "n/a"); prompt \(output.trace?.promptTokens ?? 0) tokens, "
@@ -289,7 +288,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         }
         lines += ["", "### Prompt", "", "````", prompt, "````"]
         for replay in replays {
-            lines.append("- Replay (\(replay.model ?? "model"), floor \(Int(replay.certaintyFloor * 100))%"
+            lines.append("- Replay (\(replay.model ?? "model")"
                 + "\(replay.editedPrompt == nil ? "" : ", edited prompt")): `\(replay.shown)`")
         }
         return lines.joined(separator: "\n")

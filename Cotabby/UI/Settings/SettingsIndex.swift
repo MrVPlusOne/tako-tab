@@ -93,7 +93,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case accessibility
     case screenRecording
     // Performance
-    case performanceTracking
+    case debugRecording
     case suggestionQualityStats
     case resourceUsage
     case recentRequests
@@ -180,7 +180,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .suggestInIntegratedTerminals: return "Suggest in Integrated Terminals"
         case .accessibility: return "Accessibility"
         case .screenRecording: return "Screen Recording"
-        case .performanceTracking: return "Enable Performance Tracking"
+        case .debugRecording: return "Debug Recording"
         case .suggestionQualityStats: return "Suggestion Quality"
         case .resourceUsage: return "Live Resource Usage"
         case .recentRequests: return "Recent Requests"
@@ -266,7 +266,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .suggestInIntegratedTerminals: return "terminal"
         case .accessibility: return "accessibility"
         case .screenRecording: return "camera.viewfinder"
-        case .performanceTracking: return "stopwatch"
+        case .debugRecording: return "record.circle"
         case .suggestionQualityStats: return "checkmark.seal"
         case .resourceUsage: return "chart.line.uptrend.xyaxis"
         case .recentRequests: return "list.bullet.clipboard"
@@ -311,7 +311,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return .apps
         case .accessibility, .screenRecording:
             return .permissions
-        case .performanceTracking, .suggestionQualityStats, .resourceUsage, .recentRequests:
+        case .debugRecording, .suggestionQualityStats, .resourceUsage, .recentRequests:
             return .performance
         case .checkForUpdates, .support, .githubRepository, .wiki,
              .acknowledgements, .uninstall:
@@ -396,7 +396,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .suggestInIntegratedTerminals: return "Ghost text in VS Code and Cursor terminals."
         case .accessibility: return "Required to read the focused field, typing, and the accept key."
         case .screenRecording: return "Optional visual context from the focused window."
-        case .performanceTracking: return "Record timing for every model request."
+        case .debugRecording: return "Keep request timings and recent completions for debugging."
         case .suggestionQualityStats: return "Shown, accepted, and withheld counters, and words accepted with Tab."
         case .resourceUsage: return "Live CPU, memory, and GPU graphs for the app."
         case .recentRequests: return "Latency log of the most recent generations."
@@ -625,9 +625,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .screenRecording:
             return ["screen", "recording", "screenshot", "permission", "ocr", "vision",
                     "privacy", "system settings", "grant", "allow"]
-        case .performanceTracking:
-            return ["performance", "tracking", "latency", "metrics", "timing",
-                    "telemetry", "analytics", "diagnostics", "measure"]
+        case .debugRecording:
+            return ["performance", "tracking", "latency", "metrics", "timing", "debug", "record",
+                    "completions", "telemetry", "analytics", "diagnostics", "measure"]
         case .suggestionQualityStats:
             return ["quality", "acceptance", "accepted", "shown", "suppressed", "withheld",
                     "rate", "stats", "counters", "suggestions", "word count", "words", "statistics"]

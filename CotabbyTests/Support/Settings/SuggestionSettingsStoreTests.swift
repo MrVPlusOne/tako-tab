@@ -751,6 +751,21 @@ final class SuggestionSettingsStoreTests: XCTestCase {
 
     // MARK: - Disabled-app rule sanitization
 
+    /// Debug recording is off for a fresh install. It used to be "Record completions", on by
+    /// default, so an install that has run before keeps recording unless it chose otherwise.
+    func test_load_debugRecordingIsOffOnlyForAFreshInstall() async {
+        let fresh = IsolatedUserDefaults.make()
+        XCTAssertFalse(SuggestionSettingsStore(userDefaults: fresh).load(configuration: .standard).isDebugRecordingEnabled)
+
+        let existing = IsolatedUserDefaults.make()
+        existing.set(true, forKey: "cotabbyGloballyEnabled")
+        XCTAssertTrue(SuggestionSettingsStore(userDefaults: existing).load(configuration: .standard).isDebugRecordingEnabled)
+        XCTAssertTrue(CotabbyDebugOptions.isRecording(existing), "the resolved value is written back for readers off the main actor")
+
+        existing.set(false, forKey: CotabbyDebugOptions.recordingDefaultsKey)
+        XCTAssertFalse(SuggestionSettingsStore(userDefaults: existing).load(configuration: .standard).isDebugRecordingEnabled)
+    }
+
     func test_load_startsWithTheDefaultDisabledAppsUntilTheListIsSaved() async {
         let defaults = IsolatedUserDefaults.make()
         let store = SuggestionSettingsStore(userDefaults: defaults)
@@ -874,7 +889,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveOfferTypoCorrections(false)
         store.saveEnabledSpellingDictionaryCodes([])
         store.saveAutomaticallyFixTypos(true)
-        store.savePerformanceTrackingEnabled(true)
+        store.saveDebugRecordingEnabled(true)
         store.saveLowPowerModeAutoDisableEnabled(false)
         store.saveMirrorPreference(.alwaysMirror)
         store.saveUserName("Ada")

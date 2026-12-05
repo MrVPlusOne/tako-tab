@@ -50,13 +50,13 @@ final class SuggestionEngineRouterRoutingTests: XCTestCase {
 
     private func makeRig(
         engine: SuggestionEngineKind,
-        performanceTracking: Bool = true,
+        debugRecording: Bool = true,
         llamaModelName: String? = "test-model.gguf"
     ) -> Rig {
         let defaults = IsolatedUserDefaults.make()
         let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
         settings.selectEngine(engine)
-        settings.setPerformanceTrackingEnabled(performanceTracking)
+        settings.setDebugRecordingEnabled(debugRecording)
         let metrics = PerformanceMetricsStore(userDefaults: defaults)
         let foundation = ScriptedEngine()
         let llama = ScriptedEngine()
@@ -140,8 +140,8 @@ final class SuggestionEngineRouterRoutingTests: XCTestCase {
         XCTAssertEqual(rig.metrics.entries.first?.modelName, "endpoint-model")
     }
 
-    func test_performanceTrackingOff_recordsNothing() async throws {
-        let rig = makeRig(engine: .llamaOpenSource, performanceTracking: false)
+    func test_debugRecordingOff_recordsNoLatencies() async throws {
+        let rig = makeRig(engine: .llamaOpenSource, debugRecording: false)
 
         _ = try await rig.router.generateSuggestion(for: CotabbyTestFixtures.suggestionRequest())
 
@@ -240,8 +240,8 @@ final class SuggestionEngineRouterRoutingTests: XCTestCase {
         XCTAssertTrue(rig.metrics.entries.isEmpty)
     }
 
-    func test_qualityCounters_recordEveryFinishedGenerationEvenWithPerformanceTrackingOff() async throws {
-        let rig = makeRig(engine: .llamaOpenSource, performanceTracking: false)
+    func test_qualityCounters_recordEveryFinishedGenerationEvenWithDebugRecordingOff() async throws {
+        let rig = makeRig(engine: .llamaOpenSource, debugRecording: false)
         rig.llama.script = { request in
             SuggestionResult(
                 generation: request.generation,

@@ -23,10 +23,15 @@ final class SuggestionQualityMetricsStore: ObservableObject {
         /// Only suggestions the completion log records count.
         var tabbedWordsJudged = 0
         var tabbedWordsKept = 0
+        /// The same, per suggestion, for the last `recentWindow` judged suggestions, oldest first:
+        /// the menu bar's recent kept rate.
+        var recentJudgments: [TabbedWordsJudgment] = []
         /// Keyed by `CompletionSuppressionReason` raw values plus coordinator-level reasons
         /// (the seam guard verdicts). String-keyed so new reasons never need a schema migration.
         var suppressedByReason: [String: Int] = [:]
         var firstRecordedAt: Date?
+
+        static let recentWindow = 500
 
         init() {}
 
@@ -41,6 +46,7 @@ final class SuggestionQualityMetricsStore: ObservableObject {
             tabbedWordsKept = try container.decodeIfPresent(Int.self, forKey: .tabbedWordsKept) ?? 0
             suppressedByReason = try container.decodeIfPresent([String: Int].self, forKey: .suppressedByReason) ?? [:]
             firstRecordedAt = try container.decodeIfPresent(Date.self, forKey: .firstRecordedAt)
+            recentJudgments = try container.decodeIfPresent([TabbedWordsJudgment].self, forKey: .recentJudgments) ?? []
         }
 
         var suppressedTotal: Int { suppressedByReason.values.reduce(0, +) }
@@ -55,6 +61,20 @@ final class SuggestionQualityMetricsStore: ObservableObject {
             guard tabbedWordsJudged > 0 else { return nil }
             return Double(tabbedWordsKept) / Double(tabbedWordsJudged)
         }
+
+        /// The kept rate over `recentJudgments` (fewer suggestions until that many were judged since
+        /// the window was added).
+        var recentKeptRate: Double? {
+            let tabbed = recentJudgments.reduce(0) { $0 + $1.tabbed }
+            guard tabbed > 0 else { return nil }
+            return Double(recentJudgments.reduce(0) { $0 + $1.kept }) / Double(tabbed)
+        }
+    }
+
+    /// One judged suggestion: how many words were taken from it with Tab and how many were kept.
+    struct TabbedWordsJudgment: Codable, Equatable {
+        let tabbed: Int
+        let kept: Int
     }
 
     @Published private(set) var counters: Counters
@@ -100,6 +120,8 @@ final class SuggestionQualityMetricsStore: ObservableObject {
         mutate {
             $0.tabbedWordsJudged += tabbed
             $0.tabbedWordsKept += min(kept, tabbed)
+            $0.recentJudgments = Array($0.recentJudgments.suffix(Counters.recentWindow - 1))
+                + [TabbedWordsJudgment(tabbed: tabbed, kept: min(kept, tabbed))]
         }
     }
 

@@ -19,9 +19,9 @@ final class SuggestionCoordinatorCompletionLogTests: SuggestionCoordinatorRigTes
 
     func test_aWordTabbedThenDeletedIsRecordedAsRemoved() async throws {
         let store = CompletionLogStore(directory: directory)
-        let recorder = CompletionLogRecorder(
-            store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make()
-        )
+        let defaults = IsolatedUserDefaults.make()
+        defaults.set(true, forKey: CotabbyDebugOptions.recordingDefaultsKey)
+        let recorder = CompletionLogRecorder(store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: defaults)
         var judged: [[Int]] = []
         recorder.onTabbedWordsJudged = { judged.append([$0, $1]) }
         let typed = "I've already manually"

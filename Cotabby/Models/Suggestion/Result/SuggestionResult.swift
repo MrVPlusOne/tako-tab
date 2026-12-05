@@ -23,7 +23,7 @@ struct SuggestionResult: Equatable, Sendable {
     /// while recording is on).
     var trace: GenerationTrace?
     /// The generated tokens with their probabilities (llama engine only), for the ghost's token
-    /// count and certainty cutoff (see `SuggestionWindow`). Other engines leave it empty and their
+    /// count (see `SuggestionWindow`). Other engines leave it empty and their
     /// text is counted by estimate.
     var tokens: [GenerationTrace.Token] = []
     /// True when decoding ran to its token budget, so the text may stop mid-word and more could

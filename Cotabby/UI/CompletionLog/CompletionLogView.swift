@@ -178,7 +178,6 @@ private struct CompletionDetailView: View {
     let replayer: CompletionReplayer
 
     @State private var comment = ""
-    @State private var certaintyFloor = 0.2
     @State private var tokenLimit = 6
     @State private var maxTokens = 12
     @State private var editsPrompt = false
@@ -220,7 +219,6 @@ private struct CompletionDetailView: View {
         }
         .onAppear {
             comment = record.comment
-            certaintyFloor = record.output.trace?.certaintyFloor ?? 0.2
             tokenLimit = record.tokenLimit
             maxTokens = record.settings.maxTokens
             editedPrompt = record.prompt
@@ -245,7 +243,6 @@ private struct CompletionDetailView: View {
                 parts.append("reread: \(reason)")
             }
             parts.append("stopped: \(trace.stopReason)")
-            parts.append("sure ≥ \(Int(trace.certaintyFloor * 100))%")
         }
         return parts.joined(separator: " · ")
     }
@@ -353,11 +350,6 @@ private struct CompletionDetailView: View {
     private var replayControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Sure").frame(width: 40, alignment: .leading)
-                Slider(value: $certaintyFloor, in: 0...0.5, step: 0.05)
-                Text(certaintyFloor < 0.025 ? "Off" : "\(Int((certaintyFloor * 100).rounded()))%").frame(width: 36)
-            }
-            HStack {
                 Stepper("Show \(tokenLimit) tokens", value: $tokenLimit, in: SuggestionLength.tokenLimits)
                 Spacer()
                 Stepper("Decode \(maxTokens) tokens", value: $maxTokens, in: 1...64)
@@ -376,7 +368,7 @@ private struct CompletionDetailView: View {
             }
             ForEach(record.replays.reversed()) { replay in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(replay.model ?? "model") · sure ≥ \(Int(replay.certaintyFloor * 100))%"
+                    Text("\(replay.model ?? "model")"
                         + "\(replay.tokenLimit.map { " · \($0) tokens" } ?? "") · \(replay.latencyMilliseconds) ms"
                         + (replay.editedPrompt == nil ? "" : " · edited prompt"))
                         .font(.caption).foregroundStyle(.secondary)
@@ -393,7 +385,7 @@ private struct CompletionDetailView: View {
         isReplaying = true
         replayError = nil
         let request = CompletionReplayer.Request(
-            certaintyFloor: certaintyFloor, tokenLimit: tokenLimit, maxTokens: maxTokens,
+            tokenLimit: tokenLimit, maxTokens: maxTokens,
             editedPrompt: editsPrompt && editedPrompt != record.prompt ? editedPrompt : nil
         )
         Task {

@@ -6,9 +6,10 @@ import SwiftUI
 /// with inline quick controls for session-level preferences.
 ///
 /// Design philosophy: the menu bar is the primary interaction surface for a menu bar app.
-/// It shows status at a glance and exposes the controls users reach for mid-session
-/// (engine, model, completion length). Rarely-changed settings (model management,
-/// profile personalization, updates) live in the Settings window.
+/// It shows status at a glance (one line of usage numbers) and exposes the controls users reach
+/// for mid-session (pause, per-app switch, engine, model, suggestion length, debug recording).
+/// Rarely-changed settings live in the Settings window. Labels sit in one column and switches
+/// and dropdowns in another, so every control lines up.
 ///
 /// The focused-app context card was intentionally removed: opening the menu bar panel
 /// steals focus from whatever app the user was typing in, so live focus state is always
@@ -21,34 +22,28 @@ struct MenuBarView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
     @ObservedObject var foundationModelAvailabilityService: FoundationModelAvailabilityService
     @ObservedObject var powerSourceMonitor: PowerSourceMonitor
-    let appUpdateManager: AppUpdateManager
     /// The last app the user worked in; read when the panel opens, see `targetApplication`.
     let latestExternalApplication: () -> FocusedApplicationIdentity?
+    /// Read when the panel opens rather than observed: the counters change with every suggestion,
+    /// and the panel may stay alive while closed.
+    let usageStats: () -> MenuBarUsageStats
     let onOpenSettings: () -> Void
     let onOpenCompletionLog: () -> Void
-    let onReportFeedback: () -> Void
 
     /// Captures the popover's host window so `Button` actions that open another window can dismiss
     /// the popover behind them. SwiftUI's `\.dismiss` does not work for `MenuBarExtra(.window)`.
     @StateObject private var popoverDismisser = MenuBarPopoverDismisser()
     /// One-time "turn off Apple's inline predictions" card, a week into use (see `InlinePredictionNudge`).
     @StateObject private var inlinePredictionNudge = InlinePredictionNudge()
-    /// The certainty cutoff writes the defaults the coordinator reads for every new suggestion, so
-    /// a change applies to the next one without a restart.
-    @AppStorage(LlamaSuggestionEngine.sequenceProbabilityFloorOverrideKey)
-    private var certaintyFloor = LlamaSuggestionEngine.defaultSequenceProbabilityFloor
-    @AppStorage(LlamaSuggestionEngine.certaintyCutoffEnabledKey)
-    private var certaintyCutoffEnabled = LlamaSuggestionEngine.resolvedCertaintyCutoffEnabled()
-    @AppStorage(LlamaSuggestionEngine.recordsCompletionsKey)
-    private var recordsCompletions = true
     /// The app the "Suggest in" switch targets, captured when the panel opens. It stays fixed while
     /// the panel is up even though opening the panel moved focus to Cotabby.
     @State private var targetApplication: FocusedApplicationIdentity?
+    @State private var stats: MenuBarUsageStats?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerSection
-            Divider().padding(.bottom, 12)
+            Divider().padding(.bottom, 10)
             controlsSection
             permissionsCard
             inlinePredictionCard
@@ -77,37 +72,46 @@ struct MenuBarView: View {
         runtimeModel.refreshAvailableModels()
         inlinePredictionNudge.refresh()
         targetApplication = latestExternalApplication()
+        stats = usageStats()
     }
 
     // MARK: - Header
 
     @ViewBuilder
     private var headerSection: some View {
-        HStack(alignment: .center) {
-            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Cotabby")
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Cotabby")
+                    .font(.headline)
 
-            if let appShortVersion = Bundle.main.cotabbyShortVersion {
-                Text(appShortVersion)
-                    .font(.caption)
+                if let appShortVersion = Bundle.main.cotabbyShortVersion {
+                    Text(appShortVersion)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Version \(appShortVersion)")
+                }
+
+                Spacer(minLength: 0)
+
+                // This build is Jiayi's fork, so the source link points there.
+                if let projectURL = URL(string: "https://github.com/MrVPlusOne/cotabby") {
+                    Link("GitHub", destination: projectURL)
+                        .buttonStyle(.borderless)
+                        .font(.subheadline)
+                }
+            }
+
+            if let stats {
+                Text(stats.line)
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Version \(appShortVersion)")
+                    .lineLimit(1)
+                    .help("Words taken with Tab, all time; then the share of them you kept rather than deleting "
+                        + "or rewriting right after, all time and over the last \(SuggestionQualityMetricsStore.Counters.recentWindow) "
+                        + "suggestions you took words from. Kept words are judged only while debug recording is on.")
             }
-
-            // A plain source link keeps project information separate from the product title.
-            if let projectURL = URL(string: "https://github.com/FuJacob/cotabby") {
-                Link("GitHub", destination: projectURL)
-                    .buttonStyle(.borderless)
-                    .font(.subheadline)
-            }
-
-            Spacer(minLength: 0)
-
-            Button("Report Bug", action: onReportFeedback)
-                .buttonStyle(.borderless)
-                .font(.subheadline)
         }
-        .padding(.bottom, 12)
+        .padding(.bottom, 10)
     }
 
     private func configureMenuBarWindowIfNeeded(_ window: NSWindow) {
@@ -118,172 +122,211 @@ struct MenuBarView: View {
 
     // MARK: - Quick controls
 
-    /// Session-level preferences that users reach for mid-work: engine choice,
-    /// model selection (when using local llama), and completion length.
+    /// Session-level preferences that users reach for mid-work: where Cotabby runs, what it reads,
+    /// which engine and model generate, and how long suggestions are.
     @ViewBuilder
     private var controlsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Activation lives in its own band. While active, the menu offers bounded and manual
-            // pauses. While paused or globally disabled, those choices are replaced by one recovery
-            // action so the user cannot accidentally stack contradictory disable states.
-            Group {
-                if suggestionSettings.isTemporarilyPaused || !suggestionSettings.isGloballyEnabled {
-                    Button {
-                        suggestionSettings.enableCotabby()
-                    } label: {
-                        Label("Enable Cotabby", systemImage: "play.fill")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.borderless)
+            activationSection
 
-                    if let pauseStatus = suggestionSettings.pauseStatusText {
-                        Text(pauseStatus)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    } else {
-                        Text("Cotabby is turned off")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Menu {
-                        ForEach(SuggestionPauseDuration.allCases) { duration in
-                            Button(duration.menuLabel) {
-                                suggestionSettings.pauseSuggestions(for: duration)
-                            }
-                        }
-                    } label: {
-                        Label("Pause Cotabby", systemImage: "pause.fill")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
+            Divider()
 
-                // Terminals are always off (`TerminalAppDetector`), so a switch there would do nothing.
-                if let application = targetApplication,
-                   !TerminalAppDetector.isTerminal(bundleIdentifier: application.bundleIdentifier) {
-                    Toggle("Suggest in \(application.applicationName)", isOn: appEnabledBinding(for: application))
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                }
+            generationGrid
+
+            if suggestionSettings.selectedEngine == .appleIntelligence,
+               !foundationModelAvailabilityService.isAvailable {
+                Text(foundationModelAvailabilityService.userVisibleMessage)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
             }
 
             Divider()
 
-            // Context-shaping toggles that change what the model is fed.
-            VStack(alignment: .leading, spacing: 2) {
-                Toggle("Use screen context", isOn: screenContextUnavailable ? .constant(false) : screenContextEnabledBinding)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .disabled(screenContextUnavailable)
-
-                if screenContextUnavailable {
-                    Text("Unavailable while Screen Recording is off")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Divider()
-
-            // Generation setup: which engine/model produces completions and how long they run.
-            // Wrapped in a Group so the four rows plus the toggles and dividers above stay under
-            // SwiftUI's 10-child ViewBuilder limit for the enclosing VStack.
-            Group {
-                MenuBarPickerRow(title: "Engine") {
-                    Picker("Engine", selection: selectedEngineBinding) {
-                        // Same gating as Settings and onboarding: an unavailable engine is shown
-                        // greyed out with an "(Unavailable)" suffix and cannot be picked.
-                        ForEach(SuggestionEngineKind.allCases) { engine in
-                            Text(
-                                SuggestionEngineSelectionPolicy.pickerLabel(
-                                    for: engine,
-                                    foundationModelAvailable: foundationModelAvailabilityService.isAvailable
-                                )
-                            )
-                            .tag(engine)
-                            .selectionDisabled(!isEngineSelectable(engine))
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                }
-
-                if suggestionSettings.selectedEngine == .appleIntelligence,
-                   !foundationModelAvailabilityService.isAvailable {
-                    Text(foundationModelAvailabilityService.userVisibleMessage)
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-
-                if suggestionSettings.selectedEngine.supportsLocalModelManagement {
-                    modelRow
-                }
-
-                MenuBarPickerRow(title: "Length") {
-                    Stepper(value: tokenLimitBinding, in: SuggestionLength.tokenLimits) {
-                        Text("\(suggestionSettings.suggestionTokenLimit) tokens")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    .controlSize(.small)
-                    .help("Show the whole words that fit in this many tokens, always at least one.")
-                }
-
-                if suggestionSettings.selectedEngine == .llamaOpenSource {
-                    certaintyControls
-                }
-
-            }
+            debugSection
         }
         .padding(.bottom, 12)
     }
 
-    /// Model selector with folder + refresh shortcuts — only visible when local llama engine is active.
-    /// The picker is constrained to fill remaining row width so long filenames truncate inside the
-    /// NSPopUpButton label instead of pushing the trailing icons off-row. Per-item `.lineLimit` /
-    /// `.truncationMode` modifiers are unreliable here because AppKit's native popup ignores them
-    /// for the selected-value label.
+    /// Activation lives in its own band. While active, the menu offers bounded and manual pauses.
+    /// While paused or globally disabled, those choices are replaced by one recovery action so the
+    /// user cannot accidentally stack contradictory disable states.
     @ViewBuilder
-    private var modelRow: some View {
-        MenuBarPickerRow(title: "Model") {
-            HStack(spacing: 6) {
-                if runtimeModel.availableModels.isEmpty {
-                    Text("No models found")
-                        .foregroundStyle(.secondary)
-                        .font(.subheadline)
-                } else {
-                    Picker("Model", selection: selectedModelBinding) {
-                        ForEach(runtimeModel.availableModels) { model in
-                            Text(model.displayName)
-                                .tag(model.filename)
-                        }
+    private var activationSection: some View {
+        if suggestionSettings.isTemporarilyPaused || !suggestionSettings.isGloballyEnabled {
+            Button {
+                suggestionSettings.enableCotabby()
+            } label: {
+                Label("Enable Cotabby", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.borderless)
+
+            if let pauseStatus = suggestionSettings.pauseStatusText {
+                Text(pauseStatus)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else {
+                Text("Cotabby is turned off")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            Menu {
+                ForEach(SuggestionPauseDuration.allCases) { duration in
+                    Button(duration.menuLabel) {
+                        suggestionSettings.pauseSuggestions(for: duration)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: .infinity)
-                    .disabled(runtimePickerDisabled)
                 }
+            } label: {
+                Label("Pause Cotabby", systemImage: "pause.fill")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize(horizontal: false, vertical: true)
+        }
 
-                Button {
-                    modelDownloadManager.openModelsDirectory()
-                } label: {
-                    Image(systemName: "folder")
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
+        // Terminals are always off (`TerminalAppDetector`), so a switch there would do nothing.
+        if let application = targetApplication,
+           !TerminalAppDetector.isTerminal(bundleIdentifier: application.bundleIdentifier) {
+            MenuBarSwitchRow(
+                title: "Suggest in current app (\(application.applicationName))",
+                isOn: appEnabledBinding(for: application)
+            )
+        }
 
-                Button {
-                    modelDownloadManager.refreshModelStates()
-                    runtimeModel.refreshAvailableModels()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
+        VStack(alignment: .leading, spacing: 2) {
+            MenuBarSwitchRow(
+                title: "Use screen context",
+                isOn: screenContextUnavailable ? .constant(false) : screenContextEnabledBinding
+            )
+            .disabled(screenContextUnavailable)
+
+            if screenContextUnavailable {
+                Text("Unavailable while Screen Recording is off")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// Engine, model and length as one label column and one control column, so every control starts
+    /// at the same edge. A menu-style picker keeps the width of its current item whatever frame it is
+    /// offered (a wider frame only centered it, checked in screenshots), so the dropdowns are pinned
+    /// to the column's leading edge.
+    private var generationGrid: some View {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+            GridRow {
+                gridLabel("Engine")
+                Picker("Engine", selection: selectedEngineBinding) {
+                    // Same gating as Settings and onboarding: an unavailable engine is shown
+                    // greyed out with an "(Unavailable)" suffix and cannot be picked.
+                    ForEach(SuggestionEngineKind.allCases) { engine in
+                        Text(
+                            SuggestionEngineSelectionPolicy.pickerLabel(
+                                for: engine,
+                                foundationModelAvailable: foundationModelAvailabilityService.isAvailable
+                            )
+                        )
+                        .tag(engine)
+                        .selectionDisabled(!isEngineSelectable(engine))
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+            }
+
+            if suggestionSettings.selectedEngine.supportsLocalModelManagement {
+                GridRow {
+                    gridLabel("Model")
+                    modelPicker
+                }
+            }
+
+            GridRow {
+                gridLabel("Suggestion length")
+                HStack(spacing: 6) {
+                    // Typed or stepped; the settings model clamps to `SuggestionLength.tokenLimits`.
+                    TextField("Tokens", value: tokenLimitBinding, format: .number)
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 40)
+                    Stepper("Tokens", value: tokenLimitBinding, in: SuggestionLength.tokenLimits)
+                        .labelsHidden()
+                    Text("tokens")
+                        .foregroundStyle(.secondary)
+                }
+                .controlSize(.small)
+                .help("Show the whole words that fit in this many tokens, always at least one "
+                    + "(\(SuggestionLength.tokenLimits.lowerBound)–\(SuggestionLength.tokenLimits.upperBound)).")
+            }
+        }
+    }
+
+    private func gridLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .gridColumnAlignment(.leading)
+    }
+
+    /// The installed models, with the models folder and a rescan as the menu's last items. Keeping
+    /// those two actions inside the dropdown, instead of as icons beside it, lets the Model dropdown
+    /// line up with the Engine one.
+    @ViewBuilder
+    private var modelPicker: some View {
+        if runtimeModel.availableModels.isEmpty {
+            HStack(spacing: 6) {
+                Text("No models found")
+                    .foregroundStyle(.secondary)
+                    .font(.subheadline)
+                Spacer(minLength: 0)
+                Button("Open Folder") { modelDownloadManager.openModelsDirectory() }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
+            }
+        } else {
+            Picker("Model", selection: selectedModelBinding) {
+                ForEach(runtimeModel.availableModels) { model in
+                    Text(model.displayName)
+                        .tag(model.filename)
+                }
+                Divider()
+                Text("Open Models Folder…").tag(Self.openModelsFolderTag)
+                Text("Rescan Models").tag(Self.rescanModelsTag)
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+            .disabled(runtimePickerDisabled)
+        }
+    }
+
+    /// Picker tags for the two actions at the end of the Model dropdown. They are not filenames, so
+    /// `selectedModelBinding` runs the action and leaves the selection on the current model.
+    private static let openModelsFolderTag = "\u{1}open-models-folder"
+    private static let rescanModelsTag = "\u{1}rescan-models"
+
+    /// One switch for everything kept for debugging, with the window that shows what it recorded.
+    @ViewBuilder
+    private var debugSection: some View {
+        MenuBarSwitchRow(
+            title: "Debug recording",
+            isOn: suggestionSettings.binding(\.isDebugRecordingEnabled) { $0.setDebugRecordingEnabled($1) }
+        )
+        .help("Keep the recent completions (prompt, suggestion, screen capture, what you typed next) and "
+            + "the timing of model requests on this Mac, for debugging. ⌃⌥B saves the latest completion. "
+            + "Off: Cotabby keeps none of it.")
+
+        Button {
+            popoverDismisser.dismiss()
+            onOpenCompletionLog()
+        } label: {
+            Label("Show Recorded Completions…", systemImage: "list.bullet.rectangle")
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.borderless)
+        .help("Open the window listing the completions recorded while debug recording was on.")
     }
 
     // MARK: - Permissions (conditional)
@@ -341,22 +384,20 @@ struct MenuBarView: View {
 
     // MARK: - Footer
 
+    /// No "Check for Updates": Sparkle is compiled out of Cotabby Dev, and in a release build of this
+    /// fork it would offer upstream's release in place of the fork. No "Report Bug" either: this is
+    /// Jiayi's own fork.
     @ViewBuilder
     private var footerSection: some View {
         Divider()
             .padding(.bottom, 10)
 
         HStack {
-            Button("Settings") {
+            Button("Settings…") {
                 // Dismiss the popover before opening the Settings window so the popover doesn't
                 // remain on top of (and obscure) the Settings pane. See issue #455.
                 popoverDismisser.dismiss()
                 onOpenSettings()
-            }
-            .buttonStyle(.borderless)
-
-            Button("Check for Updates") {
-                appUpdateManager.checkForUpdates()
             }
             .buttonStyle(.borderless)
 
@@ -434,49 +475,6 @@ struct MenuBarView: View {
         )
     }
 
-    /// The certainty cutoff: the ghost ends before the word that would make what it shows, counted
-    /// from the caret, less likely than "Sure" (see `SuggestionWindow`). The slider shows only while
-    /// the cutoff is on.
-    @ViewBuilder
-    private var certaintyControls: some View {
-        Toggle("Certainty cutoff", isOn: $certaintyCutoffEnabled)
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .help("Show fewer words when the model is unsure of them. Off: always show the whole length.")
-            .onChange(of: certaintyCutoffEnabled) { _, enabled in
-                // A floor of zero meant off before the switch existed; start again from the default.
-                if enabled, certaintyFloor < 0.05 { certaintyFloor = LlamaSuggestionEngine.defaultSequenceProbabilityFloor }
-            }
-        if certaintyCutoffEnabled {
-            MenuBarPickerRow(title: "Sure") {
-                HStack(spacing: 8) {
-                    Slider(value: $certaintyFloor, in: 0.05...0.5, step: 0.05)
-                        .controlSize(.small)
-                    Text("\(Int((certaintyFloor * 100).rounded()))%")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 34, alignment: .trailing)
-                }
-            }
-            .help("Show only the words the model is at least this sure of, always at least one. Higher: shorter "
-                + "and more often right.")
-        }
-        HStack {
-            Toggle("Record completions", isOn: $recordsCompletions)
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .help("Keep the last 100 completions (prompt, output, screen capture, what you typed next) on this Mac "
-                    + "to inspect them. ⌃⌥B saves the latest one permanently.")
-            Spacer(minLength: 0)
-            Button("Recent…") {
-                popoverDismisser.dismiss()
-                onOpenCompletionLog()
-            }
-            .buttonStyle(.borderless)
-            .font(.caption)
-        }
-    }
-
     private var tokenLimitBinding: Binding<Int> {
         suggestionSettings.binding(\.suggestionTokenLimit) { $0.setSuggestionTokenLimit($1) }
     }
@@ -489,6 +487,17 @@ struct MenuBarView: View {
                     ?? ""
             },
             set: { filename in
+                switch filename {
+                case Self.openModelsFolderTag:
+                    modelDownloadManager.openModelsDirectory()
+                    return
+                case Self.rescanModelsTag:
+                    modelDownloadManager.refreshModelStates()
+                    runtimeModel.refreshAvailableModels()
+                    return
+                default:
+                    break
+                }
                 // With power-based switching on, write the model into the current power source's
                 // profile so it sticks for that source (and the other source keeps its own model).
                 // Calling `selectModel` directly would be reverted by the power switcher on its next
@@ -528,7 +537,6 @@ struct MenuBarView: View {
     private var screenContextUnavailable: Bool {
         !permissionManager.screenRecordingGranted
     }
-
 }
 
 /// Applies the menu panel's fill at the native window-container level when the OS supports it.

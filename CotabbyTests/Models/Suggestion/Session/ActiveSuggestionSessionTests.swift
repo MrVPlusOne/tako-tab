@@ -203,6 +203,6 @@ final class ActiveSuggestionSessionTests: XCTestCase {
     }
 
     private func unit(_ characterCount: Int) -> SuggestionToken {
-        SuggestionToken(characterCount: characterCount, probability: 1)
+        SuggestionToken(characterCount: characterCount)
     }
 }
