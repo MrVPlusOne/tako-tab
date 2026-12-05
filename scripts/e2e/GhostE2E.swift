@@ -49,14 +49,15 @@ enum GhostE2EApp {
         }
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
+        let script: GhostTypingScript = switch environment["GHOST_E2E_SCRIPT"] {
+        case "chinese": .chinese
+        case "mixed": .mixed
+        default: .english
+        }
         let driver = GhostE2EDriver(
             tracePath: tracePath,
             reportPath: reportPath,
-            script: switch environment["GHOST_E2E_SCRIPT"] {
-            case "chinese": .chinese
-            case "mixed": .mixed
-            default: .english
-            },
+            script: script,
             phraseLimit: environment["GHOST_E2E_PHRASES"].flatMap(Int.init)
         )
         self.driver = driver

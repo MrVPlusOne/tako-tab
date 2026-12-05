@@ -255,6 +255,7 @@ final class GhostTypingScenario {
         await checkpoint("sentence \(index + 1)")
 
         var takesByTab = true
+        var emptyTabs = 0
         while true {
             let written = String(surface.textBeforeCaret.dropFirst(start))
             guard target.hasPrefix(written) else {
@@ -264,10 +265,15 @@ final class GhostTypingScenario {
             let rest = String(target.dropFirst(written.count))
             guard !rest.isEmpty else { return }
             let offered = Self.firstUnit(of: await settle(quiet: 0.3, timeout: 1.5) ?? "")
-            if !offered.trimmingCharacters(in: .whitespaces).isEmpty, rest.hasPrefix(offered) {
+            // A Tab that keeps inserting nothing would be pressed forever; after three the scenario
+            // types the word itself (each was already reported).
+            if !offered.trimmingCharacters(in: .whitespaces).isEmpty, rest.hasPrefix(offered), emptyTabs < 3 {
+                let before = surface.textBeforeCaret
                 if takesByTab || script.usesInputMethod { try await acceptWithTab() } else { try await typeThrough(offered) }
+                emptyTabs = surface.textBeforeCaret == before ? emptyTabs + 1 : 0
                 takesByTab.toggle()
             } else {
+                emptyTabs = 0
                 let word = Self.firstUnit(of: rest)
                 try await type(word)
                 await checkpoint("sentence \(index + 1), typed \"\(word.trimmingCharacters(in: .whitespaces))\"")

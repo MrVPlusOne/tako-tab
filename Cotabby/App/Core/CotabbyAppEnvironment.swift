@@ -359,9 +359,14 @@ final class CotabbyAppEnvironment {
             macro: macroController,
             inputMonitor: inputMonitor
         )
-        // The keys that end an input method's composition are told apart while one is selected.
+        // The keys that end an input method's composition are told apart while one is selected. The
+        // ghost end-to-end test types through a simulated input method in its own window, which accepts
+        // Roman sources only, so it launches the app with COTABBY_ASSUME_COMPOSING_INPUT_SOURCE set; that
+        // reaches only this, never how accepted text is inserted.
+        let assumesComposingInputSource =
+            ProcessInfo.processInfo.environment["COTABBY_ASSUME_COMPOSING_INPUT_SOURCE"] == "1"
         suggestionCoordinator.composingInputSourceProvider = { [weak keyboardInputSourceMonitor] in
-            keyboardInputSourceMonitor?.isComposingIMEActive ?? false
+            assumesComposingInputSource || (keyboardInputSourceMonitor?.isComposingIMEActive ?? false)
         }
         suggestionCoordinator.inlineCommandObserver = { [weak inlineCommandCoordinator] event in
             inlineCommandCoordinator?.observe(event) ?? false
