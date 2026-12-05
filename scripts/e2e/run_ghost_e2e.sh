@@ -54,12 +54,17 @@ trace="$out/ghost-trace.jsonl"
 launch_args=()
 [[ "${GHOST_E2E_DEBUG:-}" == 1 ]] && launch_args=(--args -cotabby-debug)
 : > "$trace"
-restart_cotabby --env COTABBY_GHOST_TRACE="$trace" "$app" ${launch_args[@]+"${launch_args[@]}"}
 trap 'restart_cotabby "$app"' EXIT
-sleep 3
 
 status=0
 for script in ${GHOST_E2E_SCRIPTS:-english chinese mixed}; do
+    # The scenarios typed through an input method run with Tako Tab told a composing input source is
+    # selected: the test window accepts Roman sources only, so the real one cannot be.
+    composing_env=()
+    [[ "$script" != english ]] && composing_env=(--env COTABBY_ASSUME_COMPOSING_INPUT_SOURCE=1)
+    restart_cotabby --env COTABBY_GHOST_TRACE="$trace" ${composing_env[@]+"${composing_env[@]}"} "$app" \
+        ${launch_args[@]+"${launch_args[@]}"}
+    sleep 3
     report="$out/report-$script.json"
     rm -f "$report"
     echo "== $script"

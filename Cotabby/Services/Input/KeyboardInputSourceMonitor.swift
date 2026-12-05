@@ -62,6 +62,12 @@ final class KeyboardInputSourceMonitor {
 
     /// Reads the current keyboard input source via TIS and recomputes `isComposingIMEActive`.
     private func refresh() {
+        // The ghost end-to-end test types Chinese and English through a simulated input method in its
+        // own window, which accepts Roman sources only, so it launches the app with this set.
+        if ProcessInfo.processInfo.environment["COTABBY_ASSUME_COMPOSING_INPUT_SOURCE"] == "1" {
+            isComposingIMEActive = true
+            return
+        }
         guard let unmanagedSource = TISCopyCurrentKeyboardInputSource() else {
             isComposingIMEActive = false
             return

@@ -227,20 +227,8 @@ extension SuggestionCoordinator {
             return false
         }
 
-        // While an input method composes (the host shows marked text), Return commits the composition
-        // (English typed through a Chinese input method is committed this way, the candidate list
-        // closing) and Escape cancels it: they are the input method's keys, not a dismissal. The
-        // suggestion is kept and remembered as nothing the user turned down; the published text decides
-        // what follows (the session reconciles against it, or the hold's release asks for a new one).
-        // Treated as a dismissal, the suggestion went, and the same words were then held back as
-        // dismissed, so no suggestion came after the word (Jiayi, Dec 5).
-        if event.kind == .dismissal, isHoldingForHostMarkedText {
-            // Cancelled, the composed letters never reach the field, so a suggestion they typed into
-            // no longer matches it; it goes quietly and the hold's release asks again.
-            if event.keyCode == Self.escapeKeyCode, interactionState.activeSession != nil {
-                invalidateActiveSuggestion(reason: "Overlay hidden because the input method's composition was cancelled.")
-            }
-            return false
+        if let handled = handleInputMethodKey(event) {
+            return handled
         }
 
         // A Tab held during post-acceptance regeneration answers the text as it was when pressed.
@@ -288,6 +276,74 @@ extension SuggestionCoordinator {
         }
 
         schedulePredictionForInputWithoutSession(event)
+        return false
+    }
+
+    /// Handles a key that belongs to an input method's composition (see `InputMethodComposition`),
+    /// known from the keys while a composing input source is selected, or from the host's marked text
+    /// where it reports it. Nil for any other key, which the caller handles as usual.
+    private func handleInputMethodKey(_ event: CapturedInputEvent) -> Bool? {
+        var role = inputMethodComposition.role(
+            of: event.kind, keyCode: event.keyCode, characters: event.characters,
+            composingSourceActive: composingInputSourceProvider()
+        )
+        if role == .ordinary, event.kind == .dismissal, isHoldingForHostMarkedText {
+            role = event.keyCode == Self.escapeKeyCode ? .cancels : .commitsLetters
+        }
+        switch role {
+        case .commitsLetters, .picksCandidate, .cancels:
+            return handleCompositionEnd(role)
+        case .composes where !continuesSuggestion(event):
+            return handleComposingKey()
+        case .composes, .ordinary:
+            return nil
+        }
+    }
+
+    /// The key that ends an input method's composition: Return commits the letters as typed (English
+    /// written through a Chinese input method, the candidate list closing), Space or a digit picks a
+    /// candidate, Escape drops the letters. None of them is text or a dismissal, so the suggestion is
+    /// not taken back, remembered as turned down, or advanced by a space; what the host publishes
+    /// decides what follows (the session reconciles against it, or a new suggestion is asked for).
+    /// Read as a dismissal, Return dropped the suggestion and held its words back, so nothing came
+    /// after the English word (Jiayi, Dec 5).
+    private func handleCompositionEnd(_ role: InputMethodComposition.KeyRole) -> Bool {
+        // Cancelled, the letters never reach the field, so a suggestion they typed into no longer
+        // matches it: it goes quietly, and the request after the publish asks again.
+        if role == .cancels, interactionState.activeSession != nil {
+            cancelPredictionWork()
+            retireSuggestion(reason: "Overlay hidden because the input method's composition was cancelled.")
+        }
+        // A Tab held before this key answered text the composition has since replaced.
+        releasePostExhaustionAcceptanceWindow()
+        schedulePredictionAfterHostPublishDelay()
+        return false
+    }
+
+    /// Whether `event` types the next letters of the suggestion on screen (English typed into it
+    /// through an input method), which then follows it as typing does.
+    private func continuesSuggestion(_ event: CapturedInputEvent) -> Bool {
+        guard event.kind == .textMutation, !event.characters.isEmpty,
+              let session = interactionState.activeSession, !session.kind.isCorrection else { return false }
+        return session.predictedRemainingText.hasPrefix(event.characters)
+    }
+
+    /// A key that composes (a letter of the spelling, Backspace or an arrow in the candidate list)
+    /// without following the suggestion. The letters are not text yet, so nothing is asked for them:
+    /// a request for the field plus the spelling ("…rollout x") answers what the user is not writing,
+    /// and its ghost would sit over the candidate list. The suggestion that does not match goes, and
+    /// the key that ends the composition asks again (`handleCompositionEnd`).
+    private func handleComposingKey() -> Bool {
+        if interactionState.activeSession != nil {
+            invalidateActiveSuggestion(reason: "Overlay hidden while an input method composes.")
+        } else {
+            cancelPredictionWork()
+            if hasSuggestionArtifactsToClear {
+                clearSuggestion(clearDiagnostics: true)
+                hideOverlay(reason: "Overlay hidden while an input method composes.")
+            }
+            state = .idle
+        }
         return false
     }
 

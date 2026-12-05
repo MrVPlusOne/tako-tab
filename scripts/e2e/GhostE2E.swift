@@ -138,6 +138,7 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         scroll.autoresizingMask = [.width, .height]
         scroll.hasVerticalScroller = true
         textView = CompositionTextView(frame: scroll.bounds)
+        textView.reportsMarkedText = script.reportsMarkedText
         textView.autoresizingMask = [.width]
         textView.font = .systemFont(ofSize: 16)
         textView.textContainerInset = NSSize(width: 12, height: 12)
@@ -278,20 +279,34 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
 /// script (candidate choice, user dictionaries), and this gives Cotabby the same keys and marked text.
 final class CompositionTextView: NSTextView {
     var pendingWord: String?
+    /// False stands in for hosts that report no marked text: the composing letters go in as plain
+    /// text, which the commit then replaces (Space) or keeps (Return).
+    var reportsMarkedText = true
     private var spelling = ""
 
     override func keyDown(with event: NSEvent) {
         guard let word = pendingWord else { return super.keyDown(with: event) }
         if event.characters == " " || event.keyCode == 36 {
-            insertText(word, replacementRange: NSRange(location: NSNotFound, length: 0))
+            if reportsMarkedText {
+                insertText(word, replacementRange: NSRange(location: NSNotFound, length: 0))
+            } else {
+                let length = (spelling as NSString).length
+                let end = selectedRange().location
+                insertText(word, replacementRange: NSRange(location: end - length, length: length))
+            }
             pendingWord = nil
             spelling = ""
         } else {
-            spelling += event.characters ?? ""
-            setMarkedText(
-                spelling, selectedRange: NSRange(location: (spelling as NSString).length, length: 0),
-                replacementRange: NSRange(location: NSNotFound, length: 0)
-            )
+            let key = event.characters ?? ""
+            spelling += key
+            if reportsMarkedText {
+                setMarkedText(
+                    spelling, selectedRange: NSRange(location: (spelling as NSString).length, length: 0),
+                    replacementRange: NSRange(location: NSNotFound, length: 0)
+                )
+            } else {
+                insertText(key, replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
         }
     }
 }

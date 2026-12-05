@@ -41,6 +41,9 @@ extension SuggestionCoordinator {
     /// Pauses generation and hides the ghost without touching the active session.
     func holdForHostMarkedText() {
         cancelPredictionWork()
+        // Nothing is shown during the hold, so no Tab may accept: a Tab queued before it would insert
+        // words the user never saw.
+        releasePostExhaustionAcceptanceWindow()
         let wasHolding = isHoldingForHostMarkedText
         isHoldingForHostMarkedText = true
         if overlayState.isVisible {

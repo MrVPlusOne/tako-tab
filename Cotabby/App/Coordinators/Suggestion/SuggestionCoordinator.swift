@@ -75,6 +75,12 @@ final class SuggestionCoordinator: ObservableObject {
     /// consumption happens through `InputMonitor.inlineCommandKeyDecider`.
     var inlineCommandObserver: ((CapturedInputEvent) -> Bool)?
 
+    /// Whether a composing input method (Chinese, Japanese, ...) is the selected input source; set by
+    /// the app from `KeyboardInputSourceMonitor`. With it, `inputMethodComposition` tells the keys that
+    /// end a composition from typed text in hosts that never report marked text.
+    var composingInputSourceProvider: () -> Bool = { false }
+    var inputMethodComposition = InputMethodComposition()
+
     static let totalTabAcceptedWordCountDefaultsKey = "cotabbyTotalAcceptedWordCount"
 
     // Mutable coordinator state from here down. The session and the debounce/generation tasks

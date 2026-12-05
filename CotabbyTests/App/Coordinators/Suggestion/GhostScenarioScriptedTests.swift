@@ -49,7 +49,8 @@ final class GhostScenarioScriptedTests: SuggestionCoordinatorRigTestCase {
             ),
             generationEngine: LlamaSuggestionEngine(runtimeManager: runtime)
         ))
-        let field = SimulatedGhostField(rig: rig, text: script.prefill)
+        if script.usesInputMethod { rig.coordinator.composingInputSourceProvider = { true } }
+        let field = SimulatedGhostField(rig: rig, text: script.prefill, reportsMarkedText: script.reportsMarkedText)
         let report = await GhostTypingScenario(
             surface: field, script: script, phraseLimit: phrases, typingInterval: 0.03, timeScale: 0.5
         ).run()

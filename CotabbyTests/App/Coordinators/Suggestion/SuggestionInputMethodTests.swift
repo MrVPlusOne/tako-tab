@@ -63,13 +63,110 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.interactionState.activeSession?.consumedCharacterCount, 0)
     }
 
+    // MARK: Hosts that report no marked text
+
+    /// Most hosts show the composing letters as plain text and never mark them. The Return that
+    /// commits them changes nothing in the field, so only the keys say it was the input method's:
+    /// a suggestion must still come after the English word.
+    func testEnglishCommittedWithReturnGetsASuggestionWithoutMarkedText() async {
+        let rig = makeRig(precedingText: "我们明天讨论一下", composingInputSource: true)
+        rig.engine.resultProvider = { request in
+            let text = request.prefixText.hasSuffix("ok") ? " then" : "这个问题"
+            return SuggestionResult(generation: request.generation, rawText: text, text: text, latency: 0.01, spacingIsExact: true)
+        }
+        typeWithoutMarking("ok", after: "我们明天讨论一下", in: rig)
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
+
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        guard case let .visible(text, _, _) = rig.overlayController.state else { return XCTFail("A suggestion should show") }
+        XCTAssertEqual(text, " then")
+    }
+
+    /// The ghost "review it" is typed into through the input method in such a host; Return commits the
+    /// letters. The ghost stays with " it".
+    func testReturnCommittingLettersDoesNotDismissTheSuggestionWithoutMarkedText() async {
+        let rig = makeRig(precedingText: "我们明天", composingInputSource: true)
+        rig.engine.resultProvider = { request in
+            SuggestionResult(generation: request.generation, rawText: "review it", text: "review it", latency: 0.01,
+                             spacingIsExact: true)
+        }
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.overlayController.shownTexts.last == "review it" }
+
+        typeWithoutMarking("review", after: "我们明天", in: rig)
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        guard case let .visible(text, _, _) = rig.overlayController.state else { return XCTFail("The ghost should stay") }
+        XCTAssertEqual(text, " it")
+        XCTAssertEqual(rig.engine.requests.count, 1)
+    }
+
+    /// Space that picks a Chinese candidate is not a typed space: nothing is asked for the field plus a
+    /// space; the request waits for the candidate the host publishes.
+    func testSpacePickingACandidateIsNotATypedSpace() async {
+        let rig = makeRig(precedingText: "我们", composingInputSource: true)
+        typeWithoutMarking("xx", after: "我们", in: rig)
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " "))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "我们明天"))
+        await waitUntil { rig.engine.requests.contains { $0.prefixText == "我们明天" } }
+        XCTAssertFalse(rig.engine.requests.contains { $0.prefixText.hasSuffix(" ") })
+    }
+
+    // MARK: The hold while marked text is shown
+
+    /// A refill that lands while the host shows a composition does not draw the ghost over it, and a
+    /// Tab then is the host's: it inserts nothing that is not shown.
+    func testNothingShowsOrIsAcceptedDuringTheHold() async {
+        let rig = makeRig(precedingText: "Let me ")
+        let refill = AsyncGate()
+        rig.engine.resultProvider = { request in
+            var result = SuggestionResult(generation: request.generation, rawText: "see you", text: "see you",
+                                          latency: 0.01, spacingIsExact: true)
+            result.tokens = ["see", " you"].map { GenerationTrace.Token(text: $0, probability: 1) }
+            result.reachedTokenLimit = true
+            result.continuation = SuggestionContinuation(
+                generation: GenerationContinuation(id: UUID(), promptTokens: [], outputTokens: [], outputBytes: Array("see you".utf8)),
+                request: request, normalizedText: "see you"
+            )
+            return result
+        }
+        rig.engine.continuationProvider = { continuation, _ in
+            await refill.wait()
+            return SuggestionResult(generation: continuation.request.generation, rawText: "see you soon", text: " soon",
+                                    latency: 0.01, spacingIsExact: true)
+        }
+        defer { refill.open() }
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.overlayController.shownTexts.last == "see" }
+
+        compose("s", after: "Let me ", in: rig)
+        await waitUntil { rig.engine.continuations.count == 1 }
+        refill.open()
+        await waitUntil { rig.interactionState.activeSession?.fullText == "see you soon" }
+        XCTAssertFalse(rig.overlayController.state.isVisible, "nothing is drawn over the composition")
+        XCTAssertFalse(rig.coordinator.acceptCurrentSuggestion())
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+    }
+
     // MARK: - Helpers
 
-    private func makeRig(precedingText: String) -> CoordinatorRig {
-        retained(makeCoordinatorRig(
+    private func makeRig(precedingText: String, composingInputSource: Bool = false) -> CoordinatorRig {
+        let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: precedingText),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 6, debounceMilliseconds: 1)
         ))
+        rig.coordinator.composingInputSourceProvider = { composingInputSource }
+        return rig
+    }
+
+    /// A host that reports no marked text: each composing letter shows up as plain text.
+    private func typeWithoutMarking(_ letters: String, after text: String, in rig: CoordinatorRig) {
+        var typed = ""
+        for letter in letters {
+            _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(letter)))
+            typed.append(letter)
+            rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: text + typed))
+        }
     }
 
     /// Each key reaches the coordinator, then the host shows the letters so far as marked text.

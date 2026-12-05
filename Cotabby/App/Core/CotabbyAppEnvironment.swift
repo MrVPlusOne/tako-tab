@@ -359,6 +359,10 @@ final class CotabbyAppEnvironment {
             macro: macroController,
             inputMonitor: inputMonitor
         )
+        // The keys that end an input method's composition are told apart while one is selected.
+        suggestionCoordinator.composingInputSourceProvider = { [weak keyboardInputSourceMonitor] in
+            keyboardInputSourceMonitor?.isComposingIMEActive ?? false
+        }
         suggestionCoordinator.inlineCommandObserver = { [weak inlineCommandCoordinator] event in
             inlineCommandCoordinator?.observe(event) ?? false
         }

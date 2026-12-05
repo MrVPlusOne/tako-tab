@@ -213,7 +213,11 @@ extension SuggestionCoordinator {
             reachedTokenLimit: continuation != nil, tail: continuation.map(SuggestionTail.decoding) ?? .ended)
         state = .ready
         // A restored open buffer can hold only a word still being decoded: it waits for its refill.
-        if !waitsForMore(session) { presentSessionOverlay(session, context: context) }
+        // Restored mid-way, it is refilled when low, as it was being before it went.
+        if !waitsForMore(session) {
+            presentSessionOverlay(session, context: context)
+            refillIfRunningLow(session)
+        }
         logStage(
             "anchor-restore",
             workID: workID,

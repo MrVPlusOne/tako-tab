@@ -79,6 +79,9 @@ extension SuggestionCoordinator {
         fullText: Bool,
         keyName: String
     ) -> Bool {
+        // While the host shows its own marked text nothing of Cotabby's is on screen, so the key is the
+        // host's (an input method's composition, macOS's own prediction); the suggestion stays for after.
+        guard !isHoldingForHostMarkedText else { return false }
         // A tab switch can precede the next timer poll. Refresh before committing text, while
         // preserving the short reuse window for rapid consecutive accepts in the same field.
         focusModel.refreshIfStale(maxAgeMilliseconds: Self.freshSnapshotReuseWindowMilliseconds)
@@ -825,6 +828,9 @@ extension SuggestionCoordinator {
         pendingInsertion: String = ""
     ) {
         statusIndicator?.hide()
+        // The one gate for the hold: whatever wants the ghost shown (a refill, a stream's end, a
+        // post-insert refresh) waits until the host's composition or prediction is gone.
+        guard !isHoldingForHostMarkedText else { return }
         let anchor = CaretLayoutRepair.layoutRepairedAnchor(
             for: context,
             fallbackRect: caretRect,

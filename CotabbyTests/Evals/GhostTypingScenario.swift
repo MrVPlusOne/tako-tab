@@ -53,6 +53,9 @@ struct GhostTypingScript {
     /// Words are typed through an input method (`GhostTypingSurface.commit`). A person cannot type
     /// through a ghost then, since the keys compose letters, so every offer is taken by Tab.
     let usesInputMethod: Bool
+    /// The field reports the composition as marked text (as AppKit text views do). Without it the
+    /// composing letters look like typed text, and only the keys tell a composition apart.
+    var reportsMarkedText = true
 
     static let english = GhostTypingScript(
         prefill: """
@@ -93,7 +96,8 @@ struct GhostTypingScript {
     )
 
     /// Chinese prose with English words in it, typed with the input method on throughout: the English
-    /// is committed with Return (Jiayi's way of writing mixed text, Dec 5).
+    /// is committed with Return (Jiayi's way of writing mixed text, Dec 5). Its field reports no marked
+    /// text, as many hosts don't, so only the keys tell the composition apart.
     static let mixed = GhostTypingScript(
         prefill: """
         周四同步会议记录
@@ -106,7 +110,8 @@ struct GhostTypingScript {
             "如果 PR 有任何问题，请直接在 Slack 上告|诉我。"
         ],
         separator: "",
-        usesInputMethod: true
+        usesInputMethod: true,
+        reportsMarkedText: false
     )
 
     /// Whether an input method composes `word` and commits it: a Chinese or Japanese word, or a word

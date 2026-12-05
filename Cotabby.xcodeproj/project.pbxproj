@@ -164,6 +164,7 @@
 		1CCDD5419039F1151AF7A7B9 /* SuggestionOverlayViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9720913FECB22A9A28C96333 /* SuggestionOverlayViews.swift */; };
 		1D5389E9562AF6315BFCDCE1 /* NOTICE.md in Resources */ = {isa = PBXBuildFile; fileRef = 66CF2A70D4699421AC9BD849 /* NOTICE.md */; };
 		1D7EE1B54AE3BC10AAB005EE /* MacroEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 974A8708D2006767BD76862A /* MacroEngine.swift */; };
+		1D816DDBDD60744A075998D2 /* InputMethodComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = B62B7EE301592EA1359A3F47 /* InputMethodComposition.swift */; };
 		1D844ADA0827D80F69524865 /* HostPublishPoll.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA231CEDFAB5844DDD7FDE3 /* HostPublishPoll.swift */; };
 		1DAB7693F2D99FD36F7870E4 /* SuggestionRequestFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B9C30F20BE1D9C3B0AF8A9E /* SuggestionRequestFactoryTests.swift */; };
 		1DBFE5862FEFD38793600B01 /* SuggestionCoordinatorInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 694D2DD5826C379BA4A6C775 /* SuggestionCoordinatorInputTests.swift */; };
@@ -1189,6 +1190,7 @@
 		F3DA1B242F30332AA91C00C5 /* FoundationModelSuggestionEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 377A0BBB59988043005A138A /* FoundationModelSuggestionEngineTests.swift */; };
 		F40ADF32D2C23D6031069B67 /* SuggestionRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E23EF696D34CFB8EF320668 /* SuggestionRequest.swift */; };
 		F45DC37FC763FB932B9AB3FB /* EngineAndModelPaneView+OpenSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B2C3A2CEC6E0A13E2102D15 /* EngineAndModelPaneView+OpenSource.swift */; };
+		F46B7E11D90037EADFBD52D8 /* InputMethodComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = B62B7EE301592EA1359A3F47 /* InputMethodComposition.swift */; };
 		F46BA4F4B20DF4D84F745EE1 /* it-100k.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2D8AA55C2B730110E8598F91 /* it-100k.txt */; };
 		F4C0CF60B0F68F3A5FE6D59A /* SettingsSearchResultRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0DB1F528070F8F9108720DB /* SettingsSearchResultRow.swift */; };
 		F5298FF9214DE0E12CB78D8F /* WelcomeHeroDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F155556C751FB074B31CCC64 /* WelcomeHeroDemo.swift */; };
@@ -1199,6 +1201,7 @@
 		F5DE7C78AB54350A8418D917 /* VisualContextSessionPhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35C78B82810015621CE43C9F /* VisualContextSessionPhase.swift */; };
 		F619A3C5BD770B230A78530D /* ChromiumAccessibilityEnabler.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB13342992EEF2BDEEAB1236 /* ChromiumAccessibilityEnabler.swift */; };
 		F61CFA7A600E266D5A05E26E /* TokenHealingPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDAA9ADF6C0BD9D16016AA9B /* TokenHealingPlan.swift */; };
+		F66751F86C2127AD5E3A3CDE /* InputMethodCompositionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940D8EDF18BA201264E552E8 /* InputMethodCompositionTests.swift */; };
 		F6A88AAC1A3FE7FB284BFC34 /* TypingCadence.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7014E6E969FD4579028BAC4 /* TypingCadence.swift */; };
 		F6CBD97E9851B6A3446AADF2 /* URLSessionDownloadResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 172765ED0ADF7A9F99352747 /* URLSessionDownloadResolution.swift */; };
 		F6D510D6114960B689C8A9B4 /* InlineCaptureIdleTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB3587CFFADC711A8A8346D /* InlineCaptureIdleTimer.swift */; };
@@ -1722,6 +1725,7 @@
 		930AB7A557FC4A1D84D36E7A /* LlamaRuntimeManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LlamaRuntimeManagerTests.swift; sourceTree = "<group>"; };
 		93116862F3ADF22A2AAF10E6 /* KeyRecorderState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyRecorderState.swift; sourceTree = "<group>"; };
 		9316289DD11A72D3EAC0A929 /* CompositionInputModeClassifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompositionInputModeClassifier.swift; sourceTree = "<group>"; };
+		940D8EDF18BA201264E552E8 /* InputMethodCompositionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMethodCompositionTests.swift; sourceTree = "<group>"; };
 		9417E2B7D6B5BE9CEAB00825 /* NextTabUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextTabUnit.swift; sourceTree = "<group>"; };
 		94A26D86030FC5FA67371C52 /* DateMacroEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateMacroEvaluator.swift; sourceTree = "<group>"; };
 		94B45E958CF9BE63A728E273 /* TypefaceEvidenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypefaceEvidenceTests.swift; sourceTree = "<group>"; };
@@ -1828,6 +1832,7 @@
 		B5B31DB6DD7FCFB4D00AFF2E /* CaretLineRect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaretLineRect.swift; sourceTree = "<group>"; };
 		B61134664FF616732705A89B /* DebouncePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebouncePolicyTests.swift; sourceTree = "<group>"; };
 		B616CB46A8624BC4E4FBB01A /* TypefaceEvidence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypefaceEvidence.swift; sourceTree = "<group>"; };
+		B62B7EE301592EA1359A3F47 /* InputMethodComposition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMethodComposition.swift; sourceTree = "<group>"; };
 		B630D1F95FD08BC30E624672 /* DebouncePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebouncePolicy.swift; sourceTree = "<group>"; };
 		B68F9EDFE2903996F0E5524E /* MailHeaderFieldDetectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MailHeaderFieldDetectorTests.swift; sourceTree = "<group>"; };
 		B6938736C43B87F70F58FEF2 /* InlineCaptureFocusGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InlineCaptureFocusGate.swift; sourceTree = "<group>"; };
@@ -3476,6 +3481,7 @@
 				2902B21C8B05D41B910B91B2 /* AcceptTapLifecycleTests.swift */,
 				1EE61CD2E8D2399E23D48818 /* CompositionInputModeClassifierTests.swift */,
 				EBF9FDA4F652DCC91A724314 /* HostMarkedTextPolicyTests.swift */,
+				940D8EDF18BA201264E552E8 /* InputMethodCompositionTests.swift */,
 				97F14FC0E8E0A5D23FA2F54C /* KeyCodeLabelsTests.swift */,
 				7F7E66CFA5AB733CE1F793A8 /* MarkerSelectionSynthesizerTests.swift */,
 				AE1EC85F13B5FC8E35C25638 /* ShortcutResolverTests.swift */,
@@ -3874,6 +3880,7 @@
 				028177D31D062B286DC581FD /* AcceptTapLifecycle.swift */,
 				9316289DD11A72D3EAC0A929 /* CompositionInputModeClassifier.swift */,
 				D9CFD041A13DACE5612DC991 /* HostMarkedTextPolicy.swift */,
+				B62B7EE301592EA1359A3F47 /* InputMethodComposition.swift */,
 				EF4D6CEDF032A25EF72D7228 /* KeyCodeLabels.swift */,
 				A9FD2044CDEA95EC02C9B2FE /* MarkerSelectionSynthesizer.swift */,
 				E83C6E965A3978D0EBFB1EA2 /* ShortcutResolver.swift */,
@@ -4741,6 +4748,7 @@
 				E72925A5CCC167373D6587AE /* InlinePredictionNudge.swift in Sources */,
 				0741B041AD1C44D72F0EF3C2 /* InlinePreviewPanelController.swift in Sources */,
 				685E1D3FB4243B08E0B83AC3 /* InlinePreviewView.swift in Sources */,
+				F46B7E11D90037EADFBD52D8 /* InputMethodComposition.swift in Sources */,
 				611F71D9CD539A4B9764183A /* InputModels.swift in Sources */,
 				A9E68EC8323FD11A756EFDC3 /* InputMonitor.swift in Sources */,
 				A1054EA9A2037C793B13D950 /* InputSuppressionController.swift in Sources */,
@@ -5148,6 +5156,7 @@
 				29B9510EEB6DAF7CE11204A5 /* InlinePredictionNudge.swift in Sources */,
 				E8768B22E683F35098DF4CCF /* InlinePreviewPanelController.swift in Sources */,
 				24E0F4F0EC9148FB409FD112 /* InlinePreviewView.swift in Sources */,
+				1D816DDBDD60744A075998D2 /* InputMethodComposition.swift in Sources */,
 				F13B85DD24398CD22C3560C1 /* InputModels.swift in Sources */,
 				2DF5A3826AAB99C279EBB8DE /* InputMonitor.swift in Sources */,
 				6955C3A4D7AB3EEF7FA7C469 /* InputSuppressionController.swift in Sources */,
@@ -5520,6 +5529,7 @@
 				B3CDDD56FC84A83A85E086DE /* InlineCommandKeyClassifierTests.swift in Sources */,
 				9447C6F6A30C51877236EC01 /* InlineFeatureTestDoubles.swift in Sources */,
 				9A533EA465EDCAB6BF85375D /* InlinePredictionNudgeTests.swift in Sources */,
+				F66751F86C2127AD5E3A3CDE /* InputMethodCompositionTests.swift in Sources */,
 				1B66CA97E53D1ADB9F4E9A4A /* InputMonitorTests.swift in Sources */,
 				765A4E8212962910AA3FBA87 /* InputSuppressionControllerTests.swift in Sources */,
 				16BD2E6ECD6A818711A799D3 /* InsertedTextAdvanceTests.swift in Sources */,

@@ -57,7 +57,8 @@ final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
             generationEngine: TypingHistoryPhraseEngine(wrapping: engine, history: ScenarioHistory(), engineKind: { .llamaOpenSource })
         ))
         rig.visualContext.excerptValue = "Notes from Thursday's sync. Onboarding flow launch checklist: welcome screen copy, analytics events."
-        let field = SimulatedGhostField(rig: rig, text: script.prefill)
+        if script.usesInputMethod { rig.coordinator.composingInputSourceProvider = { true } }
+        let field = SimulatedGhostField(rig: rig, text: script.prefill, reportsMarkedText: script.reportsMarkedText)
         let phraseLimit = environment["COTABBY_GHOST_E2E_PHRASES"].flatMap(Int.init)
         let typingInterval = environment["COTABBY_GHOST_E2E_KEY_MS"].flatMap(Double.init).map { $0 / 1000 } ?? 0.09
         let report = await GhostTypingScenario(
@@ -149,12 +150,14 @@ final class SimulatedGhostField: GhostTypingSurface {
     private static let compositionKeyNanoseconds: UInt64 = 40_000_000
 
     private let rig: CoordinatorRig
+    private let reportsMarkedText: Bool
     private var appliedInsertions = 0
     private(set) var presentations: [GhostPresentation] = []
     private(set) var textBeforeCaret: String
 
-    init(rig: CoordinatorRig, text: String) {
+    init(rig: CoordinatorRig, text: String, reportsMarkedText: Bool = true) {
         self.rig = rig
+        self.reportsMarkedText = reportsMarkedText
         textBeforeCaret = text
         // The coordinator installed its own handler when it was built; record, then pass it on.
         let coordinatorHandler = rig.overlayController.onStateChange
@@ -235,11 +238,15 @@ final class SimulatedGhostField: GhostTypingSurface {
     }
 
     /// Publishes the text as it is now after the host's delay, the way the focus poll would see it.
+    /// A field that reports no marked text shows the composing letters as plain text.
     private func publishSoon(composing: String = "") {
         let text = textBeforeCaret
+        let marked = reportsMarkedText
         Task { @MainActor [rig] in
             try? await Task.sleep(nanoseconds: Self.publishDelayNanoseconds)
-            rig.publishFocusedInput(Self.snapshot(text, composing: composing))
+            rig.publishFocusedInput(marked
+                ? Self.snapshot(text, composing: composing)
+                : CotabbyTestFixtures.focusedInputSnapshot(role: "AXTextArea", precedingText: text + composing))
         }
     }
 }
