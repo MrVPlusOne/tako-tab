@@ -19,8 +19,7 @@ import Foundation
 ///
 /// The old design derived every ghost size from caret height with a 14pt legibility floor; that
 /// floor is exactly why a 12pt host got 14pt ghost glyphs that overshot each accepted word. There
-/// is no floor here: the host's size is the ghost's size. The user's Ghost Text Size multiplier
-/// still applies when it is not 1, since that is an explicit request to differ from the host.
+/// is no floor here: the host's size is the ghost's size.
 enum GhostFontResolver {
     /// Where the resolved font came from, for telemetry. Lets a misaligned ghost in a field report be
     /// traced to "the host named no font and the width match failed" rather than guessed at.
@@ -80,8 +79,6 @@ enum GhostFontResolver {
         /// Height of the host's caret box, the only size signal when the host names no size.
         let caretBoxHeight: CGFloat
         let renderer: GhostBaselinePolicy.HostRenderer
-        /// The user's Ghost Text Size setting; 1 means "match the host".
-        let sizeMultiplier: CGFloat
         /// A WebKit page (Safari): a web field whose host is neither a Chromium browser nor Electron.
         /// WebKit reports the size it paints, page zoom included (13.6 for 16px text at 85%), and its
         /// bounds answers run 1-4% wider than that face's advances, so a face it names keeps the
@@ -93,14 +90,12 @@ enum GhostFontResolver {
             hostMetrics: HostTextMetrics?,
             caretBoxHeight: CGFloat,
             renderer: GhostBaselinePolicy.HostRenderer,
-            sizeMultiplier: CGFloat = 1,
             isWebKitPage: Bool = false
         ) {
             self.style = style
             self.hostMetrics = hostMetrics
             self.caretBoxHeight = caretBoxHeight
             self.renderer = renderer
-            self.sizeMultiplier = sizeMultiplier
             self.isWebKitPage = isWebKitPage
         }
     }
@@ -132,19 +127,9 @@ enum GhostFontResolver {
     private static let minimumPointSize: CGFloat = 6
     private static let maximumPointSize: CGFloat = 96
 
-    static func resolve(_ input: Input) -> Resolution {
-        let base = resolveHostFont(input)
-        guard input.sizeMultiplier > 0, abs(input.sizeMultiplier - 1) > 0.001 else {
-            return base
-        }
-        let scaledSize = clampedSize(base.font.pointSize * input.sizeMultiplier)
-        let scaled = resized(base.font, to: scaledSize)
-        return Resolution(font: scaled, provenance: base.provenance, widthAgreement: base.widthAgreement)
-    }
-
     // MARK: - Host-reported faces
 
-    private static func resolveHostFont(_ input: Input) -> Resolution {
+    static func resolve(_ input: Input) -> Resolution {
         let reportedSize = plausibleReportedSize(input)
         if let reportedSize {
             if let name = input.style?.fontName, let font = font(named: name, size: reportedSize) {

@@ -17,7 +17,6 @@ import Logging
 /// Owned by `OverlayController` for the app's lifetime.
 @MainActor
 final class HostTypefaceResolver {
-    private let suggestionSettings: SuggestionSettingsModel
     /// Where a field's pixel typeface match is recorded; nil where screen capture is unwanted (tests).
     private let baselineCalibrator: HostBaselineCalibrator?
 
@@ -60,12 +59,7 @@ final class HostTypefaceResolver {
     // allocated"). Nothing here needs main-actor cleanup, so a nonisolated deinit is equivalent.
     nonisolated deinit {}
 
-    init(
-        suggestionSettings: SuggestionSettingsModel,
-        baselineCalibrator: HostBaselineCalibrator? = nil,
-        faceMemoryDefaults: UserDefaults? = nil
-    ) {
-        self.suggestionSettings = suggestionSettings
+    init(baselineCalibrator: HostBaselineCalibrator? = nil, faceMemoryDefaults: UserDefaults? = nil) {
         self.baselineCalibrator = baselineCalibrator
         self.faceMemoryDefaults = faceMemoryDefaults
         self.hostFaceMemory = HostFaceMemory(restoring: faceMemoryDefaults?.data(forKey: Self.faceMemoryDefaultsKey))
@@ -94,7 +88,6 @@ final class HostTypefaceResolver {
                 hostMetrics: geometry.hostTextMetrics,
                 caretBoxHeight: geometry.caretRect.height,
                 renderer: renderer,
-                sizeMultiplier: ghostSizeMultiplier,
                 // A web field outside Chromium and Electron, neither of which has a zoom ladder.
                 isWebKitPage: geometry.isWebContentField && zoom.kind == nil
             )
@@ -105,44 +98,24 @@ final class HostTypefaceResolver {
             match: baselineCalibrator?.cachedTypeface(for: typefaceKey(for: geometry)),
             hostNamesFace: Self.hostNamesFace(geometry),
             widthSample: heldWidthSample(for: geometry),
-            sizeMultiplier: ghostSizeMultiplier,
             reportedSize: zoom.reportedSize,
             zoomKind: zoom.kind
         )
         let sized = applyingHostAdvance(matched, for: geometry)
         let remembered = rememberingHostFace(sized.resolution, advanceMeasured: sized.advanceMeasured, for: geometry)
         requestHostFontIfNeeded(for: geometry)
-        return applyingUserSizeLimits(remembered)
+        return Self.applyingLegibilityMinimum(remembered)
     }
 
-    /// The user's Ghost Text Size multiplier, or 1 when they asked for the host's own size. Every
-    /// size path reads it through here, including the ones that divide it back out to recover the
-    /// host size from a ghost size, so the two directions always agree.
-    var ghostSizeMultiplier: CGFloat {
-        suggestionSettings.matchesHostTextSize ? 1 : CGFloat(suggestionSettings.ghostTextSizeMultiplier)
-    }
-
-    /// `ghostSizeMultiplier` floored away from zero, for the paths that divide it back out of a
-    /// ghost size to recover the host's (and the one that multiplies it back in).
-    private var flooredSizeMultiplier: CGFloat { max(ghostSizeMultiplier, 0.01) }
-
-    /// The user's ghost-size floor and ceiling (Settings → Appearance → Ghost Text Size Limits) are
-    /// absolute bounds over whatever the host resolution produced: they say what the user is willing
-    /// to read, so a host that reports 6pt or a runaway caret estimate cannot override them. The face
-    /// and provenance stay as resolved; only the size moves, and `HostFaceMemory` already recorded
-    /// the unclamped host size (`resolveFont`) so the field's own measurement is not polluted by the
-    /// limit.
-    private func applyingUserSizeLimits(_ resolution: GhostFontResolver.Resolution) -> GhostFontResolver.Resolution {
-        // Matching the host's size sets the user's limits aside; only the legibility backstop stays.
-        let matches = suggestionSettings.matchesHostTextSize
-        let clamped = GhostFontSizeLimits.clamped(
-            resolution.font.pointSize,
-            floor: matches ? 0 : CGFloat(suggestionSettings.ghostFontSizeFloor),
-            ceiling: matches ? 0 : CGFloat(suggestionSettings.ghostFontSizeCeiling)
-        )
-        guard abs(clamped - resolution.font.pointSize) > 0.01 else { return resolution }
+    /// The ghost is drawn at the host's own size, but never below the legibility minimum
+    /// (`GhostFontSizeLimits`). The face and provenance stay as resolved, and `HostFaceMemory` has
+    /// already recorded the host's own size (`resolveFont`), so the minimum does not leak into what
+    /// the field measured.
+    private static func applyingLegibilityMinimum(_ resolution: GhostFontResolver.Resolution) -> GhostFontResolver.Resolution {
+        let legible = GhostFontSizeLimits.legible(resolution.font.pointSize)
+        guard abs(legible - resolution.font.pointSize) > 0.01 else { return resolution }
         return GhostFontResolver.Resolution(
-            font: GhostFontResolver.resized(resolution.font, to: clamped),
+            font: GhostFontResolver.resized(resolution.font, to: legible),
             provenance: resolution.provenance,
             widthAgreement: resolution.widthAgreement
         )
@@ -208,10 +181,9 @@ final class HostTypefaceResolver {
         let size: CGFloat
         if let fit = hostAdvanceFits[geometry.focusedInputIdentityKey], fit.faceName == resolution.font.fontName,
            let adopted = fit.adopted {
-            size = adopted.pointSize * flooredSizeMultiplier
+            size = adopted.pointSize
         } else if let key = hostStyleKey(for: geometry), let remembered = hostFaceMemory.face(for: key),
                   remembered.advanceMeasured == true, remembered.fontName == resolution.font.fontName {
-            // Kept with the multiplier applied, under a key that includes it.
             size = remembered.pointSize
         } else {
             return (resolution, false)
@@ -258,14 +230,12 @@ final class HostTypefaceResolver {
     /// (`HostAdvanceFit`): only for requests marked `recordsAdvance` (see `takesHostAdvance`), only
     /// a caret right after a glyph (a trailing space's advance is the ghost's own, not a
     /// measurement), and only the paragraph's first line, whose start every capture shares. The fit
-    /// is taken in the ghost's face at the host size it assumes, the user's size multiplier divided
-    /// out.
+    /// is taken in the ghost's face at the size it assumes.
     func recordAdvanceCapture(_ measurement: PixelCaretLocator.Measurement, request: PixelCaretLocator.Request) {
         // A mid-line caret is placed from the ghost face's own advances, so it measures nothing.
-        guard request.recordsAdvance, !request.caretIsMidLine, measurement.lineIndex == 0, let face = request.font,
+        guard request.recordsAdvance, !request.caretIsMidLine, measurement.lineIndex == 0, let hostFace = request.font,
               let last = request.paragraphTextBeforeCaret.last, !last.isWhitespace,
-              !request.paragraphTextBeforeCaret.contains(where: \.isNewline),
-              let hostFace = GhostFontResolver.font(named: face.fontName, size: face.pointSize / flooredSizeMultiplier)
+              !request.paragraphTextBeforeCaret.contains(where: \.isNewline)
         else { return }
         let identity = request.focusedInputIdentityKey
         var fit = hostAdvanceFits[identity] ?? HostAdvanceFit()
@@ -308,8 +278,7 @@ final class HostTypefaceResolver {
             urlString: geometry.focusedURLString,
             isBrowser: BrowserAppDetector.isBrowser(bundleIdentifier: geometry.bundleIdentifier),
             reportedSize: geometry.resolvedFieldStyle?.fontPointSize,
-            caretHeight: geometry.caretRect.height,
-            sizeMultiplier: ghostSizeMultiplier
+            caretHeight: geometry.caretRect.height
         )
     }
 
@@ -387,10 +356,8 @@ final class HostTypefaceResolver {
         default:
             return resolution
         }
-        // `size` is the host's (the families are judged against the host's own widths); every
-        // resolution built from it below takes the user's multiplier, which `resolution` already has.
-        let multiplier = CGFloat(suggestionSettings.ghostTextSizeMultiplier)
-        let size = geometry.resolvedFieldStyle?.fontPointSize ?? resolution.font.pointSize / max(multiplier, 0.01)
+        // The families are judged against the host's own widths, at the host's size.
+        let size = geometry.resolvedFieldStyle?.fontPointSize ?? resolution.font.pointSize
         markUnavailableNamedFace(resolution, for: geometry)
         var evidence = typefaceEvidence[identity] ?? TypefaceEvidence()
         let sample = Self.widthSample(of: geometry)
@@ -400,7 +367,7 @@ final class HostTypefaceResolver {
         }
         if unavailableNamedFaceFields.contains(identity) {
             typefaceEvidence[identity] = evidence
-            return Self.scaledSystemFace(size: size, evidence: evidence, sizeMultiplier: multiplier)
+            return Self.scaledSystemFace(size: size, evidence: evidence)
         }
         // A system face scaled to a width sample is scaled ONCE per field, to the first sample long
         // enough (`TypefaceEvidence.scalingAdoptionLength`): a sample that grows poll by poll (the
@@ -418,8 +385,7 @@ final class HostTypefaceResolver {
                 size: size,
                 evidence: evidence,
                 reportedSize: zoom.reportedSize,
-                zoomKind: zoom.kind,
-                sizeMultiplier: multiplier
+                zoomKind: zoom.kind
             )
         }
         guard let sample else {
@@ -448,7 +414,7 @@ final class HostTypefaceResolver {
         ]
         CotabbyLogger.suggestion.debug("Typeface evidence", metadata: evidenceMetadata)
         return Self.settledResolution(
-            for: verdict, replacing: resolution, systemFamily: systemFamily, size: size, evidence: evidence, sizeMultiplier: multiplier
+            for: verdict, replacing: resolution, systemFamily: systemFamily, size: size, evidence: evidence
         )
     }
 
@@ -494,28 +460,21 @@ final class HostTypefaceResolver {
         replacing resolution: GhostFontResolver.Resolution,
         systemFamily: String,
         size: CGFloat,
-        evidence: TypefaceEvidence,
-        sizeMultiplier: CGFloat = 1
+        evidence: TypefaceEvidence
     ) -> GhostFontResolver.Resolution {
         switch verdict {
         case .singleSample:
             return resolution
         case .family(let family) where family == systemFamily:
             guard resolution.font.familyName != systemFamily else { return resolution }
-            return userScaled(
-                GhostFontResolver.Resolution(font: NSFont.systemFont(ofSize: size), provenance: .hostSizeSystem, widthAgreement: 1),
-                by: sizeMultiplier
-            )
+            return GhostFontResolver.Resolution(font: NSFont.systemFont(ofSize: size), provenance: .hostSizeSystem, widthAgreement: 1)
         case .family(let family):
             guard resolution.font.familyName != family, let font = GhostFontResolver.font(family: family, size: size) else {
                 return resolution
             }
-            return userScaled(
-                GhostFontResolver.Resolution(font: font, provenance: .hostSizeMatchedFamily, widthAgreement: resolution.widthAgreement),
-                by: sizeMultiplier
-            )
+            return GhostFontResolver.Resolution(font: font, provenance: .hostSizeMatchedFamily, widthAgreement: resolution.widthAgreement)
         case .undecidable:
-            return scaledSystemFace(size: size, evidence: evidence, sizeMultiplier: sizeMultiplier)
+            return scaledSystemFace(size: size, evidence: evidence)
         }
     }
 
@@ -560,49 +519,26 @@ final class HostTypefaceResolver {
     /// (three presentations, 2026-09-11). As a stand-in for another face (one the host names but
     /// this Mac lacks, or one no family fits) the scaled size is that face's advance, not a size the
     /// host set, and it is kept as the sample gives it.
-    ///
-    /// Every size here is the host's, measured from the host's own text, so the user's ghost size
-    /// multiplier is applied last, as `GhostFontResolver.resolve` applies it to the resolution this
-    /// replaces. Without it a field at a 60% multiplier rendered and remembered its ghost at the
-    /// host's full size (15.7 where 9.4 was asked for in Claude's composer, 2026-10-29).
     static func scaledSystemFace(
         size: CGFloat,
         evidence: TypefaceEvidence,
         reportedSize: CGFloat? = nil,
-        zoomKind: HostZoomLadder.Kind? = nil,
-        sizeMultiplier: CGFloat = 1
+        zoomKind: HostZoomLadder.Kind? = nil
     ) -> GhostFontResolver.Resolution {
         guard let sample = evidence.scalingSample else {
-            return userScaled(
-                GhostFontResolver.Resolution(font: NSFont.systemFont(ofSize: size), provenance: .hostSizeSystem, widthAgreement: 1),
-                by: sizeMultiplier
-            )
+            return GhostFontResolver.Resolution(font: NSFont.systemFont(ofSize: size), provenance: .hostSizeSystem, widthAgreement: 1)
         }
         let scaled = GhostFontResolver.scaledSystemResolution(size: size, sample: sample.text, width: sample.width)
         guard let reportedSize, let zoomKind,
               let snapped = HostZoomLadder.snappedSize(measured: scaled.font.pointSize, reported: reportedSize, kind: zoomKind),
               snapped != scaled.font.pointSize
         else {
-            return userScaled(scaled, by: sizeMultiplier)
+            return scaled
         }
         let font = GhostFontResolver.resized(scaled.font, to: snapped)
         let measured = GhostFontResolver.width(of: sample.text, font: font)
-        return userScaled(
-            GhostFontResolver.Resolution(
-                font: font, provenance: .hostSizeScaledSystem, widthAgreement: measured > 0 ? sample.width / measured : 1
-            ),
-            by: sizeMultiplier
-        )
-    }
-
-    /// A resolution at the host's size, resized by the user's ghost size multiplier. The width
-    /// agreement is the host-size face's, as in `GhostFontResolver.resolve`.
-    static func userScaled(_ resolution: GhostFontResolver.Resolution, by sizeMultiplier: CGFloat) -> GhostFontResolver.Resolution {
-        guard sizeMultiplier > 0, abs(sizeMultiplier - 1) > 0.001 else { return resolution }
         return GhostFontResolver.Resolution(
-            font: GhostFontResolver.resized(resolution.font, to: resolution.font.pointSize * sizeMultiplier),
-            provenance: resolution.provenance,
-            widthAgreement: resolution.widthAgreement
+            font: font, provenance: .hostSizeScaledSystem, widthAgreement: measured > 0 ? sample.width / measured : 1
         )
     }
 
@@ -633,7 +569,6 @@ final class HostTypefaceResolver {
         match: HostBaselineCalibrator.TypefaceMatchRecord?,
         hostNamesFace: Bool,
         widthSample: TypefaceEvidence.Sample? = nil,
-        sizeMultiplier: CGFloat,
         reportedSize: CGFloat? = nil,
         zoomKind: HostZoomLadder.Kind? = nil
     ) -> GhostFontResolver.Resolution {
@@ -643,7 +578,7 @@ final class HostTypefaceResolver {
         }
         guard let match, !hostNamesFace, Self.acceptsPixelMatch(resolution.provenance),
               let unscaled = GhostFontResolver.font(named: match.fontName, size: match.pointSize),
-              let matched = GhostFontResolver.font(named: match.fontName, size: onLadder(match.pointSize) * max(sizeMultiplier, 0.01))
+              let matched = GhostFontResolver.font(named: match.fontName, size: onLadder(match.pointSize))
         else {
             return resolution
         }
@@ -660,7 +595,7 @@ final class HostTypefaceResolver {
                 return resolution
             }
             let fitted = GhostFontResolver.scaled(unscaled, toSample: widthSample.text, width: widthSample.width)
-            let sized = GhostFontResolver.resized(fitted, to: onLadder(fitted.pointSize) * max(sizeMultiplier, 0.01))
+            let sized = GhostFontResolver.resized(fitted, to: onLadder(fitted.pointSize))
             return GhostFontResolver.Resolution(font: sized, provenance: .pixelMatched, widthAgreement: 1)
         }
         return GhostFontResolver.Resolution(font: matched, provenance: .pixelMatched, widthAgreement: 1)
@@ -718,13 +653,11 @@ final class HostTypefaceResolver {
     /// for 16pt text, and a capital alone on a fresh line in Claude gave 12.5pt for 15.3pt.
     func linePitch(for geometry: SuggestionOverlayGeometry, fontSize: CGFloat) -> CGFloat? {
         let key = geometry.isWebContentField ? hostStyleKey(for: geometry) : nil
-        // The ghost's size carries the user's multiplier; the host's line-height does not.
-        let hostSize = fontSize / flooredSizeMultiplier
         if let measured = geometry.hostTextMetrics?.linePitch, measured > 0,
-           HostFaceMemory.isPlausiblePitch(measured, pointSize: hostSize) {
+           HostFaceMemory.isPlausiblePitch(measured, pointSize: fontSize) {
             if geometry.hostTextMetrics?.linePitchIsFromParagraphBox == true {
                 let remembered = key.flatMap { hostFaceMemory.pitch(for: $0) }
-                    .flatMap { HostFaceMemory.isPlausiblePitch($0, pointSize: hostSize) ? $0 : nil }
+                    .flatMap { HostFaceMemory.isPlausiblePitch($0, pointSize: fontSize) ? $0 : nil }
                 return Self.pitch(fromParagraphBox: measured, remembered: remembered)
             }
             if let key {
@@ -740,7 +673,7 @@ final class HostTypefaceResolver {
         // A web engine's caret box is the glyph box, shorter than the line (Claude's composer: 19
         // for 22); a field of the same style that did measure its pitch knows the line-height.
         if let key, let remembered = hostFaceMemory.pitch(for: key),
-           HostFaceMemory.isPlausiblePitch(remembered, pointSize: hostSize) {
+           HostFaceMemory.isPlausiblePitch(remembered, pointSize: fontSize) {
             return remembered
         }
         return geometry.caretRect.height
@@ -761,15 +694,13 @@ final class HostTypefaceResolver {
         return remembered
     }
 
-    /// The host's own text size for the mirror card under Match Original Text Size: the size the
-    /// field reports, else one the inline path measured for this field (an advance fit, or a face
-    /// remembered with its advance measured). Never the caret height: an untrustworthy caret is
-    /// often why the card is showing at all. Nil keeps the card's fixed size.
+    /// The host's own text size for the mirror card: the size the field reports, else one the inline
+    /// path measured for this field (an advance fit, or a face remembered with its advance measured).
+    /// Never the caret height: an untrustworthy caret is often why the card is showing at all. Nil
+    /// keeps the card's fixed size.
     func mirrorHostFontSize(for geometry: SuggestionOverlayGeometry) -> CGFloat? {
-        guard suggestionSettings.matchesHostTextSize else { return nil }
         if let reported = geometry.resolvedFieldStyle?.fontPointSize, reported > 0 { return reported }
         if let adopted = hostAdvanceFits[geometry.focusedInputIdentityKey]?.adopted { return adopted.pointSize }
-        // Remembered with the multiplier applied; matching the host size makes that multiplier 1.
         if let key = hostStyleKey(for: geometry), let remembered = hostFaceMemory.face(for: key),
            remembered.advanceMeasured == true {
             return remembered.pointSize

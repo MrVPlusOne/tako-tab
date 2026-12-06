@@ -25,7 +25,6 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         isRightToLeft: Bool = false,
         visibleFrame: CGRect? = nil,
         showsHint: Bool = true,
-        sizeMultiplier: CGFloat = 1,
         hostFontSize: CGFloat? = nil,
         caretQuality: CaretGeometryQuality = .exact,
         isCaretLineVerticallyUncalibrated: Bool = false,
@@ -45,7 +44,6 @@ final class MirrorOverlayLayoutTests: XCTestCase {
             ),
             visibleFrame: visibleFrame ?? screen,
             showsAcceptanceHint: showsHint,
-            sizeMultiplier: sizeMultiplier,
             hostFontSize: hostFontSize,
             hostFont: hostFont,
             reason: reason
@@ -304,23 +302,12 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         XCTAssertEqual(makeLayout(long, showsHint: false).panelFrame.width, 540)
     }
 
-    func test_make_sizeMultiplierScalesTheFixedFontWithALegibilityFloor() {
-        // 13 * 2 = 26pt -> height ceil(41.6) + 8 = 50.
-        let doubled = makeLayout(sizeMultiplier: 2)
-        XCTAssertEqual(doubled.fontSize, 26, accuracy: 0.0001)
-        XCTAssertEqual(doubled.panelFrame.height, 50)
-
-        // 13 * 0.5 = 6.5pt is below the shared 9pt floor -> height ceil(14.4) + 8 = 23.
-        let halved = makeLayout(sizeMultiplier: 0.5)
-        XCTAssertEqual(halved.fontSize, GhostFontSizeLimits.absoluteMinimumPointSize)
-        XCTAssertEqual(halved.panelFrame.height, 23)
-
-        XCTAssertEqual(makeLayout().fontSize, 13)
-    }
-
     func test_make_hostFontSizeReplacesTheFixedFont() {
-        // Match Original Text Size passes the host's stated size, which replaces the fixed 13pt.
+        // The host's stated or measured size replaces the fixed 13pt, and the card grows with it:
+        // 26pt -> height ceil(41.6) + 8 = 50.
+        XCTAssertEqual(makeLayout().fontSize, 13)
         XCTAssertEqual(makeLayout(hostFontSize: 17).fontSize, 17, accuracy: 0.0001)
+        XCTAssertEqual(makeLayout(hostFontSize: 26).panelFrame.height, 50)
         // An unusable host size keeps the fixed one; the legibility floor still holds.
         XCTAssertEqual(makeLayout(hostFontSize: 0).fontSize, 13)
         XCTAssertEqual(makeLayout(hostFontSize: .nan).fontSize, 13)

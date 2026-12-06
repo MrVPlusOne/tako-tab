@@ -8,13 +8,9 @@ final class HostFaceMemoryTests: XCTestCase {
         url: String? = nil,
         browser: Bool = false,
         size: CGFloat? = 14,
-        caret: CGFloat = 19,
-        multiplier: CGFloat = 1
+        caret: CGFloat = 19
     ) -> HostFaceMemory.Key? {
-        HostFaceMemory.Key(
-            bundleIdentifier: bundle, urlString: url, isBrowser: browser,
-            reportedSize: size, caretHeight: caret, sizeMultiplier: multiplier
-        )
+        HostFaceMemory.Key(bundleIdentifier: bundle, urlString: url, isBrowser: browser, reportedSize: size, caretHeight: caret)
     }
 
     /// Measured 2026-09-10: Claude's composer reports 14 and paints Anthropic Sans at 15.4; a new
@@ -32,7 +28,6 @@ final class HostFaceMemoryTests: XCTestCase {
         memory.record(.init(fontName: "A", pointSize: 15.4), for: try XCTUnwrap(key()))
         XCTAssertNil(memory.face(for: try XCTUnwrap(key(size: 16))))
         XCTAssertNil(memory.face(for: try XCTUnwrap(key("com.openai.chat"))))
-        XCTAssertNil(memory.face(for: try XCTUnwrap(key(multiplier: 1.2))))
     }
 
     /// Chromium's caret box wanders by a point from line to line (19 and 20 in a ProseMirror-style page,
@@ -143,6 +138,20 @@ final class HostFaceMemoryTests: XCTestCase {
         XCTAssertNil(restored.face(for: claude)?.advanceMeasured, "a style saved before the mark existed has none")
         let written = String(decoding: try XCTUnwrap(restored.encoded()), as: UTF8.self)
         XCTAssertFalse(written.contains("localhost"))
+    }
+
+    /// A style an earlier version remembered while the ghost was drawn at 80% of the host's size has
+    /// its face at that 80%; restoring drops it, and keeps one remembered at the host's own size.
+    func testAStyleRememberedAtAScaledGhostSizeIsDroppedOnRestore() throws {
+        let stored = """
+        [{"key":{"host":"com.tinyspeck.slackmacgap","reportedSize":-1,"caretHeight":10,"sizeMultiplier":80},\
+        "face":{"fontName":".AppleSystemUIFont","pointSize":12}},\
+        {"key":{"host":"com.anthropic.claudefordesktop","reportedSize":-1,"caretHeight":10,"sizeMultiplier":100},\
+        "face":{"fontName":"AnthropicSansVariable-TextRegular","pointSize":15.1585}}]
+        """
+        let restored = HostFaceMemory(restoring: Data(stored.utf8))
+        XCTAssertNil(restored.face(for: try XCTUnwrap(key("com.tinyspeck.slackmacgap", size: nil, caret: 19))))
+        XCTAssertEqual(restored.face(for: try XCTUnwrap(key(size: nil, caret: 19)))?.pointSize, 15.1585)
     }
 
     /// The entries found in the dev app's memory 2026-09-11: 72pt for Obsidian's 16pt text (one-line

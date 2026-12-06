@@ -102,11 +102,7 @@ final class OverlayController: SuggestionOverlayControlling {
     ) {
         self.suggestionSettings = suggestionSettings
         self.baselineCalibrator = baselineCalibrator
-        self.typefaces = HostTypefaceResolver(
-            suggestionSettings: suggestionSettings,
-            baselineCalibrator: baselineCalibrator,
-            faceMemoryDefaults: faceMemoryDefaults
-        )
+        self.typefaces = HostTypefaceResolver(baselineCalibrator: baselineCalibrator, faceMemoryDefaults: faceMemoryDefaults)
         // Every fresh read of the host's caret is also a measurement of its text size (see
         // `HostTypefaceResolver.recordAdvanceCapture`); `[weak self]` because the locator and the
         // resolver are owned by this controller.
@@ -916,7 +912,6 @@ final class OverlayController: SuggestionOverlayControlling {
             geometry: geometry,
             visibleFrame: visibleFrame,
             showsAcceptanceHint: acceptanceHintLabel != nil,
-            sizeMultiplier: typefaces.ghostSizeMultiplier,
             hostFontSize: typefaces.mirrorHostFontSize(for: geometry),
             hostFont: cardHostFont(for: geometry),
             isBold: suggestionSettings.isGhostTextBold,
@@ -959,8 +954,8 @@ final class OverlayController: SuggestionOverlayControlling {
     }
 
     /// The host's own face for the card when its caret was measured, so the text the card repeats
-    /// before the caret sits under the host's letters (the inline ghost's face, size limits
-    /// included). An estimated caret keeps the card's fixed face: its line, and often its size, is
+    /// before the caret sits under the host's letters (the inline ghost's face and size). An
+    /// estimated caret keeps the card's fixed face: its line, and often its size, is
     /// a guess.
     private func cardHostFont(for geometry: SuggestionOverlayGeometry) -> NSFont? {
         guard geometry.caretQuality != .estimated, geometry.caretRect.describesCaretLine else { return nil }

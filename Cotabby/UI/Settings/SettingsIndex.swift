@@ -37,10 +37,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case ghostTextStyle
     case tabAcceptSparks
     case ghostTextOpacity
-    case matchHostTextSize
-    case ghostTextSize
-    case ghostTextSizeFloor
-    case ghostTextSizeCeiling
     // Emoji
     case emojiPicker
     case emojiSkinTone
@@ -134,10 +130,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .ghostTextStyle: return "Ghost Text Style"
         case .tabAcceptSparks: return "Sparks on Tab"
         case .ghostTextOpacity: return "Ghost Text Opacity"
-        case .matchHostTextSize: return "Match Original Text Size"
-        case .ghostTextSize: return "Ghost Text Size"
-        case .ghostTextSizeFloor: return "Smallest Ghost Text"
-        case .ghostTextSizeCeiling: return "Largest Ghost Text"
         case .emojiPicker: return "Inline Emoji Picker"
         case .emojiSkinTone: return "Skin Tone"
         case .emojiPeopleStyle: return "People Emoji Style"
@@ -221,10 +213,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .ghostTextStyle: return "bold.italic.underline"
         case .tabAcceptSparks: return "flame"
         case .ghostTextOpacity: return "circle.lefthalf.filled"
-        case .matchHostTextSize: return "equal.square"
-        case .ghostTextSize: return "textformat.size"
-        case .ghostTextSizeFloor: return "arrow.down.to.line"
-        case .ghostTextSizeCeiling: return "arrow.up.to.line"
         case .emojiPicker: return "face.smiling"
         case .emojiSkinTone: return "hand.raised.fingers.spread"
         case .emojiPeopleStyle: return "person.2"
@@ -293,7 +281,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return .general
         case .suggestionDisplay, .streamWhileGenerating, .fadeInSuggestions, .showFieldIndicator,
              .showMenuBarIcon, .showKeyHint, .ghostTextColor, .ghostTextStyle, .tabAcceptSparks,
-             .ghostTextOpacity, .matchHostTextSize, .ghostTextSize, .ghostTextSizeFloor, .ghostTextSizeCeiling:
+             .ghostTextOpacity:
             return .appearance
         case .emojiPicker, .emojiSkinTone, .emojiPeopleStyle, .emojiHistory:
             return .emoji
@@ -350,12 +338,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .ghostTextStyle: return "Draw suggestions bold, italic, or both."
         case .tabAcceptSparks: return "Throw a few sparks off each word Tab accepts."
         case .ghostTextOpacity: return "How faint the suggestion looks before you accept it."
-        case .matchHostTextSize: return "Draw suggestions at exactly the size of the text you are typing."
-        case .ghostTextSize: return "Scale suggestions if the ghost text looks too big or small."
-        case .ghostTextSizeFloor:
-            return "The smallest point size ghost text may render at."
-        case .ghostTextSizeCeiling:
-            return "The largest point size ghost text may render at."
         case .emojiPicker: return "Type :name to search and insert emoji inline."
         case .emojiSkinTone: return "Prefer a skin tone in emoji suggestions."
         case .emojiPeopleStyle: return "Person, man, or woman variants when available."
@@ -489,18 +471,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .ghostTextOpacity:
             return ["opacity", "transparency", "fade", "alpha", "translucent", "dim",
                     "brightness", "visibility"]
-        case .matchHostTextSize:
-            return ["match", "same size", "original", "host", "font size", "text size", "exact",
-                    "native", "actual size", "size"]
-        case .ghostTextSize:
-            return ["size", "font size", "scale", "bigger", "smaller", "larger", "text size",
-                    "zoom", "multiplier", "too big", "too small"]
-        case .ghostTextSizeFloor:
-            return ["smallest", "minimum", "floor", "limit", "min", "tiny", "too small",
-                    "point size", "pt", "clamp", "size"]
-        case .ghostTextSizeCeiling:
-            return ["largest", "maximum", "ceiling", "cap", "limit", "max", "too big",
-                    "oversized", "point size", "pt", "clamp", "size"]
         case .emojiPicker:
             return ["emoji", "smile", "picker", "inline", "colon", "emoticon", "face",
                     "symbol"]

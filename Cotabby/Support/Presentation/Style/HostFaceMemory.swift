@@ -20,8 +20,8 @@ import Foundation
 /// high. The last pitch a field of the same style measured is the host's line-height.
 ///
 /// Keyed by what makes two fields the same text style: the app (and, for a browser, the page
-/// origin, since two sites share nothing), the size the host reports, the caret box height, and the
-/// user's size multiplier. A value type in `Support/`; `HostTypefaceResolver` owns the one instance
+/// origin, since two sites share nothing), the size the host reports, and the caret box height. A
+/// value type in `Support/`; `HostTypefaceResolver` owns the one instance
 /// for the app's lifetime and keeps it across launches (`encoded()`, `init(restoring:)`): the first
 /// field after a launch had nothing to start from, and Obsidian's showed the caret box's 17pt for
 /// three seconds of typing before its pixel match named the 16pt system face (2026-09-11).
@@ -32,8 +32,6 @@ nonisolated struct HostFaceMemory: Sendable {
         let reportedSize: Int
         /// Caret box height in two-point steps, or -1 when the host reports its size.
         let caretHeight: Int
-        /// The user's ghost size multiplier in percent.
-        let sizeMultiplier: Int
 
         /// True for a browser page's style, whose host names the page's origin.
         var isPageScoped: Bool {
@@ -46,8 +44,7 @@ nonisolated struct HostFaceMemory: Sendable {
             urlString: String?,
             isBrowser: Bool,
             reportedSize: CGFloat?,
-            caretHeight: CGFloat,
-            sizeMultiplier: CGFloat
+            caretHeight: CGFloat
         ) {
             guard let bundleIdentifier, !bundleIdentifier.isEmpty, caretHeight > 0 else { return nil }
             if isBrowser {
@@ -64,7 +61,6 @@ nonisolated struct HostFaceMemory: Sendable {
             // lost the line pitch it had measured); without one it is the only size signal, kept in
             // two-point steps.
             self.caretHeight = reportedSize == nil ? Int((caretHeight / 2).rounded()) : -1
-            self.sizeMultiplier = Int((sizeMultiplier * 100).rounded())
         }
     }
 
@@ -137,6 +133,16 @@ nonisolated struct HostFaceMemory: Sendable {
         let pitch: CGFloat?
     }
 
+    /// The ghost size setting earlier versions kept in every key, in percent. Read only so a style
+    /// remembered at a size other than the host's is not restored (see `init(restoring:)`).
+    private struct RetiredGhostScale: Decodable {
+        let key: RetiredGhostScaleKey
+    }
+
+    private struct RetiredGhostScaleKey: Decodable {
+        let sizeMultiplier: Int?
+    }
+
     /// The remembered styles, oldest first, for keeping across launches. A browser page's style is
     /// kept only while the app runs: its key names the page's origin, and the sites a user typed on
     /// are not something to leave in the app's preferences.
@@ -177,19 +183,21 @@ extension HostFaceMemory {
     /// page's style is skipped here too: an earlier version kept page origins in the preferences
     /// (the dev app's held a test page's, found 2026-09-11), and they must neither come back into
     /// use nor be written out again. So is a pitch its style's face says no text of that size has
-    /// (see `plausiblePitchRange`): earlier versions remembered misreads as they came.
+    /// (see `plausiblePitchRange`): earlier versions remembered misreads as they came. And so is a
+    /// style remembered while the ghost was drawn at a user-chosen percentage of the host's size: its
+    /// face is at that size, not the host's.
     init(restoring data: Data?) {
         self.init()
-        guard let data, let stored = try? JSONDecoder().decode([Stored].self, from: data) else { return }
-        for item in stored.suffix(Self.capacity) where !item.key.isPageScoped {
+        guard let data, let stored = try? JSONDecoder().decode([Stored].self, from: data),
+              let scales = try? JSONDecoder().decode([RetiredGhostScale].self, from: data)
+        else { return }
+        for (item, scale) in zip(stored, scales).suffix(Self.capacity)
+        where !item.key.isPageScoped && (scale.key.sizeMultiplier ?? 100) == 100 {
             if let face = item.face {
                 record(face, for: item.key)
             }
             if let pitch = item.pitch {
-                // The face was kept at the ghost's size, the user's multiplier applied; the pitch is
-                // the host's own.
-                let hostSize = item.face.map { $0.pointSize * 100 / CGFloat(max(item.key.sizeMultiplier, 1)) }
-                if hostSize.map({ Self.isPlausiblePitch(pitch, pointSize: $0) }) ?? true {
+                if item.face.map({ Self.isPlausiblePitch(pitch, pointSize: $0.pointSize) }) ?? true {
                     recordPitch(pitch, for: item.key)
                 }
             }

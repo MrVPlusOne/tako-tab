@@ -50,15 +50,6 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var suggestInIntegratedTerminals: Bool
     @Published private(set) var customSuggestionTextColorHex: String?
     @Published private(set) var ghostTextOpacity: Double
-    /// Multiplier the overlay applies on top of the caret-approximated ghost-text size. Read live by
-    /// `OverlayController` at present time (like `ghostTextOpacity`), so it is intentionally not part
-    /// of the generation-facing `SuggestionSettingsSnapshot` — it changes presentation, not requests.
-    @Published private(set) var ghostTextSizeMultiplier: Double
-    /// Point-size floor and ceiling for ghost text, applied after `ghostTextSizeMultiplier` so they
-    /// are absolute. Read live by `OverlayController` for the same reason the multiplier is: they
-    /// change presentation, not the generation request.
-    @Published private(set) var ghostFontSizeFloor: Double
-    @Published private(set) var ghostFontSizeCeiling: Double
     @Published private(set) var selectedEngine: SuggestionEngineKind
     @Published private(set) var openAICompatibleBaseURL: String
     @Published private(set) var openAICompatibleModelName: String
@@ -137,10 +128,6 @@ final class SuggestionSettingsModel: ObservableObject {
     /// Whether each Tab accept throws sparks off the accepted word. Read live by
     /// `OverlayController` at the accept; it never reaches generation.
     @Published private(set) var showsTabAcceptSparks: Bool
-    /// When on, the ghost is drawn at exactly the size measured for the host's own text: the size
-    /// multiplier and the floor/ceiling are not applied. Read live by `OverlayController`, so it
-    /// takes effect on the next suggestion; like the size settings it never reaches generation.
-    @Published private(set) var matchesHostTextSize: Bool
     /// Each shortcut is published as one binding, so observers never see a key code paired with
     /// the previous binding's modifiers or label.
     @Published private(set) var acceptanceBinding: SuggestionShortcutBindingSettings
@@ -211,9 +198,6 @@ final class SuggestionSettingsModel: ObservableObject {
         suggestInIntegratedTerminals = data.suggestInIntegratedTerminals
         customSuggestionTextColorHex = data.customSuggestionTextColorHex
         ghostTextOpacity = data.ghostTextOpacity
-        ghostTextSizeMultiplier = data.ghostTextSizeMultiplier
-        ghostFontSizeFloor = data.ghostFontSizeFloor
-        ghostFontSizeCeiling = data.ghostFontSizeCeiling
         selectedEngine = data.selectedEngine
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
@@ -249,7 +233,6 @@ final class SuggestionSettingsModel: ObservableObject {
         isGhostTextBold = data.isGhostTextBold
         isGhostTextItalic = data.isGhostTextItalic
         showsTabAcceptSparks = data.showsTabAcceptSparks
-        matchesHostTextSize = data.matchesHostTextSize
         acceptanceBinding = data.shortcuts.acceptance
         fullAcceptanceShortcut = data.shortcuts.fullAcceptance
         globalToggleBinding = data.shortcuts.globalToggle
@@ -289,9 +272,6 @@ final class SuggestionSettingsModel: ObservableObject {
         suggestInIntegratedTerminals = data.suggestInIntegratedTerminals
         customSuggestionTextColorHex = data.customSuggestionTextColorHex
         ghostTextOpacity = data.ghostTextOpacity
-        ghostTextSizeMultiplier = data.ghostTextSizeMultiplier
-        ghostFontSizeFloor = data.ghostFontSizeFloor
-        ghostFontSizeCeiling = data.ghostFontSizeCeiling
         selectedEngine = data.selectedEngine
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
@@ -327,7 +307,6 @@ final class SuggestionSettingsModel: ObservableObject {
         isGhostTextBold = data.isGhostTextBold
         isGhostTextItalic = data.isGhostTextItalic
         showsTabAcceptSparks = data.showsTabAcceptSparks
-        matchesHostTextSize = data.matchesHostTextSize
         acceptanceBinding = data.shortcuts.acceptance
         fullAcceptanceShortcut = data.shortcuts.fullAcceptance
         globalToggleBinding = data.shortcuts.globalToggle
@@ -412,9 +391,6 @@ final class SuggestionSettingsModel: ObservableObject {
                 showAcceptanceHint: showAcceptanceHint,
                 customSuggestionTextColorHex: customSuggestionTextColorHex,
                 ghostTextOpacity: ghostTextOpacity,
-                ghostTextSizeMultiplier: ghostTextSizeMultiplier,
-                ghostFontSizeFloor: ghostFontSizeFloor,
-                ghostFontSizeCeiling: ghostFontSizeCeiling,
                 isMenuBarIconVisible: isMenuBarIconVisible,
                 mirrorPreference: mirrorPreference,
                 fadeInSuggestions: fadeInSuggestions,
@@ -422,7 +398,6 @@ final class SuggestionSettingsModel: ObservableObject {
                 isGhostTextBold: isGhostTextBold,
                 isGhostTextItalic: isGhostTextItalic,
                 showsTabAcceptSparks: showsTabAcceptSparks,
-                matchesHostTextSize: matchesHostTextSize,
                 showDevelopmentDebugOverlays: showDevelopmentDebugOverlays
             ),
             inlineFeatures: SuggestionInlineFeatureSettings(
@@ -1001,14 +976,6 @@ final class SuggestionSettingsModel: ObservableObject {
         store.saveTabAcceptSparks(enabled)
     }
 
-    func setMatchesHostTextSize(_ enabled: Bool) {
-        guard matchesHostTextSize != enabled else {
-            return
-        }
-        matchesHostTextSize = enabled
-        store.saveMatchesHostTextSize(enabled)
-    }
-
     func setFadeInDurationSeconds(_ seconds: Double) {
         let clamped = SuggestionSettingsStore.clampedFadeInDuration(seconds)
         guard fadeInDurationSeconds != clamped else {
@@ -1229,48 +1196,6 @@ final class SuggestionSettingsModel: ObservableObject {
 
         ghostTextOpacity = clamped
         store.saveGhostTextOpacity(clamped)
-    }
-
-    func setGhostTextSizeMultiplier(_ multiplier: Double) {
-        let clamped = SuggestionSettingsStore.clampedGhostTextSizeMultiplier(multiplier)
-        guard ghostTextSizeMultiplier != clamped else {
-            return
-        }
-
-        ghostTextSizeMultiplier = clamped
-        store.saveGhostTextSizeMultiplier(clamped)
-    }
-
-    /// Raising the floor past the ceiling (or lowering the ceiling past the floor) would describe an
-    /// empty range, which `GhostFontSizeLimits` would resolve by letting the ceiling win — silently
-    /// ignoring the control the user just moved. Pushing the other value along keeps both controls
-    /// honest and the range non-empty, and it matches how paired min/max controls behave elsewhere.
-    func setGhostFontSizeFloor(_ points: Double) {
-        let clamped = SuggestionSettingsStore.clampedGhostFontSizeFloor(points)
-        guard ghostFontSizeFloor != clamped else {
-            return
-        }
-
-        ghostFontSizeFloor = clamped
-        store.saveGhostFontSizeFloor(clamped)
-
-        if ghostFontSizeCeiling < clamped {
-            setGhostFontSizeCeiling(clamped)
-        }
-    }
-
-    func setGhostFontSizeCeiling(_ points: Double) {
-        let clamped = SuggestionSettingsStore.clampedGhostFontSizeCeiling(points)
-        guard ghostFontSizeCeiling != clamped else {
-            return
-        }
-
-        ghostFontSizeCeiling = clamped
-        store.saveGhostFontSizeCeiling(clamped)
-
-        if ghostFontSizeFloor > clamped {
-            setGhostFontSizeFloor(clamped)
-        }
     }
 
     func setUserName(_ name: String) {

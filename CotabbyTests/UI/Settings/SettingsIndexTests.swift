@@ -50,13 +50,10 @@ final class SettingsIndexTests: XCTestCase {
         // Each pair pins one real query for a setting that previously shipped without an index
         // entry. If one of these fails, a rename or removal broke search for that setting.
         let expectations: [(query: String, item: SettingsItem)] = [
-            ("ghost text size", .ghostTextSize),
             ("predict ahead", .predictAheadWhileTyping),
             ("background", .predictAheadWhileTyping),
             ("mid word", .suggestWithinWords),
             ("word boundary", .suggestWithinWords),
-            ("smallest ghost text", .ghostTextSizeFloor),
-            ("largest ghost text", .ghostTextSizeCeiling),
             ("terminal", .suggestInIntegratedTerminals),
             ("vscode", .suggestInIntegratedTerminals),
             ("typo", .automaticallyFixTypos),

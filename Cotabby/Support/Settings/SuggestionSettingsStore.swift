@@ -38,48 +38,6 @@ struct SuggestionSettingsStore {
     static let defaultGhostTextOpacity: Double = 1.0
     static let ghostTextOpacityStep: Double = 0.1
 
-    /// Multiplier the overlay applies on top of the caret-approximated ghost-text size. 1.0 is the
-    /// out-of-box default (the unchanged best-approximation). The band is symmetric around 1.0 with
-    /// real shrink room because "suggestions look too big" is the common complaint, and is kept
-    /// narrow on both ends so neither extreme renders ghost text illegibly small or comically large.
-    static let minimumGhostTextSizeMultiplier: Double = 0.7
-    static let maximumGhostTextSizeMultiplier: Double = 1.3
-    static let defaultGhostTextSizeMultiplier: Double = 1.0
-    static let ghostTextSizeMultiplierStep: Double = 0.1
-
-    /// User-adjustable floor and ceiling for the caret-approximated ghost-text size, in points.
-    ///
-    /// These bound the size *after* `ghostTextSizeMultiplier` scales it, so they are absolute: no
-    /// multiplier setting renders ghost text outside them. They exist as their own controls because
-    /// the multiplier cannot express what they express: it rescales every host proportionally,
-    /// whereas these clamp the outliers — a host whose caret geometry reads far smaller or larger
-    /// than its real text.
-    ///
-    /// The defaults deliberately differ from the 14pt/24pt the overlay used when these were
-    /// hard-coded. A 24pt ceiling is reachable by ordinary documents (20pt text at 120% zoom renders
-    /// near 24pt, and Word at 200% draws 12pt text at 24pt), silently shrinking anything larger; a
-    /// 14pt floor forced ghost text larger than the surrounding text in hosts that render at
-    /// 11-13pt.
-    ///
-    /// The two controls have deliberately different ranges. A floor above ~24pt would force ghost
-    /// text larger than ordinary body text in most hosts, and a ceiling below ~16pt would clamp
-    /// ordinary body text back down, so neither control is allowed into the other's territory by
-    /// range alone. `SuggestionSettingsModel` additionally keeps floor <= ceiling, which range
-    /// clamping cannot do because each value is stored independently. The floor's minimum equals
-    /// `GhostFontSizeLimits.absoluteMinimumPointSize`, the legibility backstop beneath it, so every
-    /// value the slider offers actually takes effect.
-    static let defaultGhostFontSizeFloor: Double = 11
-    static let minimumGhostFontSizeFloor: Double = 9
-    static let maximumGhostFontSizeFloor: Double = 24
-
-    static let defaultGhostFontSizeCeiling: Double = 48
-    static let minimumGhostFontSizeCeiling: Double = 16
-    static let maximumGhostFontSizeCeiling: Double = 96
-
-    /// Whole points: sub-point precision is invisible in rendered ghost text and only makes the
-    /// slider fiddly.
-    static let ghostFontSizeStep: Double = 1
-
     /// New installs start with fades enabled; the renderer still yields to macOS Reduce Motion, so
     /// this product default never overrides the user's accessibility preference.
     static let defaultFadeInSuggestions = true
@@ -155,14 +113,16 @@ struct SuggestionSettingsStore {
     private static let showAcceptanceHintDefaultsKey = "cotabbyShowAcceptanceHint"
     private static let customSuggestionTextColorHexDefaultsKey = "cotabbyCustomSuggestionTextColorHex"
     private static let ghostTextOpacityDefaultsKey = "cotabbyGhostTextOpacity"
-    private static let ghostTextSizeMultiplierDefaultsKey = "cotabbyGhostTextSizeMultiplier"
-    private static let ghostFontSizeFloorDefaultsKey = "cotabbyGhostFontSizeFloor"
-    private static let ghostFontSizeCeilingDefaultsKey = "cotabbyGhostFontSizeCeiling"
     private static let selectedEngineDefaultsKey = "cotabbySelectedEngine"
     private static let openAICompatibleBaseURLDefaultsKey = "cotabbyOpenAICompatibleBaseURL"
     private static let openAICompatibleModelNameDefaultsKey = "cotabbyOpenAICompatibleModelName"
     private static let openAICompatibleAPIModeDefaultsKey = "cotabbyOpenAICompatibleAPIMode"
     private static let suggestionTokenLimitDefaultsKey = "cotabbySuggestionTokenLimit"
+    /// The retired ghost size settings, removed from defaults on load (see `load`).
+    static let retiredGhostSizeDefaultsKeys = [
+        "cotabbyGhostTextSizeMultiplier", "cotabbyGhostFontSizeFloor", "cotabbyGhostFontSizeCeiling",
+        "cotabbyMatchesHostTextSize"
+    ]
     /// The retired word-count length settings, read only to carry a saved choice over to the token
     /// limit (see `legacySuggestionTokenLimit`).
     private static let legacyWordCountPresetDefaultsKey = "cotabbySelectedWordCountPreset"
@@ -202,7 +162,6 @@ struct SuggestionSettingsStore {
     private static let tabAcceptSparksDefaultsKey = "cotabbyTabAcceptSparks"
     private static let fadeInDurationSecondsDefaultsKey = "cotabbyFadeInDurationSeconds"
     private static let fadeInDurationDefaultRevisionDefaultsKey = "cotabbyFadeInDurationDefaultRevision"
-    private static let matchesHostTextSizeDefaultsKey = "cotabbyMatchesHostTextSize"
     private static let acceptanceKeyCodeDefaultsKey = "cotabbyAcceptanceKeyCode"
     private static let acceptanceKeyModifiersDefaultsKey = "cotabbyAcceptanceKeyModifiers"
     private static let acceptanceKeyLabelDefaultsKey = "cotabbyAcceptanceKeyLabel"
@@ -247,9 +206,6 @@ struct SuggestionSettingsStore {
         showDevelopmentDebugOverlaysDefaultsKey,
         customSuggestionTextColorHexDefaultsKey,
         ghostTextOpacityDefaultsKey,
-        ghostTextSizeMultiplierDefaultsKey,
-        ghostFontSizeFloorDefaultsKey,
-        ghostFontSizeCeilingDefaultsKey,
         selectedEngineDefaultsKey,
         openAICompatibleBaseURLDefaultsKey,
         openAICompatibleModelNameDefaultsKey,
@@ -289,7 +245,6 @@ struct SuggestionSettingsStore {
         tabAcceptSparksDefaultsKey,
         fadeInDurationSecondsDefaultsKey,
         fadeInDurationDefaultRevisionDefaultsKey,
-        matchesHostTextSizeDefaultsKey,
         acceptanceKeyCodeDefaultsKey,
         acceptanceKeyModifiersDefaultsKey,
         acceptanceKeyLabelDefaultsKey,
@@ -351,12 +306,6 @@ struct SuggestionSettingsStore {
             default: Self.defaultGhostTextOpacity,
             clamp: { Self.clampedGhostTextOpacity($0) }
         )
-        let resolvedGhostTextSizeMultiplier = clampedDouble(
-            forKey: Self.ghostTextSizeMultiplierDefaultsKey,
-            default: Self.defaultGhostTextSizeMultiplier,
-            clamp: { Self.clampedGhostTextSizeMultiplier($0) }
-        )
-        let ghostFontSizeBounds = resolvedGhostFontSizeBounds()
 
         let resolvedEngine = rawValue(forKey: Self.selectedEngineDefaultsKey, default: SuggestionEngineKind.llamaOpenSource)
         let resolvedOpenAICompatibleBaseURL = userDefaults
@@ -592,9 +541,6 @@ struct SuggestionSettingsStore {
                 showAcceptanceHint: resolvedShowAcceptanceHint,
                 customSuggestionTextColorHex: resolvedCustomSuggestionTextColorHex,
                 ghostTextOpacity: resolvedGhostTextOpacity,
-                ghostTextSizeMultiplier: resolvedGhostTextSizeMultiplier,
-                ghostFontSizeFloor: ghostFontSizeBounds.floor,
-                ghostFontSizeCeiling: ghostFontSizeBounds.ceiling,
                 isMenuBarIconVisible: resolvedMenuBarIconVisible,
                 mirrorPreference: resolvedMirrorPreference,
                 fadeInSuggestions: resolvedFadeInSuggestions,
@@ -603,7 +549,6 @@ struct SuggestionSettingsStore {
                 isGhostTextBold: userDefaults.bool(forKey: Self.ghostTextBoldDefaultsKey),
                 isGhostTextItalic: userDefaults.bool(forKey: Self.ghostTextItalicDefaultsKey),
                 showsTabAcceptSparks: userDefaults.bool(forKey: Self.tabAcceptSparksDefaultsKey),
-                matchesHostTextSize: userDefaults.bool(forKey: Self.matchesHostTextSizeDefaultsKey),
                 showDevelopmentDebugOverlays: userDefaults.bool(forKey: Self.showDevelopmentDebugOverlaysDefaultsKey)
             ),
             inlineFeatures: SuggestionInlineFeatureSettings(
@@ -647,9 +592,6 @@ struct SuggestionSettingsStore {
         saveShowDevelopmentDebugOverlays(data.presentation.showDevelopmentDebugOverlays)
         saveCustomSuggestionTextColorHex(data.customSuggestionTextColorHex)
         saveGhostTextOpacity(data.ghostTextOpacity)
-        saveGhostTextSizeMultiplier(data.ghostTextSizeMultiplier)
-        saveGhostFontSizeFloor(data.ghostFontSizeFloor)
-        saveGhostFontSizeCeiling(data.ghostFontSizeCeiling)
         saveSelectedEngine(data.selectedEngine)
         saveOpenAICompatibleBaseURL(data.openAICompatibleBaseURL)
         saveOpenAICompatibleModelName(data.openAICompatibleModelName)
@@ -685,7 +627,6 @@ struct SuggestionSettingsStore {
         saveGhostTextItalic(data.isGhostTextItalic)
         saveTabAcceptSparks(data.showsTabAcceptSparks)
         saveFadeInDurationSeconds(data.fadeInDurationSeconds)
-        saveMatchesHostTextSize(data.matchesHostTextSize)
         saveAcceptanceKey(data.shortcuts.acceptance)
         saveFullAcceptance(data.shortcuts.fullAcceptance)
         saveGlobalToggleKey(data.shortcuts.globalToggle)
@@ -705,6 +646,12 @@ struct SuggestionSettingsStore {
         // The custom indicator icon feature was removed; scrub any previously-persisted PNG so
         // users who picked one in an older build get the default cat icon back automatically.
         userDefaults.removeObject(forKey: "cotabbyCustomIndicatorImageData")
+        // The ghost is always drawn at the size of the text before the caret. The size multiplier,
+        // its floor and ceiling and the Match Original Text Size switch that once adjusted it are
+        // gone, and so are the values they stored: nothing stale applies if a key is ever reused.
+        for key in Self.retiredGhostSizeDefaultsKeys {
+            userDefaults.removeObject(forKey: key)
+        }
 
         return data
     }
@@ -833,18 +780,6 @@ struct SuggestionSettingsStore {
 
     func saveGhostTextOpacity(_ opacity: Double) {
         userDefaults.set(opacity, forKey: Self.ghostTextOpacityDefaultsKey)
-    }
-
-    func saveGhostTextSizeMultiplier(_ multiplier: Double) {
-        userDefaults.set(multiplier, forKey: Self.ghostTextSizeMultiplierDefaultsKey)
-    }
-
-    func saveGhostFontSizeFloor(_ points: Double) {
-        userDefaults.set(points, forKey: Self.ghostFontSizeFloorDefaultsKey)
-    }
-
-    func saveGhostFontSizeCeiling(_ points: Double) {
-        userDefaults.set(points, forKey: Self.ghostFontSizeCeilingDefaultsKey)
     }
 
     func saveSelectedEngine(_ engine: SuggestionEngineKind) {
@@ -1038,10 +973,6 @@ struct SuggestionSettingsStore {
         userDefaults.set(enabled, forKey: Self.tabAcceptSparksDefaultsKey)
     }
 
-    func saveMatchesHostTextSize(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.matchesHostTextSizeDefaultsKey)
-    }
-
     func saveFadeInDurationSeconds(_ seconds: Double) {
         userDefaults.set(seconds, forKey: Self.fadeInDurationSecondsDefaultsKey)
         let persistedRevision =
@@ -1219,53 +1150,6 @@ struct SuggestionSettingsStore {
         }
 
         return min(maximumGhostTextOpacity, max(minimumGhostTextOpacity, value))
-    }
-
-    static func clampedGhostTextSizeMultiplier(_ value: Double) -> Double {
-        guard value.isFinite else {
-            return defaultGhostTextSizeMultiplier
-        }
-
-        return min(maximumGhostTextSizeMultiplier, max(minimumGhostTextSizeMultiplier, value))
-    }
-
-    static func clampedGhostFontSizeFloor(_ value: Double) -> Double {
-        guard value.isFinite else {
-            return defaultGhostFontSizeFloor
-        }
-
-        return min(maximumGhostFontSizeFloor, max(minimumGhostFontSizeFloor, value))
-    }
-
-    static func clampedGhostFontSizeCeiling(_ value: Double) -> Double {
-        guard value.isFinite else {
-            return defaultGhostFontSizeCeiling
-        }
-
-        return min(maximumGhostFontSizeCeiling, max(minimumGhostFontSizeCeiling, value))
-    }
-
-    /// Reads the ghost-size floor and ceiling, repairing an inverted pair.
-    ///
-    /// The two bounds live in separate keys written one at a time, so a crash between the writes can
-    /// persist floor > ceiling. `GhostFontSizeLimits` would then clamp with an inverted range and the
-    /// ceiling would silently win, so the pair is ordered here rather than trusted. Kept out of
-    /// `load()` so that function's branch count stays under the complexity limit; the resolution is
-    /// self-contained, which makes it a natural thing to lift out.
-    private func resolvedGhostFontSizeBounds() -> (floor: Double, ceiling: Double) {
-        let storedFloor = clampedDouble(
-            forKey: Self.ghostFontSizeFloorDefaultsKey,
-            default: Self.defaultGhostFontSizeFloor,
-            clamp: { Self.clampedGhostFontSizeFloor($0) }
-        )
-        let storedCeiling = clampedDouble(
-            forKey: Self.ghostFontSizeCeilingDefaultsKey,
-            default: Self.defaultGhostFontSizeCeiling,
-            clamp: { Self.clampedGhostFontSizeCeiling($0) }
-        )
-
-        let repairedCeiling = max(storedCeiling, storedFloor)
-        return (min(storedFloor, repairedCeiling), repairedCeiling)
     }
 
     static func clampedFadeInDuration(_ value: Double) -> Double {

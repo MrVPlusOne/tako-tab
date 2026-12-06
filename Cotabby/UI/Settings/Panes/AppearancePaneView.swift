@@ -132,9 +132,7 @@ struct AppearancePaneView: View {
                 GhostTextPreview(
                     ghostColor: resolvedGhostTextColor,
                     opacity: suggestionSettings.ghostTextOpacity,
-                    // The overlay sets the multiplier aside while matching the host's size; so does this.
-                    fontSize: GhostTextPreview.baseFontSize
-                        * (suggestionSettings.matchesHostTextSize ? 1 : CGFloat(suggestionSettings.ghostTextSizeMultiplier)),
+                    fontSize: GhostTextPreview.baseFontSize,
                     isBold: suggestionSettings.isGhostTextBold,
                     isItalic: suggestionSettings.isGhostTextItalic
                 )
@@ -195,78 +193,14 @@ struct AppearancePaneView: View {
                     )
                 }
                 .settingsItem(.ghostTextOpacity)
-
-                Toggle(isOn: suggestionSettings.binding(\.matchesHostTextSize) { $0.setMatchesHostTextSize($1) }) {
-                    SettingsRowLabel(
-                        title: "Match Original Text Size",
-                        description: "Draw suggestions at exactly the size of the text you are typing. " +
-                            "The size settings below are set aside while this is on.",
-                        systemImage: "equal.square"
-                    )
-                }
-                .settingsItem(.matchHostTextSize)
-
-                LabeledContent {
-                    valueSlider(
-                        value: suggestionSettings.binding(\.ghostTextSizeMultiplier) { $0.setGhostTextSizeMultiplier($1) },
-                        range: SuggestionSettingsStore.minimumGhostTextSizeMultiplier
-                            ... SuggestionSettingsStore.maximumGhostTextSizeMultiplier,
-                        step: SuggestionSettingsStore.ghostTextSizeMultiplierStep,
-                        valueLabel: ghostTextSizeLabel
-                    )
-                } label: {
-                    SettingsRowLabel(
-                        title: "Ghost Text Size",
-                        description: "Fine-tune how large suggestions appear. Lower it if the ghost text looks too big.",
-                        systemImage: "textformat.size"
-                    )
-                }
-                .settingsItem(.ghostTextSize)
-                .disabled(suggestionSettings.matchesHostTextSize)
-
-                LabeledContent {
-                    valueSlider(
-                        value: suggestionSettings.binding(\.ghostFontSizeFloor) { $0.setGhostFontSizeFloor($1) },
-                        range: SuggestionSettingsStore.minimumGhostFontSizeFloor
-                            ... SuggestionSettingsStore.maximumGhostFontSizeFloor,
-                        step: SuggestionSettingsStore.ghostFontSizeStep,
-                        valueLabel: ghostFontSizeFloorLabel
-                    )
-                } label: {
-                    SettingsRowLabel(
-                        title: "Smallest Ghost Text",
-                        description: "Suggestions never render below this size, even in fields that report tiny text.",
-                        systemImage: "arrow.down.to.line"
-                    )
-                }
-                .settingsItem(.ghostTextSizeFloor)
-                .disabled(suggestionSettings.matchesHostTextSize)
-
-                LabeledContent {
-                    valueSlider(
-                        value: suggestionSettings.binding(\.ghostFontSizeCeiling) { $0.setGhostFontSizeCeiling($1) },
-                        range: SuggestionSettingsStore.minimumGhostFontSizeCeiling
-                            ... SuggestionSettingsStore.maximumGhostFontSizeCeiling,
-                        step: SuggestionSettingsStore.ghostFontSizeStep,
-                        valueLabel: ghostFontSizeCeilingLabel
-                    )
-                } label: {
-                    SettingsRowLabel(
-                        title: "Largest Ghost Text",
-                        description: "Suggestions never render above this size. Lower it if ghost text ever appears oversized.",
-                        systemImage: "arrow.up.to.line"
-                    )
-                }
-                .settingsItem(.ghostTextSizeCeiling)
-                .disabled(suggestionSettings.matchesHostTextSize)
             }
         }
     }
 
     // MARK: - Sliders
 
-    /// A tick-mark slider with its current value beside it. The fixed widths keep the four
-    /// appearance sliders aligned in a column whatever each value's label reads.
+    /// A tick-mark slider with its current value beside it. The fixed widths keep the slider still
+    /// whatever its value's label reads.
     private func valueSlider(
         value: Binding<Double>,
         range: ClosedRange<Double>,
@@ -318,22 +252,6 @@ struct AppearancePaneView: View {
 
     private var ghostTextOpacityLabel: String {
         "\(Int((suggestionSettings.ghostTextOpacity * 100).rounded()))%"
-    }
-
-    /// Multiplier shown as a scale factor (e.g. "1.0×") rather than a percentage, so it reads as a
-    /// size knob distinct from the opacity row's "%" right above it.
-    private var ghostTextSizeLabel: String {
-        String(format: "%.1f×", suggestionSettings.ghostTextSizeMultiplier)
-    }
-
-    /// Shown in points rather than a scale factor, because these are absolute clamps — unlike the
-    /// multiplier row above, which is relative to whatever the host's caret implies.
-    private var ghostFontSizeFloorLabel: String {
-        "\(Int(suggestionSettings.ghostFontSizeFloor.rounded())) pt"
-    }
-
-    private var ghostFontSizeCeilingLabel: String {
-        "\(Int(suggestionSettings.ghostFontSizeCeiling.rounded())) pt"
     }
 
     @ViewBuilder

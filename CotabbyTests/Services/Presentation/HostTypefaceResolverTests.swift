@@ -4,7 +4,7 @@ import XCTest
 
 /// How a field's ghost face and size are settled from what the field measured: a pixel-matched
 /// face must agree with the width the host itself rendered, when one was measured, and every size
-/// rebuilt from the host's takes the user's multiplier exactly once.
+/// rebuilt from the host's is the host's.
 @MainActor
 final class HostTypefaceResolverTests: XCTestCase {
     private func resolution(_ font: NSFont, _ provenance: GhostFontResolver.Provenance) -> GhostFontResolver.Resolution {
@@ -44,50 +44,15 @@ final class HostTypefaceResolverTests: XCTestCase {
         XCTAssertEqual(standIn.font.pointSize, 15.45, accuracy: 0.01, "a stand-in three percent off the ladder keeps its sample's size")
     }
 
-    /// Claude's composer at a 60% ghost size (2026-10-29): the system face scaled to the host's
-    /// 15.7 width rendered and was remembered at 15.7, not 9.4, and every later launch started there.
-    /// The width sample sizes the host's face; the user's multiplier sizes the ghost.
-    func testAScaledSystemFaceKeepsTheUsersSizeMultiplier() {
-        let text = "I was thinking that"
-        var evidence = TypefaceEvidence()
-        evidence.record(.init(text: text, width: GhostFontResolver.width(of: text, font: NSFont.systemFont(ofSize: 15.7))), resolverFamily: nil)
-        let ghost = HostTypefaceResolver.scaledSystemFace(size: 15, evidence: evidence, sizeMultiplier: 0.6)
-        XCTAssertEqual(ghost.font.pointSize, 15.7 * 0.6, accuracy: 0.02)
-        XCTAssertEqual(ghost.provenance, .hostSizeScaledSystem)
-
-        // A sample within the ladder's tolerance of the reported 15 snaps to it, and the snapped
-        // size is scaled too.
-        var nearStep = TypefaceEvidence()
-        nearStep.record(.init(text: text, width: GhostFontResolver.width(of: text, font: NSFont.systemFont(ofSize: 15.0621))), resolverFamily: nil)
-        let snapped = HostTypefaceResolver.scaledSystemFace(
-            size: 15, evidence: nearStep, reportedSize: 15, zoomKind: .chromeBrowser, sizeMultiplier: 0.6
-        )
-        XCTAssertEqual(snapped.font.pointSize, 15 * 0.6, accuracy: 0.001, "a zoom-step snap is the host's size, still scaled for the ghost")
-
-        let undecided = HostTypefaceResolver.settledResolution(
-            for: .undecidable,
-            replacing: resolution(NSFont.systemFont(ofSize: 9), .hostSizeSystem),
-            systemFamily: NSFont.systemFont(ofSize: 15).familyName ?? "",
-            size: 15,
-            evidence: evidence,
-            sizeMultiplier: 0.6
-        )
-        XCTAssertEqual(undecided.font.pointSize, 15.7 * 0.6, accuracy: 0.02)
-    }
-
-    /// The same rule through a live resolver (`applyingTypefaceEvidence`): `GhostFontResolver`'s
-    /// resolution arrives already scaled (12 for a host's 15 at 80%), so where the host reports no
-    /// size its size is recovered by dividing the multiplier back out, and each face rebuilt from it
-    /// is scaled exactly once.
-    func testTypefaceEvidenceRecoversTheHostsSizeAndScalesTheGhostOnce() throws {
-        let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: IsolatedUserDefaults.make())
-        settings.setGhostTextSizeMultiplier(0.8)
-        XCTAssertEqual(settings.ghostTextSizeMultiplier, 0.8, accuracy: 0.0001)
-        let typefaces = HostTypefaceResolver(suggestionSettings: settings)
+    /// Through a live resolver (`applyingTypefaceEvidence`): every face rebuilt from the field's
+    /// evidence is at the host's size, the one `GhostFontResolver` resolved or the one the field's
+    /// own width sample measured.
+    func testTypefaceEvidenceKeepsTheGhostAtTheHostsSize() throws {
+        let typefaces = HostTypefaceResolver()
         let resolved = resolution(NSFont.systemFont(ofSize: 12), .hostSizeSystem)
 
         // A host naming a face this Mac lacks, with no size and no sample yet: the system face at the
-        // recovered host size 15, scaled to 12 (not 15, and not 12 scaled again to 9.6).
+        // resolved 12.
         let namedFace = SuggestionOverlayGeometry(
             caretRect: CGRect(x: 0, y: 0, width: 2, height: 18),
             inputFrameRect: nil,
@@ -99,7 +64,7 @@ final class HostTypefaceResolverTests: XCTestCase {
         )
         XCTAssertEqual(typefaces.applyingTypefaceEvidence(resolved, for: namedFace).font.pointSize, 12, accuracy: 0.01)
 
-        // A size-only field whose adopted sample measures the host at 15.7: the ghost is 15.7 at 80%.
+        // A size-only field whose adopted sample measures the host at 15.7: the ghost is 15.7.
         let text = "I was thinking that"
         let sampled = SuggestionOverlayGeometry(
             caretRect: CGRect(x: 0, y: 0, width: 2, height: 18),
@@ -114,7 +79,7 @@ final class HostTypefaceResolverTests: XCTestCase {
             )
         )
         let ghost = typefaces.applyingTypefaceEvidence(resolved, for: sampled)
-        XCTAssertEqual(ghost.font.pointSize, 15.7 * 0.8, accuracy: 0.02)
+        XCTAssertEqual(ghost.font.pointSize, 15.7, accuracy: 0.02)
         XCTAssertEqual(ghost.provenance, .hostSizeScaledSystem)
     }
 
@@ -126,12 +91,12 @@ final class HostTypefaceResolverTests: XCTestCase {
         let standIn = resolution(NSFont.systemFont(ofSize: 15.4), .hostSizeScaledSystem)
 
         let wrongSize = HostTypefaceResolver.applyingMatchedTypeface(
-            standIn, match: record("Georgia", 16.15), hostNamesFace: false, widthSample: sample, sizeMultiplier: 1
+            standIn, match: record("Georgia", 16.15), hostNamesFace: false, widthSample: sample
         )
         XCTAssertEqual(wrongSize.provenance, .hostSizeScaledSystem, "a face five percent off the measured advance is refused")
 
         let rightSize = HostTypefaceResolver.applyingMatchedTypeface(
-            standIn, match: record("Georgia", 15.4), hostNamesFace: false, widthSample: sample, sizeMultiplier: 1
+            standIn, match: record("Georgia", 15.4), hostNamesFace: false, widthSample: sample
         )
         XCTAssertEqual(rightSize.provenance, .pixelMatched)
         XCTAssertEqual(rightSize.font.familyName, "Georgia")
@@ -146,7 +111,7 @@ final class HostTypefaceResolverTests: XCTestCase {
         let sample = TypefaceEvidence.Sample(text: text, width: hostWidth)
         let standIn = resolution(NSFont.systemFont(ofSize: 16.2), .caretDerivedCalibrated)
         let matched = HostTypefaceResolver.applyingMatchedTypeface(
-            standIn, match: record(".AppleSystemUIFont", 16), hostNamesFace: false, widthSample: sample, sizeMultiplier: 1
+            standIn, match: record(".AppleSystemUIFont", 16), hostNamesFace: false, widthSample: sample
         )
         XCTAssertEqual(matched.provenance, .pixelMatched)
         XCTAssertEqual(GhostFontResolver.width(of: text, font: matched.font), hostWidth, accuracy: hostWidth * 0.004)
@@ -157,20 +122,9 @@ final class HostTypefaceResolverTests: XCTestCase {
     func testWithoutASampleTheMatchStandsOnItsShapes() {
         let standIn = resolution(NSFont.systemFont(ofSize: 15.4), .hostSizeSystem)
         let matched = HostTypefaceResolver.applyingMatchedTypeface(
-            standIn, match: record("Georgia", 16.15), hostNamesFace: false, widthSample: nil, sizeMultiplier: 1
+            standIn, match: record("Georgia", 16.15), hostNamesFace: false, widthSample: nil
         )
         XCTAssertEqual(matched.provenance, .pixelMatched)
-    }
-
-    func testTheUsersSizeMultiplierScalesTheMatchedFaceAfterTheCheck() {
-        let text = "the user writes, and then"
-        let sample = TypefaceEvidence.Sample(text: text, width: GhostFontResolver.width(of: text, font: NSFont(name: "Georgia", size: 15.4)!))
-        let standIn = resolution(NSFont.systemFont(ofSize: 15.4), .hostSizeScaledSystem)
-        let matched = HostTypefaceResolver.applyingMatchedTypeface(
-            standIn, match: record("Georgia", 15.4), hostNamesFace: false, widthSample: sample, sizeMultiplier: 1.5
-        )
-        XCTAssertEqual(matched.provenance, .pixelMatched, "the multiplier is the user's request, not a disagreement with the host")
-        XCTAssertEqual(matched.font.pointSize, 15.4 * 1.5, accuracy: 0.001)
     }
 
     /// Claude's composer reports 14px and paints at Electron's zoom level 0.5 (its config.json:
@@ -178,16 +132,16 @@ final class HostTypefaceResolverTests: XCTestCase {
     func testAMatchedSizeTakesTheHostsZoomStep() {
         let standIn = resolution(NSFont.systemFont(ofSize: 14), .hostSizeScaledSystem)
         let claude = HostTypefaceResolver.applyingMatchedTypeface(
-            standIn, match: record("Georgia", 15.4), hostNamesFace: false, sizeMultiplier: 1, reportedSize: 14, zoomKind: .electron
+            standIn, match: record("Georgia", 15.4), hostNamesFace: false, reportedSize: 14, zoomKind: .electron
         )
         XCTAssertEqual(claude.font.pointSize, 14 * 1.0954451150103321, accuracy: 0.001)
         let obsidian = HostTypefaceResolver.applyingMatchedTypeface(
-            standIn, match: record(".AppleSystemUIFont", 16.096), hostNamesFace: false, sizeMultiplier: 1,
+            standIn, match: record(".AppleSystemUIFont", 16.096), hostNamesFace: false,
             reportedSize: 16, zoomKind: .electron
         )
         XCTAssertEqual(obsidian.font.pointSize, 16, accuracy: 0.001)
         let noLadder = HostTypefaceResolver.applyingMatchedTypeface(
-            standIn, match: record(".AppleSystemUIFont", 16.096), hostNamesFace: false, sizeMultiplier: 1, reportedSize: 16, zoomKind: nil
+            standIn, match: record(".AppleSystemUIFont", 16.096), hostNamesFace: false, reportedSize: 16, zoomKind: nil
         )
         XCTAssertEqual(noLadder.font.pointSize, 16.096, accuracy: 0.001, "a host with no known ladder keeps the measurement")
     }
@@ -200,18 +154,10 @@ final class HostTypefaceResolverTests: XCTestCase {
         let sample = TypefaceEvidence.Sample(text: text, width: hostWidth)
         let standIn = resolution(NSFont.systemFont(ofSize: 16.2), .caretDerivedCalibrated)
         let matched = HostTypefaceResolver.applyingMatchedTypeface(
-            standIn, match: record(".AppleSystemUIFont", 16), hostNamesFace: false, widthSample: sample, sizeMultiplier: 1,
+            standIn, match: record(".AppleSystemUIFont", 16), hostNamesFace: false, widthSample: sample,
             reportedSize: 16, zoomKind: .electron
         )
         XCTAssertLessThan(matched.font.pointSize, 15.9)
-    }
-
-    func testTheUsersSizeMultiplierScalesTheSnappedSize() {
-        let standIn = resolution(NSFont.systemFont(ofSize: 14), .hostSizeScaledSystem)
-        let matched = HostTypefaceResolver.applyingMatchedTypeface(
-            standIn, match: record("Georgia", 15.4), hostNamesFace: false, sizeMultiplier: 1.5, reportedSize: 14, zoomKind: .electron
-        )
-        XCTAssertEqual(matched.font.pointSize, 14 * 1.0954451150103321 * 1.5, accuracy: 0.002)
     }
 
     /// Chrome's address bar (2026-09-11) and Discord's composer (2026-11-22): no reported size, a

@@ -76,8 +76,8 @@ enum SettingsSearchRanker {
         exact: 30, prefix: 30, wordPrefix: 30, substring: 18, subsequence: nil
     )
 
-    /// Bonus when every query token lands in the title: "ghost size" should place
-    /// "Ghost Text Size" above items where the tokens are split across unrelated fields.
+    /// Bonus when every query token lands in the title: "ghost opacity" should place
+    /// "Ghost Text Opacity" above items where the tokens are split across unrelated fields.
     private static let fullTitleCohesionBonus: Double = 15
 
     /// Bonus when the whole query IS the title. Per-token scoring alone can tie a short title
@@ -202,7 +202,7 @@ enum SettingsSearchRanker {
 /// What the ranker needs to know about one searchable setting. Kept as a protocol so the pure
 /// ranker never imports the UI catalog type that conforms to it.
 protocol SettingsSearchable {
-    /// The row's visible title ("Ghost Text Size").
+    /// The row's visible title ("Ghost Text Opacity").
     var searchTitle: String { get }
     /// Synonyms and adjacent vocabulary a user might type instead of the title.
     var searchKeywords: [String] { get }

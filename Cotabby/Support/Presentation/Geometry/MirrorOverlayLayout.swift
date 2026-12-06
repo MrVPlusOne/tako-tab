@@ -18,7 +18,7 @@ struct MirrorOverlayLayout: Equatable {
 
     /// The face the card draws in, the user's bold and italic applied: the host's own face when the
     /// caller resolved it (a trusted caret), so the repeated text before the caret sits under the
-    /// host's letters, else the system face at a fixed size. The caret-derived size of the inline
+    /// host's letters, else the system face at the host's size when known, or a fixed one. The caret-derived size of the inline
     /// ghost is not used on its own: an estimated caret's height is often why the card is up.
     let font: NSFont
 
@@ -48,11 +48,9 @@ struct MirrorOverlayLayout: Equatable {
     let isItalic: Bool
 
     private enum Metrics {
-        /// Fixed font size for the suggestion in the card. Sized for legibility at typical viewing
-        /// distance, not to match the host editor (mirror is explicitly a preview, not a forgery).
+        /// Font size for the suggestion in the card when the host's is unknown. Sized for
+        /// legibility at typical viewing distance.
         static let fontSize: CGFloat = 13
-        /// Hard legibility floor after the user's size multiplier.
-        static let absoluteMinimumFontSize = GhostFontSizeLimits.absoluteMinimumPointSize
 
         /// Tight visual gap between the bottom of the input field (or caret rect) and the top of
         /// the card. The card already has a distinct backdrop, so it does not need a full text-row
@@ -96,7 +94,6 @@ struct MirrorOverlayLayout: Equatable {
         geometry: SuggestionOverlayGeometry,
         visibleFrame: CGRect,
         showsAcceptanceHint: Bool,
-        sizeMultiplier: CGFloat = 1,
         hostFontSize: CGFloat? = nil,
         hostFont: NSFont? = nil,
         isBold: Bool = false,
@@ -110,17 +107,15 @@ struct MirrorOverlayLayout: Equatable {
         let caretContext = geometry.caretRect.describesCaretLine && !geometry.isRightToLeft
             ? caretContext(before: (geometry.lineTextBeforeCaret ?? "") + geometry.pendingInsertion)
             : ""
-        // Mirror mode's font is fixed (the caret height is untrustworthy here), but the user's
-        // "Ghost Text Size" knob still scales it so suggestions stay one consistent size across both
-        // display modes. The shared legibility floor guards a low multiplier; the keycap pill keeps
+        // The card takes the host's text size when the host stated or the inline path measured it,
+        // so suggestions stay one size across both display modes. The caret height is what is
+        // untrustworthy here, not a size the host states outright, so without one the card keeps
+        // its fixed size. The shared legibility floor guards a tiny host size; the keycap pill keeps
         // its own fixed size, so its width reservation below is intentionally left unscaled.
-        // With Match Original Text Size on, the host's reported size replaces the fixed one (the
-        // caret height is what is untrustworthy here, not a size the host states outright).
-        // A resolved host face already carries the multiplier and the user's size limits.
-        let baseFontSize = hostFontSize.flatMap { $0 > 0 && $0.isFinite ? $0 : nil } ?? Metrics.fontSize
-        let scaledFontSize = max(Metrics.absoluteMinimumFontSize, baseFontSize * sizeMultiplier)
+        let hostSize = hostFontSize.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
+        let fontSize = hostSize.map(GhostFontSizeLimits.legible) ?? Metrics.fontSize
         let font = GhostFontStyler.styled(
-            hostFont ?? NSFont.systemFont(ofSize: scaledFontSize), bold: isBold, italic: isItalic
+            hostFont ?? NSFont.systemFont(ofSize: fontSize), bold: isBold, italic: isItalic
         )
         let contextWidth = measuredWidth(of: caretContext, font: font)
         let measuredTextWidth = contextWidth + measuredWidth(of: normalizedSuggestion, font: font)

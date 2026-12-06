@@ -16,18 +16,18 @@ final class SettingsSearchRankerTests: XCTestCase {
 
     func test_titlePrefixOutranksKeywordOnlyMatches() {
         let results = SettingsSearchRanker.rank("ghost", in: SettingsItem.allCases)
-        let topFour = Array(results.prefix(4))
+        let topThree = Array(results.prefix(3))
         XCTAssertEqual(
-            Set(topFour),
-            Set([.ghostTextColor, .ghostTextStyle, .ghostTextOpacity, .ghostTextSize]),
+            Set(topThree),
+            Set([.ghostTextColor, .ghostTextStyle, .ghostTextOpacity]),
             "rows titled Ghost Text … should outrank rows that only mention ghost in keywords"
         )
     }
 
     func test_multiWordQueryConvergesOnTheRowMatchingEveryWord() {
         XCTAssertEqual(
-            SettingsSearchRanker.rank("ghost size", in: SettingsItem.allCases).first,
-            .ghostTextSize
+            SettingsSearchRanker.rank("ghost opacity", in: SettingsItem.allCases).first,
+            .ghostTextOpacity
         )
         XCTAssertEqual(
             SettingsSearchRanker.rank("emoji history", in: SettingsItem.allCases).first,

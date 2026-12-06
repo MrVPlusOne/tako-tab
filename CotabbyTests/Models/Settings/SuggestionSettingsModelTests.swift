@@ -109,7 +109,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
             model.setExtendedContext("Glossary: cotabby means tea whisk")
             // Mid-range values: a load path that re-clamped to a bound would fail the reload below.
             model.setGhostTextOpacity(0.5)
-            model.setGhostTextSizeMultiplier(0.8)
             model.setCustomSuggestionTextColorHex("#a1b2c3")
             model.setPowerBasedModelSwitchingEnabled(true)
             model.setPowerProfileEngine(.appleIntelligence, for: .battery)
@@ -151,7 +150,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(reloaded.userName, "Ada")
         XCTAssertEqual(reloaded.extendedContext, "Glossary: cotabby means tea whisk")
         XCTAssertEqual(reloaded.ghostTextOpacity, 0.5)
-        XCTAssertEqual(reloaded.ghostTextSizeMultiplier, 0.8)
         XCTAssertEqual(reloaded.customSuggestionTextColorHex, "A1B2C3")
         XCTAssertTrue(reloaded.isPowerBasedModelSwitchingEnabled)
         XCTAssertEqual(reloaded.batteryEngine, .appleIntelligence)
@@ -214,7 +212,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setUserName("Ada")
         model.setExtendedContext("Glossary: cotabby means tea whisk")
         model.setGhostTextOpacity(SuggestionSettingsStore.minimumGhostTextOpacity)
-        model.setGhostTextSizeMultiplier(SuggestionSettingsStore.maximumGhostTextSizeMultiplier)
         model.setCustomSuggestionTextColorHex("#a1b2c3")
         model.setPowerBasedModelSwitchingEnabled(true)
         model.setPowerProfileEngine(.appleIntelligence, for: .battery)
@@ -260,7 +257,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.userName, pristine.userName)
         XCTAssertEqual(model.extendedContext, pristine.extendedContext)
         XCTAssertEqual(model.ghostTextOpacity, pristine.ghostTextOpacity)
-        XCTAssertEqual(model.ghostTextSizeMultiplier, pristine.ghostTextSizeMultiplier)
         XCTAssertEqual(model.customSuggestionTextColorHex, pristine.customSuggestionTextColorHex)
         XCTAssertEqual(model.isPowerBasedModelSwitchingEnabled, pristine.isPowerBasedModelSwitchingEnabled)
         XCTAssertEqual(model.batteryEngine, pristine.batteryEngine)
@@ -930,17 +926,10 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.ghostTextOpacity, SuggestionSettingsStore.maximumGhostTextOpacity)
         model.setGhostTextOpacity(-1)
         XCTAssertEqual(model.ghostTextOpacity, SuggestionSettingsStore.minimumGhostTextOpacity)
-
-        model.setGhostTextSizeMultiplier(100)
-        XCTAssertEqual(model.ghostTextSizeMultiplier, SuggestionSettingsStore.maximumGhostTextSizeMultiplier)
-        model.setGhostTextSizeMultiplier(0)
-        XCTAssertEqual(model.ghostTextSizeMultiplier, SuggestionSettingsStore.minimumGhostTextSizeMultiplier)
     }
 
-    func test_ghostTextAppearanceDefaultsAreFullyOpaqueAndUnscaled() {
-        let model = makeModel()
-        XCTAssertEqual(model.ghostTextOpacity, 1.0)
-        XCTAssertEqual(model.ghostTextSizeMultiplier, 1.0)
+    func test_ghostTextOpacityDefaultsToFullyOpaque() {
+        XCTAssertEqual(makeModel().ghostTextOpacity, 1.0)
     }
 
     func test_setFadeInDurationSeconds_clampsToDocumentedBounds() {
@@ -950,72 +939,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.fadeInDurationSeconds, SuggestionSettingsStore.maximumFadeInDuration)
         model.setFadeInDurationSeconds(0)
         XCTAssertEqual(model.fadeInDurationSeconds, SuggestionSettingsStore.minimumFadeInDuration)
-    }
-
-    func test_ghostFontSizeLimits_clampToTheirOwnRanges() {
-        let model = makeModel()
-
-        model.setGhostFontSizeFloor(1000)
-        XCTAssertEqual(model.ghostFontSizeFloor, SuggestionSettingsStore.maximumGhostFontSizeFloor)
-        model.setGhostFontSizeFloor(0)
-        XCTAssertEqual(model.ghostFontSizeFloor, SuggestionSettingsStore.minimumGhostFontSizeFloor)
-
-        model.setGhostFontSizeCeiling(1000)
-        XCTAssertEqual(model.ghostFontSizeCeiling, SuggestionSettingsStore.maximumGhostFontSizeCeiling)
-        model.setGhostFontSizeCeiling(0)
-        XCTAssertEqual(model.ghostFontSizeCeiling, SuggestionSettingsStore.minimumGhostFontSizeCeiling)
-    }
-
-    func test_ghostFontSizeFloorPushesCeilingUpRatherThanInvertingTheRange() {
-        let model = makeModel()
-        model.setGhostFontSizeCeiling(SuggestionSettingsStore.minimumGhostFontSizeCeiling)
-
-        // Raising the floor above the ceiling must not leave an empty range, where the ceiling would
-        // silently win and the control the user just moved would appear to do nothing.
-        model.setGhostFontSizeFloor(SuggestionSettingsStore.maximumGhostFontSizeFloor)
-
-        XCTAssertEqual(model.ghostFontSizeFloor, SuggestionSettingsStore.maximumGhostFontSizeFloor)
-        XCTAssertGreaterThanOrEqual(model.ghostFontSizeCeiling, model.ghostFontSizeFloor)
-    }
-
-    func test_ghostFontSizeCeilingPullsFloorDownRatherThanInvertingTheRange() {
-        let model = makeModel()
-        model.setGhostFontSizeFloor(SuggestionSettingsStore.maximumGhostFontSizeFloor)
-
-        model.setGhostFontSizeCeiling(SuggestionSettingsStore.minimumGhostFontSizeCeiling)
-
-        XCTAssertEqual(model.ghostFontSizeCeiling, SuggestionSettingsStore.minimumGhostFontSizeCeiling)
-        XCTAssertLessThanOrEqual(model.ghostFontSizeFloor, model.ghostFontSizeCeiling)
-    }
-
-    func test_ghostFontSizeLimitsDefaultTo11And48() {
-        // Deliberately not the 14/24 the overlay hard-coded before these were settings: a 24pt
-        // ceiling silently shrank zoomed or large text, and a 14pt floor enlarged ghost text past
-        // hosts that render at 11-13pt. Pinned so a change to either default is a deliberate one.
-        let model = makeModel()
-        XCTAssertEqual(model.ghostFontSizeFloor, 11)
-        XCTAssertEqual(model.ghostFontSizeCeiling, 48)
-    }
-
-    func test_ghostFontSizeFloorMinimumMatchesTheLegibilityBackstop() {
-        // Below `absoluteMinimumPointSize` the backstop wins anyway, so a lower slider minimum would
-        // offer settings that silently do nothing.
-        XCTAssertEqual(
-            SuggestionSettingsStore.minimumGhostFontSizeFloor,
-            Double(GhostFontSizeLimits.absoluteMinimumPointSize)
-        )
-    }
-
-    func test_ghostFontSizeLimitsSurviveAReload() {
-        let model = makeModel()
-        model.setGhostFontSizeFloor(14)
-        model.setGhostFontSizeCeiling(30)
-
-        // A fresh model over the same defaults suite is the reload: it catches a renamed key or a
-        // dropped save call, which is the whole point of this test class.
-        let reloaded = makeModel()
-        XCTAssertEqual(reloaded.ghostFontSizeFloor, 14)
-        XCTAssertEqual(reloaded.ghostFontSizeCeiling, 30)
     }
 
     func test_setCustomSuggestionTextColorHex_normalizesAndClears() {
@@ -1195,17 +1118,5 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(published.suggestInIntegratedTerminals, true)
         XCTAssertEqual(published.isSurfaceContextEnabled, false)
         XCTAssertEqual(published.isLowPowerModeAutoDisableEnabled, false)
-    }
-
-    func test_invertedGhostFontBoundsOnDiskAreRepairedOnLoad() {
-        // The two bounds are separate UserDefaults keys written one at a time, so a crash between
-        // the writes can persist floor > ceiling. Loading that pair unrepaired would hand
-        // GhostFontSizeLimits an inverted range, where the floor silently overrides the ceiling.
-        defaults.set(40.0, forKey: "cotabbyGhostFontSizeFloor")
-        defaults.set(16.0, forKey: "cotabbyGhostFontSizeCeiling")
-
-        let model = makeModel()
-
-        XCTAssertLessThanOrEqual(model.ghostFontSizeFloor, model.ghostFontSizeCeiling)
     }
 }

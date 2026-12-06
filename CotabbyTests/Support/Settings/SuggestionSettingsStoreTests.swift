@@ -344,7 +344,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveGloballyEnabled(false)
         store.saveUserName("Ada Lovelace")
         store.saveGhostTextOpacity(0.5)
-        store.saveGhostTextSizeMultiplier(0.8)
         store.saveFastModeEnabled(true)
         store.saveAutomaticallyFixTypos(true)
         store.saveMenuBarIconVisible(false)
@@ -357,7 +356,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertFalse(data.isGloballyEnabled)
         XCTAssertEqual(data.userName, "Ada Lovelace")
         XCTAssertEqual(data.ghostTextOpacity, 0.5, accuracy: 0.0001)
-        XCTAssertEqual(data.ghostTextSizeMultiplier, 0.8, accuracy: 0.0001)
         XCTAssertTrue(data.isFastModeEnabled)
         XCTAssertTrue(data.automaticallyFixTypos)
         XCTAssertFalse(data.isMenuBarIconVisible)
@@ -393,14 +391,19 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertTrue(data.fadeInSuggestions)
     }
 
-    func test_matchesHostTextSize_defaultsOffAndRoundTrips() async {
+    /// The ghost size settings are gone; a value a user saved under one must not survive to be
+    /// read again if a later setting ever reuses the key.
+    func test_load_removesRetiredGhostSizeSettings() async {
         let defaults = IsolatedUserDefaults.make()
-        let store = SuggestionSettingsStore(userDefaults: defaults)
+        for key in SuggestionSettingsStore.retiredGhostSizeDefaultsKeys {
+            defaults.set(1.5, forKey: key)
+        }
 
-        XCTAssertFalse(store.load(configuration: .standard).matchesHostTextSize, "off keeps the user's size tuning")
+        _ = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
 
-        store.saveMatchesHostTextSize(true)
-        XCTAssertTrue(store.load(configuration: .standard).matchesHostTextSize)
+        for key in SuggestionSettingsStore.retiredGhostSizeDefaultsKeys {
+            XCTAssertNil(defaults.object(forKey: key), key)
+        }
     }
 
     func test_load_fadeInDurationDefaultsToSecondFastestTick() async {
@@ -496,34 +499,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
 
         XCTAssertEqual(data.ghostTextOpacity, SuggestionSettingsStore.minimumGhostTextOpacity, accuracy: 0.0001)
-    }
-
-    // MARK: - Ghost text size multiplier
-
-    func test_load_defaultsGhostTextSizeMultiplierWhenUnset() async {
-        let defaults = IsolatedUserDefaults.make()
-
-        let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
-
-        XCTAssertEqual(
-            data.ghostTextSizeMultiplier,
-            SuggestionSettingsStore.defaultGhostTextSizeMultiplier,
-            accuracy: 0.0001
-        )
-    }
-
-    func test_load_clampsOutOfRangeGhostTextSizeMultiplier() async {
-        let defaults = IsolatedUserDefaults.make()
-        // Above the ceiling: must clamp down so a hand-edited default can't render giant ghost text.
-        defaults.set(5.0, forKey: "cotabbyGhostTextSizeMultiplier")
-
-        let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
-
-        XCTAssertEqual(
-            data.ghostTextSizeMultiplier,
-            SuggestionSettingsStore.maximumGhostTextSizeMultiplier,
-            accuracy: 0.0001
-        )
     }
 
     // MARK: - Spelling dictionaries
@@ -685,12 +660,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         let clamps: [(name: String, clamp: @MainActor (Double) -> Double, min: Double, max: Double, fallback: Double)] = [
             ("opacity", Store.clampedGhostTextOpacity,
              Store.minimumGhostTextOpacity, Store.maximumGhostTextOpacity, Store.defaultGhostTextOpacity),
-            ("size multiplier", Store.clampedGhostTextSizeMultiplier,
-             Store.minimumGhostTextSizeMultiplier, Store.maximumGhostTextSizeMultiplier, Store.defaultGhostTextSizeMultiplier),
-            ("font floor", Store.clampedGhostFontSizeFloor,
-             Store.minimumGhostFontSizeFloor, Store.maximumGhostFontSizeFloor, Store.defaultGhostFontSizeFloor),
-            ("font ceiling", Store.clampedGhostFontSizeCeiling,
-             Store.minimumGhostFontSizeCeiling, Store.maximumGhostFontSizeCeiling, Store.defaultGhostFontSizeCeiling),
             ("fade duration", Store.clampedFadeInDuration,
              Store.minimumFadeInDuration, Store.maximumFadeInDuration, Store.defaultFadeInDuration)
         ]
@@ -702,31 +671,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
             for nonFinite in [Double.nan, .infinity, -.infinity] {
                 XCTAssertEqual(entry.clamp(nonFinite), entry.fallback, "\(entry.name) \(nonFinite)")
             }
-        }
-    }
-
-    // MARK: - Ghost font size bounds
-
-    /// The floor and ceiling are stored under separate keys, so each is clamped to its own range
-    /// and an inverted pair (a crash between the two writes) is repaired by raising the ceiling to
-    /// the floor instead of letting the ceiling silently win at render time.
-    func test_load_resolvesGhostFontSizeBounds() async {
-        let cases: [(floor: Double?, ceiling: Double?, expectedFloor: Double, expectedCeiling: Double)] = [
-            (nil, nil, 11, 48),      // unset: shipped defaults
-            (2, 500, 9, 96),         // each clamped to its own range
-            (20, 30, 20, 30),        // valid pair passes through
-            (24, 16, 24, 24)         // inverted pair: ceiling raised to the floor
-        ]
-        for testCase in cases {
-            let defaults = IsolatedUserDefaults.make()
-            if let floor = testCase.floor { defaults.set(floor, forKey: "cotabbyGhostFontSizeFloor") }
-            if let ceiling = testCase.ceiling { defaults.set(ceiling, forKey: "cotabbyGhostFontSizeCeiling") }
-
-            let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
-
-            let label = "floor \(String(describing: testCase.floor)) ceiling \(String(describing: testCase.ceiling))"
-            XCTAssertEqual(data.ghostFontSizeFloor, testCase.expectedFloor, label)
-            XCTAssertEqual(data.ghostFontSizeCeiling, testCase.expectedCeiling, label)
         }
     }
 
@@ -890,7 +834,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveShowAcceptanceHint(false)
         store.saveCustomSuggestionTextColorHex("A1B2C3")
         store.saveGhostTextOpacity(0.4)
-        store.saveGhostTextSizeMultiplier(1.2)
         store.saveSelectedEngine(.appleIntelligence)
         store.saveOpenAICompatibleBaseURL("https://example.com/v1")
         store.saveOpenAICompatibleModelName("remote-model")

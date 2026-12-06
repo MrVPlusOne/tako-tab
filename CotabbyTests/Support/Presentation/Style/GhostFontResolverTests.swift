@@ -7,17 +7,10 @@ final class GhostFontResolverTests: XCTestCase {
         style: ResolvedFieldStyle?,
         metrics: HostTextMetrics? = nil,
         caretBoxHeight: CGFloat = 16,
-        renderer: GhostBaselinePolicy.HostRenderer = .textKit,
-        multiplier: CGFloat = 1
+        renderer: GhostBaselinePolicy.HostRenderer = .textKit
     ) -> GhostFontResolver.Resolution {
         GhostFontResolver.resolve(
-            GhostFontResolver.Input(
-                style: style,
-                hostMetrics: metrics,
-                caretBoxHeight: caretBoxHeight,
-                renderer: renderer,
-                sizeMultiplier: multiplier
-            )
+            GhostFontResolver.Input(style: style, hostMetrics: metrics, caretBoxHeight: caretBoxHeight, renderer: renderer)
         )
     }
 
@@ -258,14 +251,6 @@ final class GhostFontResolverTests: XCTestCase {
         XCTAssertEqual(contentHeight, 21, accuracy: 1.2)
     }
 
-    func testSizeMultiplierScalesTheHostSizeOnlyWhenNotOne() {
-        let unit = resolve(style: ResolvedFieldStyle(fontName: "Menlo-Regular", fontPointSize: 14, colorHex: nil), multiplier: 1)
-        XCTAssertEqual(unit.font.pointSize, 14)
-        let scaled = resolve(style: ResolvedFieldStyle(fontName: "Menlo-Regular", fontPointSize: 14, colorHex: nil), multiplier: 1.5)
-        XCTAssertEqual(scaled.font.pointSize, 21)
-        XCTAssertEqual(scaled.font.fontName, "Menlo-Regular")
-    }
-
     /// Xcode reports its editor face as "SFMono-Medium" (family "SF Mono"), which `NSFont(name:)`
     /// cannot load; it must come from the monospaced system font API, weight included.
     func testSFMonoNamesResolveThroughTheMonospacedSystemFont() {
@@ -359,8 +344,7 @@ final class GhostFontResolverResizingTests: XCTestCase {
                 style: ResolvedFieldStyle(fontName: nil, fontPointSize: 15, colorHex: nil),
                 hostMetrics: HostTextMetrics(sampleText: " was thinking t", sampleWidth: 99.0),
                 caretBoxHeight: 18,
-                renderer: .webEngine,
-                sizeMultiplier: 1
+                renderer: .webEngine
             )
         )
         XCTAssertEqual(resolution.provenance, GhostFontResolver.Provenance.hostSizeSystem)

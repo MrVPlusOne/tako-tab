@@ -40,10 +40,10 @@ final class SettingsNavigationModelTests: XCTestCase {
         let model = makeModel()
         model.reveal(.batteryModel)
 
-        model.reveal(.ghostTextSize)
+        model.reveal(.ghostTextOpacity)
 
         XCTAssertEqual(model.selection, .appearance)
-        XCTAssertEqual(model.highlightedItem, .ghostTextSize)
+        XCTAssertEqual(model.highlightedItem, .ghostTextOpacity)
     }
 
     func test_openingAPaneCancelsAnActiveHighlight() {
