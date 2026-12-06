@@ -12,15 +12,14 @@ Cotabby is a macOS menu bar agent that provides inline autocomplete in other app
 2. Observe global keyboard input without taking focus.
 3. Gate work using permissions, field capability, settings, and runtime state.
 4. Build a bounded request from caret text and optional context.
-5. Generate through Apple Intelligence, an in-process llama.cpp model, or a user-configured
-   OpenAI-compatible endpoint.
+5. Generate through an in-process llama.cpp model or a user-configured OpenAI-compatible endpoint.
 6. Normalize the result into a safe short continuation.
 7. Render inline ghost text or a mirror card near the caret.
 8. Reconcile typing against the active suggestion and insert accepted chunks through configurable
    shortcuts.
 
-The product is local-first, not unconditionally offline. Apple Intelligence and the bundled
-open-source path run on the Mac. An endpoint can be loopback, on the local network, or a public HTTPS
+The product is local-first, not unconditionally offline. The bundled open-source path runs on the
+Mac. An endpoint can be loopback, on the local network, or a public HTTPS
 service; when selected, the bounded request is sent to that server.
 
 ## Architectural Constraints
@@ -273,9 +272,6 @@ Posting events is not treated as proof of success; the later AX snapshot is reco
 
 [SuggestionEngineRouter.swift](Cotabby/Services/Runtime/SuggestionEngineRouter.swift) selects one of:
 
-- [FoundationModelSuggestionEngine.swift](Cotabby/Services/Runtime/AppleIntelligence/FoundationModelSuggestionEngine.swift)
-  for Apple Intelligence. It uses the framework's instructions channel, streams cumulative partials,
-  and keeps a one-use compatible prewarmed session. Unsupported language/locale can fall back to llama.
 - [LlamaSuggestionEngine.swift](Cotabby/Services/Runtime/Llama/LlamaSuggestionEngine.swift) for an in-process
   GGUF base model through CotabbyInference. [LlamaRuntimeManager.swift](Cotabby/Services/Runtime/Llama/LlamaRuntimeManager.swift)
   publishes state; [LlamaRuntimeCore.swift](Cotabby/Services/Runtime/Llama/LlamaRuntimeCore.swift) owns native
@@ -318,8 +314,9 @@ wrap a base GGUF in an instruction conversation. The writer's name enters that p
 the caret follows a valediction ([SignOffCue.swift](Cotabby/Support/Prompting/SignOffCue.swift)):
 named in every prompt, a base model introduced the writer at openings ("Hi, I'm Jacob"), addressed
 them as the recipient, and copied the preface wording into the ghost; at a sign-off the name is the
-one token wanted. The first-launch name is the Mac account's full name, never a placeholder. [FoundationModelPromptRenderer.swift](Cotabby/Support/Prompting/FoundationModelPromptRenderer.swift)
-keeps Apple's instruction-shaped prompt separate.
+one token wanted. The first-launch name is the Mac account's full name, never a placeholder. The
+Apple Intelligence engine and its instruction-shaped prompt were removed on Dec 5, 2026 (10% next-word
+accuracy on the real failure set against 32% for Qwen3.5 2B).
 
 The llama context window is 4096 tokens. `SuggestionConfiguration.derivedLlamaPromptTokenBudget`
 subtracts the output ceiling and a safety margin from it, so the prompt budget (3982 tokens) can never

@@ -27,7 +27,7 @@ final class TypingHistoryPhraseEngineTests: XCTestCase {
         }
     }
 
-    private func makeEngine(phrase: String?, engine: SuggestionEngineKind = .appleIntelligence)
+    private func makeEngine(phrase: String?, engine: SuggestionEngineKind = .llamaOpenSource)
         -> (TypingHistoryPhraseEngine, CountingEngine, FixedHistory) {
         let base = TestLifetime.retain(CountingEngine())
         let history = TestLifetime.retain(FixedHistory())

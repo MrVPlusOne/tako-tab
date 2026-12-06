@@ -15,7 +15,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
     private let permissionGuidanceController: PermissionGuidanceController
     private let suggestionSettings: SuggestionSettingsModel
     private let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
-    private let foundationModelAvailabilityService: FoundationModelAvailabilityService
     private let runtimeModel: RuntimeBootstrapModel
     private let modelDownloadManager: ModelDownloadManager
     private let huggingFaceSearchService: HuggingFaceSearchService
@@ -39,7 +38,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         permissionGuidanceController: PermissionGuidanceController,
         suggestionSettings: SuggestionSettingsModel,
         openAICompatibleConnectionModel: OpenAICompatibleConnectionModel,
-        foundationModelAvailabilityService: FoundationModelAvailabilityService,
         runtimeModel: RuntimeBootstrapModel,
         modelDownloadManager: ModelDownloadManager,
         huggingFaceSearchService: HuggingFaceSearchService,
@@ -53,7 +51,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         self.permissionGuidanceController = permissionGuidanceController
         self.suggestionSettings = suggestionSettings
         self.openAICompatibleConnectionModel = openAICompatibleConnectionModel
-        self.foundationModelAvailabilityService = foundationModelAvailabilityService
         self.runtimeModel = runtimeModel
         self.modelDownloadManager = modelDownloadManager
         self.huggingFaceSearchService = huggingFaceSearchService
@@ -87,7 +84,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
                     permissionGuidanceController: permissionGuidanceController,
                     suggestionSettings: suggestionSettings,
                     openAICompatibleConnectionModel: openAICompatibleConnectionModel,
-                    foundationModelAvailabilityService: foundationModelAvailabilityService,
                     runtimeModel: runtimeModel,
                     modelDownloadManager: modelDownloadManager,
                     huggingFaceSearchService: huggingFaceSearchService,

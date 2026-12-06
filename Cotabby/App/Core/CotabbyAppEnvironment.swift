@@ -26,7 +26,6 @@ final class CotabbyAppEnvironment {
     let permissionGuidanceController: PermissionGuidanceController
     let suggestionSettings: SuggestionSettingsModel
     private let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
-    let foundationModelAvailabilityService: FoundationModelAvailabilityService
     /// Process-lifetime Low Power Mode observer shared with suggestion orchestration.
     private let lowPowerModeMonitor: LowPowerModeMonitor
     /// Detects when a composing input method (Japanese kana, Chinese pinyin, Korean hangul, ...) is
@@ -73,7 +72,6 @@ final class CotabbyAppEnvironment {
         let openAICompatibleConnectionModel = OpenAICompatibleConnectionModel(
             client: openAICompatibleClient
         )
-        let foundationModelAvailabilityService = FoundationModelAvailabilityService()
         let lowPowerModeMonitor = LowPowerModeMonitor()
         let keyboardInputSourceMonitor = KeyboardInputSourceMonitor()
         let suppressionController = InputSuppressionController()
@@ -149,8 +147,7 @@ final class CotabbyAppEnvironment {
             permissionGuidanceController: permissionGuidanceController,
             runtimeModel: runtimeModel,
             modelDownloadManager: modelDownloadManager,
-            suggestionSettings: suggestionSettings,
-            foundationModelAvailabilityService: foundationModelAvailabilityService
+            suggestionSettings: suggestionSettings
         )
         let huggingFaceSearchService = HuggingFaceSearchService()
         let performanceMetricsStore = PerformanceMetricsStore()
@@ -178,29 +175,8 @@ final class CotabbyAppEnvironment {
             screenshotContextGenerator: screenshotContextGenerator,
             screenRecordingPermissionProvider: { permissionManager.screenRecordingGranted }
         )
-        let foundationModelEngine: any SuggestionGenerating
-        #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
-            foundationModelEngine = FoundationModelSuggestionEngine(
-                availabilityService: foundationModelAvailabilityService
-            )
-            CotabbyLogger.app.info("Foundation model engine available")
-        } else {
-            foundationModelEngine = UnavailableSuggestionEngine(
-                message: foundationModelAvailabilityService.userVisibleMessage
-            )
-            CotabbyLogger.app.info("Foundation model engine unavailable (macOS version)")
-        }
-        #else
-        foundationModelEngine = UnavailableSuggestionEngine(
-            message: foundationModelAvailabilityService.userVisibleMessage
-        )
-        CotabbyLogger.app.info("Foundation model engine unavailable (SDK)")
-        #endif
-
         let routedEngine: any SuggestionGenerating = SuggestionEngineRouter(
             suggestionSettings: suggestionSettings,
-            foundationModelEngine: foundationModelEngine,
             llamaEngine: LlamaSuggestionEngine(runtimeManager: runtimeManager),
             performanceMetricsStore: performanceMetricsStore,
             qualityMetricsStore: qualityMetricsStore,
@@ -244,7 +220,6 @@ final class CotabbyAppEnvironment {
             permissionGuidanceController: permissionGuidanceController,
             suggestionSettings: suggestionSettings,
             openAICompatibleConnectionModel: openAICompatibleConnectionModel,
-            foundationModelAvailabilityService: foundationModelAvailabilityService,
             runtimeModel: runtimeModel,
             modelDownloadManager: modelDownloadManager,
             huggingFaceSearchService: huggingFaceSearchService,
@@ -318,7 +293,6 @@ final class CotabbyAppEnvironment {
         self.permissionGuidanceController = permissionGuidanceController
         self.suggestionSettings = suggestionSettings
         self.openAICompatibleConnectionModel = openAICompatibleConnectionModel
-        self.foundationModelAvailabilityService = foundationModelAvailabilityService
         self.lowPowerModeMonitor = lowPowerModeMonitor
         self.keyboardInputSourceMonitor = keyboardInputSourceMonitor
         self.suggestionCoordinator = suggestionCoordinator

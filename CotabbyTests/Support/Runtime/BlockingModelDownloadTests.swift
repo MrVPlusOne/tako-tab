@@ -41,7 +41,6 @@ final class BlockingModelDownloadTests: XCTestCase {
     }
 
     func testOtherEnginesNeverWaitOnALocalDownload() {
-        XCTAssertNil(current(engine: .appleIntelligence, [(qwen, .downloading(progress: 0.1))]))
         XCTAssertNil(current(engine: .openAICompatible, [(qwen, .downloading(progress: 0.1))]))
     }
 

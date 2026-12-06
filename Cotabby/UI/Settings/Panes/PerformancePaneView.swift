@@ -119,8 +119,8 @@ struct PerformancePaneView: View {
             Text(
                 "Updated every second while this pane is open. CPU can exceed 100% across multiple " +
                 "cores. Memory is the app's physical footprint. GPU is Tako Tab's own share of the " +
-                "GPU, where the Open Source engine runs its model. Apple Intelligence and endpoint " +
-                "servers such as Ollama run outside Tako Tab, so they don't count toward it. The " +
+                "GPU, where the Open Source engine runs its model. Endpoint servers such as Ollama " +
+                "run outside Tako Tab, so they don't count toward it. The " +
                 "line below the GPU graph covers every app on this Mac."
             )
             .font(.caption)

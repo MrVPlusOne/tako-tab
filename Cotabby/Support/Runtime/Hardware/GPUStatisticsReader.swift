@@ -20,7 +20,7 @@ import IOKit
 /// with it (measured with a throwaway queue), so the total can shrink, for example when unloading the
 /// model releases llama.cpp's queue.
 ///
-/// Only work Cotabby submits itself is counted. Apple Intelligence generates in a separate system
+/// Only work Cotabby submits itself is counted. An endpoint server generates in a separate
 /// process (a probe saw no GPU client of its own during generation), and an endpoint server such as
 /// Ollama is its own process too, so their work never shows up in Cotabby's share.
 ///

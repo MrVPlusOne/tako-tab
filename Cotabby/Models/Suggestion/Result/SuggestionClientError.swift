@@ -5,14 +5,12 @@ import Foundation
 /// Errors specific to suggestion generation and normalization.
 enum SuggestionClientError: LocalizedError {
     case unavailable(String)
-    case unsupportedLanguageOrLocale(String)
     case generationFailed(String)
     case cancelled
 
     var errorDescription: String? {
         switch self {
         case let .unavailable(message),
-            let .unsupportedLanguageOrLocale(message),
             let .generationFailed(message):
             return message
         case .cancelled:

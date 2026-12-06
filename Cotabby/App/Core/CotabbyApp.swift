@@ -24,7 +24,6 @@ struct CotabbyApp: App {
                 modelDownloadManager: appDelegate.modelDownloadManager,
                 permissionGuidanceController: appDelegate.permissionGuidanceController,
                 suggestionSettings: appDelegate.suggestionSettings,
-                foundationModelAvailabilityService: appDelegate.foundationModelAvailabilityService,
                 latestExternalApplication: { appDelegate.focusModel.externalApplication.application },
                 usageStats: {
                     MenuBarUsageStats(counters: appDelegate.qualityMetricsStore.counters)

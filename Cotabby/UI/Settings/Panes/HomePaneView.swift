@@ -15,7 +15,6 @@ struct HomePaneView: View {
     @ObservedObject var navigation: SettingsNavigationModel
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
     @ObservedObject var permissionManager: PermissionManager
-    @ObservedObject var foundationModelAvailabilityService: FoundationModelAvailabilityService
     @ObservedObject var runtimeModel: RuntimeBootstrapModel
     @ObservedObject var openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
     let attentionCategories: Set<SettingsCategory>
@@ -312,8 +311,6 @@ struct HomePaneView: View {
 
     private var engineCaption: String {
         switch suggestionSettings.selectedEngine {
-        case .appleIntelligence:
-            return foundationModelAvailabilityService.isAvailable ? "Ready on this Mac" : "Unavailable"
         case .llamaOpenSource:
             let selected = runtimeModel.availableModels
                 .first { $0.filename == runtimeModel.selectedModelFilename }

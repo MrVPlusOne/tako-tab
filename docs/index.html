@@ -234,7 +234,7 @@
     <section class="section" id="local">
       <div class="section-head">
         <h2>A small model, on your Mac</h2>
-        <p>Suggestions come from a local model running in the app through llama.cpp, or from Apple Intelligence. What you type and what is on your screen stay on your Mac.</p>
+        <p>Suggestions come from a local model running in the app through llama.cpp. What you type and what is on your screen stay on your Mac.</p>
       </div>
       <div class="stats">
         <div class="stat"><b>26 ms</b><span>median to the first word with Qwen3.5 2B on an M4 Max, warm cache</span></div>
@@ -242,7 +242,7 @@
         <div class="stat"><b>1 word</b><span>per <kbd>Tab</kbd>, from a window of about 8 tokens ahead of the caret</span></div>
       </div>
       <div class="cards three">
-        <div class="card"><h3>Models you choose</h3><p>Qwen3.5 2B by default, Gemma 4 E4B for the best quality on Macs with 16 GB of memory or more, any GGUF you drop in, or Apple Intelligence on macOS 26. Switch from the menu bar.</p></div>
+        <div class="card"><h3>Models you choose</h3><p>Qwen3.5 2B by default, Gemma 4 E4B for the best quality on Macs with 16 GB of memory or more, or any GGUF you drop in. Switch from the menu bar.</p></div>
         <div class="card"><h3>Two permissions</h3><p><b>Accessibility</b> to read the field you type in and insert what you accept. <b>Screen Recording</b>, optional, to read the text around it. Password fields are always skipped.</p></div>
         <div class="card"><h3>Off where it should be</h3><p>Code editors with their own completion (VS Code, Cursor, Xcode, JetBrains IDEs) start switched off. The menu bar turns Tako Tab off for any app in one click.</p></div>
       </div>
@@ -293,9 +293,9 @@
 
     <section class="section faq" id="faq">
       <div class="section-head"><h2>Questions</h2></div>
-      <details><summary>Does anything I type leave my Mac?</summary><p>Not with the Open Source or Apple Intelligence engines: generation runs on your Mac and there is no telemetry. If you configure an OpenAI-compatible endpoint, Tako Tab sends a bounded request to that endpoint only. The network is otherwise used for model downloads.</p></details>
+      <details><summary>Does anything I type leave my Mac?</summary><p>Not with the Open Source engine: generation runs on your Mac and there is no telemetry. If you configure an OpenAI-compatible endpoint, Tako Tab sends a bounded request to that endpoint only. The network is otherwise used for model downloads.</p></details>
       <details><summary>Does it keep screenshots?</summary><p>Only if you turn on Debug recording, which keeps the completion log, with prompts and screen captures, in Tako Tab's folder under Application Support. Normally screen text is read in memory and discarded.</p></details>
-      <details><summary>Which Macs does it run on?</summary><p>macOS 14 or later. Apple silicon is strongly recommended for the local models; Apple Intelligence needs macOS 26 on a supported Mac.</p></details>
+      <details><summary>Which Macs does it run on?</summary><p>macOS 14 or later. Apple silicon is strongly recommended for the local models.</p></details>
       <details><summary>Can I run it next to Cotabby?</summary><p>Yes. Tako Tab installs as its own app with its own settings and permissions.</p></details>
     </section>
   </main>

@@ -22,7 +22,7 @@ final class EngineLatencyTrackerTests: XCTestCase {
         tracker.recordFirstText(milliseconds: 30, engine: .llamaOpenSource, workID: 1)
 
         XCTAssertEqual(tracker.typicalFirstTextMilliseconds(engine: .llamaOpenSource), 30)
-        XCTAssertNil(tracker.typicalFirstTextMilliseconds(engine: .appleIntelligence))
+        XCTAssertNil(tracker.typicalFirstTextMilliseconds(engine: .openAICompatible))
     }
 
     func test_onlyTheFirstPartialOfAWorkItemIsSampled() {

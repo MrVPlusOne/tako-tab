@@ -32,15 +32,14 @@ no paid tier. You are free to read, modify, and redistribute the source under th
 terms of that license. The code lives at
 [github.com/FuJacob/cotabby](https://github.com/FuJacob/cotabby).
 
-The downloadable AI models are free too, and Apple Intelligence is built into
-macOS. If you configure a third-party OpenAI-compatible endpoint, that provider may charge for use.
+The downloadable AI models are free too. If you configure a third-party OpenAI-compatible endpoint, that provider may charge for use.
 
 ## 3. Is my data private? Does Cotabby send what I type to the cloud?
 
 Privacy is the core design principle. Cotabby's default engines produce suggestions
 on your Mac:
 
-- Apple Intelligence and the Open Source engine run on-device.
+- The Open Source engine runs on-device.
 - The optional OpenAI-compatible engine sends the bounded request to the endpoint
   you configure. That endpoint can be loopback, on your LAN, or a public HTTPS service.
 - When screen context is used, the screenshot is captured and read entirely
@@ -63,9 +62,6 @@ those stay on your Mac and are never transmitted.
   performance.
 - Free disk space for any local models you download (from under 1 GB to around
   5 GB each, depending on the model you pick).
-- To use the Apple Intelligence engine specifically, you need macOS 26 or later
-  on a Mac that supports Apple Intelligence, with Apple Intelligence turned on in
-  System Settings. On older Macs, use the Open Source engine or a configured endpoint instead.
 
 ## 5. How do I install Cotabby?
 
@@ -134,10 +130,8 @@ field does not expose what Cotabby needs, it simply stays quiet there.
 
 ## 9. Which AI model does Cotabby use, and does it work offline?
 
-Cotabby gives you three engines, and you choose which one to use:
+Cotabby gives you two engines, and you choose which one to use:
 
-- **Apple Intelligence:** Apple's on-device model built into macOS (requires
-  macOS 26 or later on a supported Mac). Nothing to download.
 - **Open Source:** a local model that runs directly on your Mac. You can pick
   from several tiers, from a lightweight model (under 1 GB) up to a larger,
   higher-quality one (around 5 GB). Larger models write better but run slower.
@@ -146,7 +140,7 @@ Cotabby gives you three engines, and you choose which one to use:
 - **OpenAI-compatible:** a completion or chat endpoint you configure, including
   local Ollama, another LAN host, or a public HTTPS service.
 
-Apple Intelligence and Open Source run entirely on your Mac and work offline once configured.
+Open Source runs entirely on your Mac and works offline once its model has downloaded.
 The endpoint engine's network requirements depend on the server you choose.
 
 ## 10. How do I customize Cotabby or turn it off?

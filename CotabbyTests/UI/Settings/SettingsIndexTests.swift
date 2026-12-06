@@ -55,11 +55,7 @@ final class SettingsIndexTests: XCTestCase {
             ("terminal", .suggestInIntegratedTerminals),
             ("vscode", .suggestInIntegratedTerminals),
             ("model status", .modelStatus),
-            ("keystrokes saved", .suggestionQualityStats),
-            ("unsupported language", .appleLanguageFallback),
-            ("fallback model", .appleLanguageFallbackModel),
-            ("keep loaded", .keepFallbackModelLoaded),
-            ("preload", .keepFallbackModelLoaded)
+            ("keystrokes saved", .suggestionQualityStats)
         ]
         for expectation in expectations {
             XCTAssertTrue(

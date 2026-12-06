@@ -15,7 +15,6 @@ enum SettingsAttentionEvaluator {
     struct Inputs: Equatable {
         let permissionsGranted: Bool
         let selectedEngine: SuggestionEngineKind
-        let foundationModelAvailable: Bool
         let llamaRuntimeFailedReason: String?
         let endpointConfigurationError: String?
         let endpointConnectionFailedReason: String?
@@ -30,10 +29,6 @@ enum SettingsAttentionEvaluator {
         }
 
         switch inputs.selectedEngine {
-        case .appleIntelligence:
-            if !inputs.foundationModelAvailable {
-                categories.insert(.engineAndModel)
-            }
         case .llamaOpenSource:
             if inputs.llamaRuntimeFailedReason != nil {
                 categories.insert(.engineAndModel)

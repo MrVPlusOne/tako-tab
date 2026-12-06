@@ -19,7 +19,6 @@ final class VisualContextModelTests: XCTestCase {
     func test_forEngine_keepsTheNetworkEndpointOnTheNarrowDefaultProfile() {
         // Choosing a network backend is not consent to send a wider screenshot's worth of text.
         XCTAssertEqual(VisualContextConfiguration.forEngine(.openAICompatible), .default)
-        XCTAssertEqual(VisualContextConfiguration.forEngine(.appleIntelligence), .local)
         XCTAssertEqual(VisualContextConfiguration.forEngine(.llamaOpenSource), .local)
     }
 }

@@ -22,7 +22,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let appUpdateManager: AppUpdateManager
     let permissionGuidanceController: PermissionGuidanceController
     let suggestionSettings: SuggestionSettingsModel
-    let foundationModelAvailabilityService: FoundationModelAvailabilityService
     let suggestionCoordinator: SuggestionCoordinator
     let welcomeCoordinator: WelcomeCoordinator
     let settingsCoordinator: SettingsCoordinator
@@ -55,7 +54,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appUpdateManager = environment.appUpdateManager
         permissionGuidanceController = environment.permissionGuidanceController
         suggestionSettings = environment.suggestionSettings
-        foundationModelAvailabilityService = environment.foundationModelAvailabilityService
         suggestionCoordinator = environment.suggestionCoordinator
         welcomeCoordinator = environment.welcomeCoordinator
         settingsCoordinator = environment.settingsCoordinator
@@ -316,21 +314,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Warm the local runtime only when the user is actually on a local engine path, or chose to keep
-    /// the Apple Intelligence fallback model ready. This avoids noisy startup failures and wasted
-    /// work for everyone else. Safe to call outside a `@Published` sink, where settings are current.
+    /// Warm the local runtime only when the user is actually on the local engine. This avoids noisy
+    /// startup failures and wasted work for endpoint users. Safe to call outside a `@Published` sink, where settings are current.
     private func startRuntimeIfPreferredEngineRequiresIt() {
         applyRuntimeResidency(keepsModelLoaded: suggestionSettings.keepsLocalRuntimeLoaded)
     }
 
-    /// Starts or stops the runtime for a decision from `LocalRuntimeResidencyPolicy`.
+    /// Starts or stops the runtime for a residency decision (`SuggestionSettingsModel.keepsLocalRuntimeLoaded`).
     private func applyRuntimeResidency(keepsModelLoaded: Bool) {
         if keepsModelLoaded {
             runtimeModel.startIfNeeded()
         } else {
             // Switching away must release Metal buffers and the mapped GGUF. Otherwise an Ollama
-            // user still pays the duplicate memory cost the external endpoint is meant to avoid, and
-            // an Apple Intelligence user keeps a model they asked not to keep loaded.
+            // user still pays the duplicate memory cost the external endpoint is meant to avoid.
             runtimeModel.stop()
         }
     }

@@ -57,7 +57,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         for _ in 0..<2 {
             model.setGloballyEnabled(false)
             model.pauseSuggestions(for: .indefinitely)
-            model.selectEngine(.appleIntelligence)
+            model.selectEngine(.openAICompatible)
             model.setOpenAICompatibleBaseURL("https://models.example.com/v1")
             model.setOpenAICompatibleModelName("endpoint-model")
             model.setOpenAICompatibleAPIMode(.completions)
@@ -83,7 +83,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         let reloaded = makeModel()
         XCTAssertFalse(reloaded.isGloballyEnabled)
         XCTAssertTrue(reloaded.isTemporarilyPaused)
-        XCTAssertEqual(reloaded.selectedEngine, .appleIntelligence)
+        XCTAssertEqual(reloaded.selectedEngine, .openAICompatible)
         XCTAssertEqual(reloaded.openAICompatibleBaseURL, "https://models.example.com/v1")
         XCTAssertEqual(reloaded.openAICompatibleModelName, "endpoint-model")
         XCTAssertEqual(reloaded.openAICompatibleAPIMode, .completions)
@@ -126,7 +126,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         // Dirty every field reachable through a setter with a genuine non-default value.
         model.setGloballyEnabled(false)
-        model.selectEngine(.appleIntelligence)
+        model.selectEngine(.openAICompatible)
         model.setOpenAICompatibleBaseURL("https://models.example.com/v1")
         model.setOpenAICompatibleModelName("endpoint-model")
         model.setOpenAICompatibleAPIMode(.completions)
@@ -216,48 +216,23 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     // MARK: - Local runtime residency
 
-    /// `AppDelegate` starts or stops the runtime from these emissions. Each one must reflect the
-    /// setting that was just written, not the value it replaced: `@Published` sends from `willSet`,
-    /// so a decision built by reading the properties back would turn "Keep Fallback Model Loaded"
-    /// into its opposite.
-    func test_localRuntimeResidencyPublisher_emitsTheDecisionForTheNewSettings() {
+    /// `AppDelegate` starts or stops the runtime from these emissions: only the Open Source engine
+    /// keeps the local model loaded, and a repeated write of the same engine is not a change.
+    func test_localRuntimeResidencyPublisher_followsTheEngine() {
         let model = makeModel()
-        model.selectEngine(.appleIntelligence)
         var decisions: [Bool] = []
         let subscription = model.localRuntimeResidencyPublisher.sink { decisions.append($0) }
         defer { subscription.cancel() }
-        XCTAssertEqual(decisions, [false], "Defaults keep the fallback on but do not preload its model")
+        XCTAssertEqual(decisions, [true], "Open Source is the default engine")
 
-        model.setKeepsFallbackModelLoaded(true)
-        XCTAssertEqual(decisions, [false, true])
-        XCTAssertTrue(model.keepsLocalRuntimeLoaded)
-
-        model.setAppleLanguageFallbackEnabled(false)
-        XCTAssertEqual(decisions, [false, true, false], "Keep-loaded means nothing once the fallback is off")
-
-        model.setAppleLanguageFallbackEnabled(true)
         model.selectEngine(.openAICompatible)
-        XCTAssertEqual(decisions, [false, true, false, true, false])
+        model.selectEngine(.openAICompatible)
+        XCTAssertEqual(decisions, [true, false])
         XCTAssertFalse(model.keepsLocalRuntimeLoaded)
 
         model.selectEngine(.llamaOpenSource)
-        XCTAssertEqual(decisions.last, true)
+        XCTAssertEqual(decisions, [true, false, true])
         XCTAssertTrue(model.keepsLocalRuntimeLoaded)
-    }
-
-    func test_localRuntimeResidencyPublisher_repeatsAnUnchangedDecisionOnEngineSwitch() {
-        // Apple Intelligence without keep-loaded and the endpoint both answer "not resident". The
-        // repeat must still arrive: it is what stops a model the fallback loaded on demand.
-        let model = makeModel()
-        model.selectEngine(.appleIntelligence)
-        var decisions: [Bool] = []
-        let subscription = model.localRuntimeResidencyPublisher.sink { decisions.append($0) }
-        defer { subscription.cancel() }
-
-        model.selectEngine(.openAICompatible)
-        model.selectEngine(.openAICompatible)
-
-        XCTAssertEqual(decisions, [false, false], "A repeated write of the same engine is not a change")
     }
 
     /// `snapshot` and `snapshotPublisher` build the same value from two hand-written field lists.
@@ -272,7 +247,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setGloballyEnabled(false)
         model.pauseSuggestions(for: .indefinitely)
         model.disableApplication(bundleIdentifier: "com.example.app", displayName: "Example")
-        model.selectEngine(.appleIntelligence)
+        model.selectEngine(.openAICompatible)
         model.setSuggestionTokenLimit(20)
         model.setSurfaceContextEnabled(false)
         model.setFastModeEnabled(true)
@@ -753,7 +728,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         let subscription = model.snapshotPublisher.sink { latest = $0 }
         defer { subscription.cancel() }
 
-        model.selectEngine(.appleIntelligence)
+        model.selectEngine(.openAICompatible)
         model.setSuggestionTokenLimit(10)
         model.disableApplication(bundleIdentifier: "com.example.blocked", displayName: "Blocked")
         model.pauseSuggestions(for: .indefinitely)
@@ -773,7 +748,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         let published = try XCTUnwrap(latest)
         XCTAssertEqual(published, model.snapshot)
 
-        XCTAssertEqual(published.selectedEngine, .appleIntelligence)
+        XCTAssertEqual(published.selectedEngine, .openAICompatible)
         XCTAssertEqual(published.suggestionTokenLimit, 10)
         XCTAssertEqual(
             published.disabledAppBundleIdentifiers,

@@ -44,7 +44,7 @@ struct SuggestionSettingsStore {
     /// budgeted "notes" section (`BaseCompletionPromptRenderer`, `maxChars` 1300) inside a 2400-char
     /// prompt, so a larger cap would just be clipped on-device instead of used. ~1200 chars (~300
     /// tokens) is a meaningful glossary or style guide that still leaves room for the prefix and other
-    /// context, and stays well inside Apple's 4096-token window on the Foundation Models path. Keep this
+    /// context. Keep this
     /// at or below the notes section's `maxChars` minus its label so the full blob survives on the OSS
     /// path. Larger pastes are truncated at write time so the cost is bounded on every request.
     static let maximumExtendedContextCharacters: Int = 1_200
@@ -101,7 +101,8 @@ struct SuggestionSettingsStore {
     /// Retired settings, removed from defaults on load (see `load`) so nothing stale applies if a key
     /// is ever reused: the ghost size settings (the ghost is drawn at the host's text size), and, from
     /// the Dec 5, 2026 settings overhaul, Add Space After Accepting, Automatically Fix Typos and the
-    /// inline emoji picker (its switch, skin tone, people style and usage history).
+    /// inline emoji picker (its switch, skin tone, people style and usage history), and the Apple
+    /// Intelligence language-fallback switches, which went with the engine.
     static let retiredDefaultsKeys = [
         "cotabbyGhostTextSizeMultiplier", "cotabbyGhostFontSizeFloor", "cotabbyGhostFontSizeCeiling",
         "cotabbyMatchesHostTextSize",
@@ -114,7 +115,8 @@ struct SuggestionSettingsStore {
         "cotabbyAcceptanceGranularity", "cotabbyPerAppShortcutOverrides",
         "cotabbyPowerBasedModelSwitchingEnabled", "cotabbyBatteryEngine", "cotabbyBatteryModelFilename",
         "cotabbyBatteryEndpointModelName", "cotabbyPluggedInEngine", "cotabbyPluggedInModelFilename",
-        "cotabbyPluggedInEndpointModelName"
+        "cotabbyPluggedInEndpointModelName",
+        "cotabbyAppleLanguageFallbackEnabled", "cotabbyKeepFallbackModelLoaded"
     ]
     /// The retired word-count length settings, read only to carry a saved choice over to the token
     /// limit (see `legacySuggestionTokenLimit`).
@@ -150,9 +152,6 @@ struct SuggestionSettingsStore {
     private static let globalToggleKeyCodeDefaultsKey = "cotabbyGlobalToggleKeyCode"
     private static let globalToggleKeyModifiersDefaultsKey = "cotabbyGlobalToggleKeyModifiers"
     private static let globalToggleKeyLabelDefaultsKey = "cotabbyGlobalToggleKeyLabel"
-
-    private static let appleLanguageFallbackEnabledDefaultsKey = "cotabbyAppleLanguageFallbackEnabled"
-    private static let keepFallbackModelLoadedDefaultsKey = "cotabbyKeepFallbackModelLoaded"
 
     /// Every persisted-preference key this store owns, in one place so `resetToDefaults` clears the
     /// full set. App state that is deliberately *not* a preference lives under other keys and is
@@ -209,9 +208,7 @@ struct SuggestionSettingsStore {
         fullAcceptanceDefaultRevisionDefaultsKey,
         globalToggleKeyCodeDefaultsKey,
         globalToggleKeyModifiersDefaultsKey,
-        globalToggleKeyLabelDefaultsKey,
-        appleLanguageFallbackEnabledDefaultsKey,
-        keepFallbackModelLoadedDefaultsKey
+        globalToggleKeyLabelDefaultsKey
     ]
 
     // MARK: - Load
@@ -374,9 +371,6 @@ struct SuggestionSettingsStore {
         )
         let resolvedGlobalToggleKeyLabel = userDefaults.string(forKey: Self.globalToggleKeyLabelDefaultsKey)
             ?? Self.disabledKeyLabel
-        // On by default: falling back is what Cotabby has always done for unsupported languages.
-        let resolvedAppleLanguageFallbackEnabled = bool(forKey: Self.appleLanguageFallbackEnabledDefaultsKey, default: true)
-        let resolvedKeepsFallbackModelLoaded = bool(forKey: Self.keepFallbackModelLoadedDefaultsKey, default: false)
 
         let data = SuggestionSettingsData(
             general: SuggestionGeneralSettings(
@@ -391,9 +385,7 @@ struct SuggestionSettingsStore {
                 selectedEngine: resolvedEngine,
                 openAICompatibleBaseURL: resolvedOpenAICompatibleBaseURL,
                 openAICompatibleModelName: resolvedOpenAICompatibleModelName,
-                openAICompatibleAPIMode: resolvedOpenAICompatibleAPIMode,
-                isAppleLanguageFallbackEnabled: resolvedAppleLanguageFallbackEnabled,
-                keepsFallbackModelLoaded: resolvedKeepsFallbackModelLoaded
+                openAICompatibleAPIMode: resolvedOpenAICompatibleAPIMode
             ),
             completion: SuggestionCompletionSettings(
                 suggestionTokenLimit: resolvedSuggestionTokenLimit,
@@ -478,8 +470,6 @@ struct SuggestionSettingsStore {
         saveFullAcceptance(data.shortcuts.fullAcceptance)
         saveGlobalToggleKey(data.shortcuts.globalToggle)
         saveTabLeavesSingleLineFields(data.tabLeavesSingleLineFields)
-        saveAppleLanguageFallbackEnabled(data.isAppleLanguageFallbackEnabled)
-        saveKeepsFallbackModelLoaded(data.keepsFallbackModelLoaded)
 
         // The custom indicator icon feature was removed; scrub any previously-persisted PNG so
         // users who picked one in an older build get the default cat icon back automatically.
@@ -488,6 +478,8 @@ struct SuggestionSettingsStore {
         for key in Self.retiredDefaultsKeys {
             userDefaults.removeObject(forKey: key)
         }
+        // Apple Intelligence is gone: a saved `appleIntelligence` engine already read as the Open
+        // Source default above and was written back by the saves above.
 
         return data
     }
@@ -620,14 +612,6 @@ struct SuggestionSettingsStore {
 
     func saveOpenAICompatibleAPIMode(_ mode: OpenAICompatibleAPIMode) {
         userDefaults.set(mode.rawValue, forKey: Self.openAICompatibleAPIModeDefaultsKey)
-    }
-
-    func saveAppleLanguageFallbackEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.appleLanguageFallbackEnabledDefaultsKey)
-    }
-
-    func saveKeepsFallbackModelLoaded(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.keepFallbackModelLoadedDefaultsKey)
     }
 
     func saveSuggestionTokenLimit(_ tokenLimit: Int) {

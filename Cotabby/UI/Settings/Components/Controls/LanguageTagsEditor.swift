@@ -30,8 +30,7 @@ struct LanguageTagsEditor: View {
                 .map { TagListEditor.Suggestion(value: $0.name, label: $0.nativeLabel) },
             // The hint can only ask the model to use a language; whether it actually can depends
             // on the chosen engine, so say so plainly rather than implying universal support.
-            footnote: "Language support depends on your selected model. Apple Intelligence covers a fixed "
-                + "set of languages, and local models vary, so some languages may not work.",
+            footnote: "Language support depends on your selected model, so some languages may not work.",
             canReset: languages != LanguageCatalog.defaultLanguages,
             onAdd: { suggestionSettings.addLanguage($0) },
             onRemove: { language in

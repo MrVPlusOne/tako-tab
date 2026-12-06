@@ -81,14 +81,6 @@ final class LanguageSupportTests: XCTestCase {
 
     // MARK: - rendering
 
-    func test_foundationModelInstructions_includeLanguageHint() {
-        let request = CotabbyTestFixtures.suggestionRequest(
-            languageInstruction: LanguageCatalog.promptInstruction(for: ["Japanese"])
-        )
-        let instructions = FoundationModelPromptRenderer.sessionInstructions(for: request)
-
-        XCTAssertTrue(instructions.contains("Japanese"))
-    }
 }
 
 /// Verifies the one-time upgrade path wired into `SuggestionSettingsModel.init`: a user who picked a

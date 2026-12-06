@@ -392,6 +392,25 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         }
     }
 
+    /// Apple Intelligence was removed (Dec 5, 2026). A Mac that had it selected loads the Open
+    /// Source default and keeps it, and the engine's fallback switches are scrubbed.
+    func test_load_movesARemovedAppleIntelligenceChoiceToTheLocalDefault() async {
+        let defaults = IsolatedUserDefaults.make()
+        defaults.set("appleIntelligence", forKey: "cotabbySelectedEngine")
+        let fallbackKeys = ["cotabbyAppleLanguageFallbackEnabled", "cotabbyKeepFallbackModelLoaded"]
+        for key in fallbackKeys {
+            defaults.set(true, forKey: key)
+        }
+
+        let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
+
+        XCTAssertEqual(data.selectedEngine, .llamaOpenSource)
+        XCTAssertEqual(defaults.string(forKey: "cotabbySelectedEngine"), SuggestionEngineKind.llamaOpenSource.rawValue)
+        for key in fallbackKeys {
+            XCTAssertNil(defaults.object(forKey: key), key)
+        }
+    }
+
     func test_saveThenLoad_roundTripsAcceptanceKey() async {
         let defaults = IsolatedUserDefaults.make()
         let store = SuggestionSettingsStore(userDefaults: defaults)
@@ -660,7 +679,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveShowAcceptanceHint(false)
         store.saveCustomSuggestionTextColorHex("A1B2C3")
         store.saveGhostTextOpacity(0.4)
-        store.saveSelectedEngine(.appleIntelligence)
+        store.saveSelectedEngine(.openAICompatible)
         store.saveOpenAICompatibleBaseURL("https://example.com/v1")
         store.saveOpenAICompatibleModelName("remote-model")
         store.saveOpenAICompatibleAPIMode(.completions)

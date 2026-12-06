@@ -3,7 +3,7 @@ import XCTest
 
 /// Tests for the final cleanup layer shared by every suggestion backend.
 ///
-/// The normalizer is deliberately backend-agnostic: llama.cpp and Foundation Models can both echo
+/// The normalizer is deliberately backend-agnostic: llama.cpp and an endpoint can both echo
 /// prompt text, add template markers, or return multi-line completions. These tests lock down the
 /// UI-facing contract that only one usable inline continuation reaches the overlay, and that an
 /// empty result names the stage that emptied it. Most suites are tables of `(preceding, raw) ->
@@ -92,7 +92,7 @@ final class SuggestionTextNormalizerTests: XCTestCase {
         )
     }
 
-    /// Apple Intelligence may echo only the visible prefix. Removal counts grapheme clusters, so a
+    /// A model may echo only the visible prefix. Removal counts grapheme clusters, so a
     /// multi-scalar emoji or CJK prefix is removed whole rather than leaving scalar debris.
     func test_normalize_removesVisiblePrefixEcho() {
         assertCases([

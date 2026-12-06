@@ -16,7 +16,6 @@ struct SettingsContainerView: View {
     let permissionGuidanceController: PermissionGuidanceController
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
     @ObservedObject var openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
-    @ObservedObject var foundationModelAvailabilityService: FoundationModelAvailabilityService
     @ObservedObject var runtimeModel: RuntimeBootstrapModel
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     @ObservedObject var huggingFaceSearchService: HuggingFaceSearchService
@@ -94,7 +93,6 @@ struct SettingsContainerView: View {
             SettingsAttentionEvaluator.Inputs(
                 permissionsGranted: permissionManager.requiredPermissionsGranted,
                 selectedEngine: suggestionSettings.selectedEngine,
-                foundationModelAvailable: foundationModelAvailabilityService.isAvailable,
                 llamaRuntimeFailedReason: runtimeModel.state.failureDetail,
                 endpointConfigurationError: suggestionSettings.openAICompatibleConfigurationError,
                 endpointConnectionFailedReason: openAICompatibleConnectionModel.state.failureDetail
@@ -110,7 +108,6 @@ struct SettingsContainerView: View {
                 navigation: navigation,
                 suggestionSettings: suggestionSettings,
                 permissionManager: permissionManager,
-                foundationModelAvailabilityService: foundationModelAvailabilityService,
                 runtimeModel: runtimeModel,
                 openAICompatibleConnectionModel: openAICompatibleConnectionModel,
                 attentionCategories: attentionCategories
@@ -123,7 +120,6 @@ struct SettingsContainerView: View {
             EngineAndModelPaneView(
                 suggestionSettings: suggestionSettings,
                 openAICompatibleConnectionModel: openAICompatibleConnectionModel,
-                foundationModelAvailabilityService: foundationModelAvailabilityService,
                 runtimeModel: runtimeModel,
                 modelDownloadManager: modelDownloadManager,
                 huggingFaceSearchService: huggingFaceSearchService

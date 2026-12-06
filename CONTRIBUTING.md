@@ -26,8 +26,7 @@ review, validate, and revert safely.
 
 You need:
 
-- macOS 14.0 or later for running the app and tests. Apple Intelligence runtime work requires
-  macOS 26 or later.
+- macOS 14.0 or later for running the app and tests.
 - Xcode with Command Line Tools installed.
 - An Apple ID added to Xcode (Settings > Accounts) if you want to launch the app from the IDE. A
   free account is enough; the paid Apple Developer Program is not required for local development.
@@ -143,8 +142,7 @@ From Xcode:
 5. Grant **Accessibility** to "Tako Tab" when prompted, and optionally
    **Screen Recording** for visual context. These map to the features in
    [README.md](README.md#permissions).
-6. Pick Apple Intelligence if available, or use the Open Source engine with a downloaded GGUF
-   model.
+6. Pick a starting point; it downloads its Open Source model (Qwen3.5 2B for Everyday).
 
 Because the dev build signs with your own stable team, macOS remembers these grants across
 rebuilds. If a permission reads as enabled but the app behaves as if it is not (common after
@@ -175,8 +173,7 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-CI retains upstream’s macOS 15 test runner and latest-stable Xcode selection. Real Apple
-Intelligence drift evaluation remains opt-in and excluded from CI. Run Python tooling tests with
+CI retains upstream’s macOS 15 test runner and latest-stable Xcode selection. Run Python tooling tests with
 `python3 -m unittest discover -s scripts/tests` and lint with `swiftlint --strict`. Clean
 `build/DerivedData` after validation; do not run concurrent builds in the same checkout.
 
@@ -209,8 +206,7 @@ plus any wait for a free runner when several branches push at once. Follow the r
 
 CI's runners cannot cover everything. A handful of tests skip there and run only on a developer
 Mac: the live Accessibility tests (which also need the test host granted Accessibility), the
-caret tests behind `TEST_RUNNER_COTABBY_LIVE_FOCUS_TESTS=1`, the Apple Intelligence tests, the
-host-font registry tests that look for installed apps, and every model-backed eval. Run those
+caret tests behind `TEST_RUNNER_COTABBY_LIVE_FOCUS_TESTS=1`, the host-font registry tests that look for installed apps, and every model-backed eval. Run those
 locally when your change touches what they cover, along with the end-to-end ghost check and any
 check that needs the installed app.
 

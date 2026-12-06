@@ -2,8 +2,7 @@ import XCTest
 @testable import Cotabby
 
 /// How the user's earlier writing reaches each prompt: quoted ahead of the caret text in the base
-/// prompt, carried per request (never in the cached instructions) on Apple Intelligence, and never
-/// sent to the user's own endpoint. The phrase engine that reads the same history has its own suite.
+/// prompt, and never sent to the user's own endpoint. The phrase engine that reads the same history has its own suite.
 final class TypingHistoryPromptTests: XCTestCase {
     func test_basePromptQuotesExamplesBeforeTheCaretText() {
         let prompt = BaseCompletionPromptRenderer.prompt(
@@ -34,16 +33,6 @@ final class TypingHistoryPromptTests: XCTestCase {
                 prefixText: "The POC is", userName: nil, historyExamples: []
             )
         )
-    }
-
-    func test_foundationPromptCarriesExamples() {
-        let request = CotabbyTestFixtures.suggestionRequest(historyExamples: ["The Imperum POC starts Monday."])
-
-        let prompt = FoundationModelPromptRenderer.prompt(for: request)
-
-        XCTAssertTrue(prompt.contains("\"The Imperum POC starts Monday.\""))
-        XCTAssertFalse(FoundationModelPromptRenderer.sessionInstructions(for: request).contains("Imperum"),
-                       "Examples stay out of the cached instructions")
     }
 
     func test_factoryDropsExamplesForTheEndpointEngine() {

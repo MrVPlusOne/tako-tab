@@ -25,7 +25,6 @@ struct WelcomeView: View {
     @ObservedObject var runtimeModel: RuntimeBootstrapModel
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
-    @ObservedObject var foundationModelAvailabilityService: FoundationModelAvailabilityService
 
     let permissionGuidanceController: PermissionGuidanceController
     let onPreferredWindowSizeChange: (NSSize) -> Void
@@ -46,11 +45,6 @@ struct WelcomeView: View {
     /// pages slide in from the side the user is heading toward, and back out the way they came.
     @State private var navigatesForward = true
     @State private var selectedTemplate: OnboardingTemplate?
-    /// The engine chosen at the top of the template step. Seeded in `init` from Apple Intelligence
-    /// availability (Apple Intelligence when the Mac supports it, otherwise Open Source) so the
-    /// template step's first render already shows the right card instead of flashing the wrong one;
-    /// the tier cards resolve their plan against this.
-    @State private var selectedEngine: SuggestionEngineKind
 
     /// Probed once for the view's lifetime: installed memory doesn't change during onboarding.
     /// `@State` (not a stored `let`) ensures `ProcessInfo` is read a single time rather
@@ -63,7 +57,6 @@ struct WelcomeView: View {
         runtimeModel: RuntimeBootstrapModel,
         modelDownloadManager: ModelDownloadManager,
         suggestionSettings: SuggestionSettingsModel,
-        foundationModelAvailabilityService: FoundationModelAvailabilityService,
         permissionGuidanceController: PermissionGuidanceController,
         onPreferredWindowSizeChange: @escaping (NSSize) -> Void,
         onDismiss: @escaping () -> Void,
@@ -76,15 +69,11 @@ struct WelcomeView: View {
         _runtimeModel = ObservedObject(wrappedValue: runtimeModel)
         _modelDownloadManager = ObservedObject(wrappedValue: modelDownloadManager)
         _suggestionSettings = ObservedObject(wrappedValue: suggestionSettings)
-        _foundationModelAvailabilityService = ObservedObject(wrappedValue: foundationModelAvailabilityService)
         self.permissionGuidanceController = permissionGuidanceController
         self.onPreferredWindowSizeChange = onPreferredWindowSizeChange
         self.onDismiss = onDismiss
         self.onStepChange = onStepChange
         _step = State(initialValue: initialStep)
-        // Setup always starts on the local models, even where Apple Intelligence is available: they
-        // are Tako Tab's tuned path (Jiayi, Dec 5), and Apple Intelligence stays one tap away.
-        _selectedEngine = State(initialValue: .llamaOpenSource)
     }
 
     var body: some View {
@@ -208,11 +197,8 @@ extension WelcomeView {
         case .template:
             WelcomeTemplateStepView(
                 modelDownloadManager: modelDownloadManager,
-                foundationModelAvailabilityService: foundationModelAvailabilityService,
                 hardware: hardware,
-                selectedEngine: selectedEngine,
                 selectedTemplate: selectedTemplate,
-                onSelectEngine: selectEngine,
                 onSelect: applyTemplate
             )
         case .personalize:
@@ -465,7 +451,7 @@ extension WelcomeView {
     }
 
     /// A compact reassurance line on the final step when a local model is still downloading or has
-    /// finished. Hidden for Apple Intelligence plans, which download nothing.
+    /// finished.
     @ViewBuilder
     private var doneStepModelStatus: some View {
         switch selectedModelDownloadState {
@@ -508,8 +494,8 @@ extension WelcomeView {
 // MARK: - Template application
 
 extension WelcomeView {
-    /// The download state of the currently selected template's model, or `nil` for Apple
-    /// Intelligence templates (and before any template is chosen).
+    /// The download state of the currently selected template's model, or `nil` before any template
+    /// is chosen.
     fileprivate var selectedModelDownloadState: ModelDownloadState? {
         guard let template = selectedTemplate else {
             return nil
@@ -531,24 +517,9 @@ extension WelcomeView {
     fileprivate func resolvedPlan(for template: OnboardingTemplate) -> ResolvedTemplatePlan {
         OnboardingTemplateRecommender.resolvePlan(
             for: template,
-            engine: selectedEngine,
             isReturningUser: isReturningUser,
             currentModelFilename: runtimeModel.selectedModelFilename
         )
-    }
-
-    /// Switches the engine. Re-applies the already-selected tier under the new engine so the
-    /// persisted settings and any download stay consistent; switching to Open Source after a tier
-    /// is chosen starts that tier's download (the tap is the user's consent), while Apple
-    /// Intelligence needs none. No download is started until a tier has been chosen.
-    fileprivate func selectEngine(_ engine: SuggestionEngineKind) {
-        guard selectedEngine != engine else {
-            return
-        }
-        selectedEngine = engine
-        if let template = selectedTemplate {
-            applyTemplate(template)
-        }
     }
 
     /// Applies a template's settings and starts its model download (if any). Choosing a tier card —
@@ -565,7 +536,7 @@ extension WelcomeView {
         }
 
         let plan = resolvedPlan(for: template)
-        suggestionSettings.selectEngine(plan.engine)
+        suggestionSettings.selectEngine(.llamaOpenSource)
         suggestionSettings.setSuggestionTokenLimit(plan.suggestionTokenLimit)
         suggestionSettings.setFastModeEnabled(plan.enablesFastMode)
         suggestionSettings.setMultiLineEnabled(plan.enablesMultiLine)
@@ -584,7 +555,7 @@ extension WelcomeView {
     }
 
     /// Selects the chosen template's model as the active runtime model once it shows up in the
-    /// available list. No-ops for Apple Intelligence plans and when it is already selected.
+    /// available list. No-ops when it is already selected.
     fileprivate func activateChosenModelIfAvailable(in models: [RuntimeModelOption]) {
         guard let template = selectedTemplate else {
             return

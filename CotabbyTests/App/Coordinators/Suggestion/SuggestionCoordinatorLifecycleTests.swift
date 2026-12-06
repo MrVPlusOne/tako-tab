@@ -89,7 +89,7 @@ final class SuggestionCoordinatorLifecycleTests: SuggestionCoordinatorRigTestCas
         rig.overlayController.showSuggestion(" stale", geometry: CotabbyTestFixtures.overlayGeometry())
 
         let switched = CotabbyTestFixtures.settingsSnapshot(
-            selectedEngine: .appleIntelligence,
+            selectedEngine: .openAICompatible,
             debounceMilliseconds: 1
         )
         rig.coordinator.handleSuggestionSettingsChange(switched)

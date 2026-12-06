@@ -12,12 +12,9 @@ import SwiftUI
 /// product rules live in one testable place.
 struct WelcomeTemplateStepView: View {
     @ObservedObject var modelDownloadManager: ModelDownloadManager
-    @ObservedObject var foundationModelAvailabilityService: FoundationModelAvailabilityService
 
     let hardware: HardwareCapability
-    let selectedEngine: SuggestionEngineKind
     let selectedTemplate: OnboardingTemplate?
-    let onSelectEngine: (SuggestionEngineKind) -> Void
     let onSelect: (OnboardingTemplate) -> Void
 
     var body: some View {
@@ -29,20 +26,10 @@ struct WelcomeTemplateStepView: View {
             )
             .onboardingReveal(0)
 
-            engineSelector
-                .onboardingReveal(1)
-
             VStack(spacing: 10) {
                 ForEach(Array(OnboardingTemplate.curatedTiers.enumerated()), id: \.element) { index, template in
-                    let availability = OnboardingTemplateRecommender.availability(
-                        for: template,
-                        hardware: hardware,
-                        engine: selectedEngine
-                    )
-                    let plan = OnboardingTemplateRecommender.resolvePlan(
-                        for: template,
-                        engine: selectedEngine
-                    )
+                    let availability = OnboardingTemplateRecommender.availability(for: template, hardware: hardware)
+                    let plan = OnboardingTemplateRecommender.resolvePlan(for: template)
 
                     TemplateCard(
                         template: template,
@@ -52,42 +39,13 @@ struct WelcomeTemplateStepView: View {
                         downloadState: downloadState(for: plan),
                         onTap: { onSelect(template) }
                     )
-                    .onboardingReveal(2 + index)
+                    .onboardingReveal(1 + index)
                 }
             }
         }
     }
 
-    /// The top-level engine choice: the two cards that decide whether every tier below runs on
-    /// Apple Intelligence or a local open-source model. Apple Intelligence is disabled (with the
-    /// availability reason as its subtitle) when the Mac cannot run it.
-    private var engineSelector: some View {
-        let appleAvailable = foundationModelAvailabilityService.isAvailable
-        return HStack(spacing: 10) {
-            EngineChoiceCard(
-                title: SuggestionEngineKind.appleIntelligence.displayLabel,
-                subtitle: appleAvailable
-                    ? "Built into macOS"
-                    : foundationModelAvailabilityService.userVisibleMessage,
-                systemImageName: SuggestionEngineKind.appleIntelligence.systemImageName,
-                isSelected: selectedEngine == .appleIntelligence,
-                isDisabled: !appleAvailable,
-                onTap: { onSelectEngine(.appleIntelligence) }
-            )
-
-            EngineChoiceCard(
-                title: SuggestionEngineKind.llamaOpenSource.displayLabel,
-                subtitle: "Local models on your Mac",
-                systemImageName: SuggestionEngineKind.llamaOpenSource.systemImageName,
-                isSelected: selectedEngine == .llamaOpenSource,
-                isDisabled: false,
-                onTap: { onSelectEngine(.llamaOpenSource) }
-            )
-        }
-    }
-
-    /// The install/download state for a plan's model, or `nil` for Apple Intelligence plans that
-    /// never download anything.
+    /// The install/download state for a plan's model, or `nil` when the model is not in the catalog.
     private func downloadState(for plan: ResolvedTemplatePlan) -> ModelDownloadState? {
         guard let model = plan.modelToDownload else {
             return nil
@@ -212,11 +170,11 @@ private struct TemplateCard: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 6) {
-                    Image(systemName: engineSymbol)
+                    Image(systemName: SuggestionEngineKind.llamaOpenSource.systemImageName)
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
 
-                    Text(engineLabel)
+                    Text(modelLabel)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.tertiary)
                 }
@@ -328,20 +286,9 @@ private struct TemplateCard: View {
         }
     }
 
-    private var engineSymbol: String {
-        plan.engine.systemImageName
-    }
-
-    private var engineLabel: String {
-        switch plan.engine {
-        case .appleIntelligence:
-            return "Apple Intelligence · built into macOS"
-        case .llamaOpenSource:
-            guard let model = plan.modelToDownload else { return "Local model" }
-            return "\(model.displayName) · \(model.approximateSizeLabel) download"
-        case .openAICompatible:
-            return "Local endpoint · configure later in Settings"
-        }
+    private var modelLabel: String {
+        guard let model = plan.modelToDownload else { return "Local model" }
+        return "\(model.displayName) · \(model.approximateSizeLabel) download"
     }
 
     @ViewBuilder
@@ -388,77 +335,6 @@ private struct TemplateCard: View {
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-// MARK: - Engine Choice Card
-
-/// One of the two top-level engine cards (Apple Intelligence / Open Source). Visually lighter than
-/// `TemplateCard` so the tier cards below stay the primary focus, but selectable in the same way.
-private struct EngineChoiceCard: View {
-    let title: String
-    let subtitle: String
-    let systemImageName: String
-    let isSelected: Bool
-    let isDisabled: Bool
-    let onTap: () -> Void
-
-    private var isActive: Bool {
-        isSelected && !isDisabled
-    }
-
-    var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Image(systemName: systemImageName)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(isActive ? AnyShapeStyle(CotabbyBrand.accent) : AnyShapeStyle(.secondary))
-
-                    Text(title)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(isDisabled ? .tertiary : .primary)
-
-                    Spacer(minLength: 0)
-
-                    if isActive {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 15))
-                            .foregroundStyle(CotabbyBrand.accent)
-                    }
-                }
-
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(.regularMaterial)
-
-                    if isActive {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(CotabbyBrand.accent.opacity(0.07))
-                    }
-                }
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(
-                        isActive ? CotabbyBrand.accent.opacity(0.55) : Color.primary.opacity(0.07),
-                        lineWidth: isActive ? 1.5 : 0.5
-                    )
-            )
-            .opacity(isDisabled ? 0.55 : 1.0)
-        }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isActive)
     }
 }
 

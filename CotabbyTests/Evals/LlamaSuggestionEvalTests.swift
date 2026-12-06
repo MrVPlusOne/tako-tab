@@ -6,7 +6,7 @@ import XCTest
 /// guards — and scores the FINAL visible suggestion, so prompt, decode, filter, and suppression
 /// changes are measured by what the user would actually see.
 ///
-/// Local-only by design (mirrors `FoundationModelDriftEvalTests`): xcodebuild does not forward
+/// Local-only by design : xcodebuild does not forward
 /// shell environment variables into the macOS test host, so the switch is a compile flag, and the
 /// model is a multi-GB local download. Run with:
 ///
@@ -272,8 +272,6 @@ enum LlamaEvalRuntime {
             temperature: defaults.temperature, topK: defaults.topK, topP: defaults.topP, minP: defaults.minP,
             repetitionPenalty: defaults.repetitionPenalty, randomSeed: seed,
             maxPrefixWords: defaults.maxPrefixWords, maxPrefixCharacters: defaults.maxPrefixCharacters,
-            maxPrefixWordsFoundationModel: defaults.maxPrefixWordsFoundationModel,
-            maxPrefixCharactersFoundationModel: defaults.maxPrefixCharactersFoundationModel,
             maxSuffixCharacters: defaults.maxSuffixCharacters, llamaPromptTokenBudget: defaults.llamaPromptTokenBudget,
             defaultUserName: defaults.defaultUserName,
             // Share the explicit harness length with the typing replay; otherwise a short-length

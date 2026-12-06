@@ -68,7 +68,6 @@ Everything runs locally by default: no account, no analytics, no telemetry, and 
 | Engine | Runs on | Notes |
 | --- | --- | --- |
 | **Open Source** *(default)* | Your Mac (in-process `llama.cpp`) | Works on macOS 14+. **Qwen3.5 2B** *(default, ~1.6 GB)* to get started on any Apple silicon Mac; **Gemma 4 E4B** (~5.0 GB) for the best quality on Macs with 16 GB of memory or more. Also includes **Qwen3.5 4B** (~3.1 GB), **Qwen3.5 0.8B** (~0.8 GB), or any local `.gguf`. |
-| **Apple Intelligence** | Your Mac (Apple FoundationModels) | Built into macOS 26+ on supported Macs; nothing to download. |
 | **OpenAI-compatible** *(optional)* | Your configured endpoint | Connects to Ollama, a LAN host, or an HTTPS service you choose. Credentials are stored in Keychain. |
 
 - **Password and secure fields** are always blocked from reading, generation, and insertion.
@@ -155,6 +154,6 @@ Use the **Tako Tab** scheme for local app runs (`Cotabby` is kept as the unit-te
 
 Tako Tab is maintained by [@MrVPlusOne](https://github.com/MrVPlusOne) as a fork of [Cotabby](https://github.com/FuJacob/cotabby), originally created by [@FuJacob](https://github.com/FuJacob) and maintained with [@akramj13](https://github.com/akramj13) (previously [@jam-cai](https://github.com/jam-cai)).
 
-Built on [llama.cpp](https://github.com/ggerganov/llama.cpp), [CotabbyInference](https://github.com/FuJacob/cotabbyinference), [LaunchAtLogin](https://github.com/sindresorhus/LaunchAtLogin-Modern), [swift-log](https://github.com/apple/swift-log), Apple's FoundationModels/Vision/Accessibility frameworks, and [SymSpell](https://github.com/wolfgarbe/SymSpell)'s frequency dictionaries (MIT; from Google Ngrams CC BY 3.0 and SCOWL/Hunspell).
+Built on [llama.cpp](https://github.com/ggerganov/llama.cpp), [CotabbyInference](https://github.com/FuJacob/cotabbyinference), [LaunchAtLogin](https://github.com/sindresorhus/LaunchAtLogin-Modern), [swift-log](https://github.com/apple/swift-log), Apple's Vision/Accessibility frameworks, and [SymSpell](https://github.com/wolfgarbe/SymSpell)'s frequency dictionaries (MIT; from Google Ngrams CC BY 3.0 and SCOWL/Hunspell).
 
 Licensed under the [GNU Affero General Public License v3.0](LICENSE). Third-party notices are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

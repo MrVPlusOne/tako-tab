@@ -22,7 +22,7 @@ Describe the bug in one or two sentences.
 
 - macOS version:
 - Host app:
-- Cotabby engine: Apple Intelligence / Open Source
+- Cotabby engine: Open Source / Local Endpoint
 - Model name (if Open Source):
 - Accessibility permission granted: yes / no
 - Screen Recording permission granted: yes / no

@@ -20,7 +20,6 @@ struct MenuBarView: View {
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     let permissionGuidanceController: PermissionGuidanceController
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
-    @ObservedObject var foundationModelAvailabilityService: FoundationModelAvailabilityService
     /// The last app the user worked in; read when the panel opens, see `targetApplication`.
     let latestExternalApplication: () -> FocusedApplicationIdentity?
     /// Read when the panel opens rather than observed: the counters change with every suggestion,
@@ -153,13 +152,6 @@ struct MenuBarView: View {
 
             generationGrid
 
-            if suggestionSettings.selectedEngine == .appleIntelligence,
-               !foundationModelAvailabilityService.isAvailable {
-                Text(foundationModelAvailabilityService.userVisibleMessage)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-
             Divider()
 
             debugSection
@@ -238,17 +230,8 @@ struct MenuBarView: View {
             GridRow {
                 gridLabel("Engine")
                 Picker("Engine", selection: selectedEngineBinding) {
-                    // Same gating as Settings and onboarding: an unavailable engine is shown
-                    // greyed out with an "(Unavailable)" suffix and cannot be picked.
                     ForEach(SuggestionEngineKind.allCases) { engine in
-                        Text(
-                            SuggestionEngineSelectionPolicy.pickerLabel(
-                                for: engine,
-                                foundationModelAvailable: foundationModelAvailabilityService.isAvailable
-                            )
-                        )
-                        .tag(engine)
-                        .selectionDisabled(!isEngineSelectable(engine))
+                        Text(engine.displayLabel).tag(engine)
                     }
                 }
                 .labelsHidden()
@@ -459,21 +442,10 @@ struct MenuBarView: View {
         )
     }
 
-    private func isEngineSelectable(_ engine: SuggestionEngineKind) -> Bool {
-        SuggestionEngineSelectionPolicy.isSelectable(
-            engine,
-            foundationModelAvailable: foundationModelAvailabilityService.isAvailable
-        )
-    }
-
     private var selectedEngineBinding: Binding<SuggestionEngineKind> {
         Binding(
             get: { suggestionSettings.selectedEngine },
-            set: { engine in
-                // Never persist an engine this Mac cannot run, as a guard behind the disabled item.
-                guard isEngineSelectable(engine) else { return }
-                suggestionSettings.selectEngine(engine)
-            }
+            set: { suggestionSettings.selectEngine($0) }
         )
     }
 

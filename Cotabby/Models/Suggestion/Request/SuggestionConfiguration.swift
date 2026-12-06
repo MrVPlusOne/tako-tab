@@ -62,11 +62,6 @@ struct SuggestionConfiguration: Equatable, Sendable {
     let randomSeed: UInt32?
     let maxPrefixWords: Int
     let maxPrefixCharacters: Int
-    /// Foundation Models has a noticeably larger shared context than the local llama path, so the
-    /// FM-selected request gets a separate (larger) prefix budget. Setting this above the llama
-    /// caps avoids crowding instructions while keeping the local-continuation focus.
-    let maxPrefixWordsFoundationModel: Int
-    let maxPrefixCharactersFoundationModel: Int
     let maxSuffixCharacters: Int
     /// Estimated-token ceiling for the llama prompt (preface + prefix). Derived from the runtime's
     /// per-sequence context window minus the output budget and a safety margin, so the renderer
@@ -123,11 +118,6 @@ struct SuggestionConfiguration: Equatable, Sendable {
         // in long-document sessions, which is exactly where it buys quality.
         maxPrefixWords: 2400,
         maxPrefixCharacters: 14000,
-        // Apple's on-device model has a 4096-token shared context. Even with instructions plus
-        // visual context, there is room to send ~3x the llama window before crowding
-        // the prompt, and the extra surrounding sentences materially help mid-thought completions.
-        maxPrefixWordsFoundationModel: 150,
-        maxPrefixCharactersFoundationModel: 2500,
         maxSuffixCharacters: 192,
         // Derived from the runtime constant so a context-window change can never silently
         // desynchronize the prompt budget from the KV capacity the model actually has.

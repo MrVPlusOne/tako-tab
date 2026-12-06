@@ -10,9 +10,7 @@ final class SuggestionRequestFactoryTests: XCTestCase {
     private func makeConfiguration(
         maxPredictionTokens: Int = 8,
         maxPrefixWords: Int = 50,
-        maxPrefixCharacters: Int = 1000,
-        maxPrefixWordsFoundationModel: Int = 150,
-        maxPrefixCharactersFoundationModel: Int = 2500
+        maxPrefixCharacters: Int = 1000
     ) -> SuggestionConfiguration {
         SuggestionConfiguration(
             maxPredictionTokens: maxPredictionTokens,
@@ -25,8 +23,6 @@ final class SuggestionRequestFactoryTests: XCTestCase {
             randomSeed: 42,
             maxPrefixWords: maxPrefixWords,
             maxPrefixCharacters: maxPrefixCharacters,
-            maxPrefixWordsFoundationModel: maxPrefixWordsFoundationModel,
-            maxPrefixCharactersFoundationModel: maxPrefixCharactersFoundationModel,
             maxSuffixCharacters: 192,
             llamaPromptTokenBudget: 1934,
             defaultUserName: nil,
@@ -37,7 +33,7 @@ final class SuggestionRequestFactoryTests: XCTestCase {
 
     func test_localScreenContextExceedsOldCapButEndpointKeepsLegacyPrompt() {
         let screen = String(repeating: "Project discussion and meeting agenda. ", count: 120)
-        for engine in [SuggestionEngineKind.llamaOpenSource, .appleIntelligence, .openAICompatible] {
+        for engine in [SuggestionEngineKind.llamaOpenSource, .openAICompatible] {
             let result = SuggestionRequestFactory.buildRequest(
                 context: CotabbyTestFixtures.focusedInputContext(precedingText: "Please send "),
                 settings: CotabbyTestFixtures.settingsSnapshot(selectedEngine: engine),
@@ -58,11 +54,11 @@ final class SuggestionRequestFactoryTests: XCTestCase {
     }
 
     /// A Chinese character costs about a token, so a dense Chinese screen keeps at most the screen
-    /// token budget's worth of characters, leaving Apple's shared window room for the rest.
+    /// token budget's worth of characters, leaving the prompt room for the rest.
     func test_denseUnicodeScreenTextLeavesRoomForLocalInstructionsAndCaret() {
         let result = SuggestionRequestFactory.buildRequest(
             context: CotabbyTestFixtures.focusedInputContext(precedingText: "今天"),
-            settings: CotabbyTestFixtures.settingsSnapshot(selectedEngine: .appleIntelligence),
+            settings: CotabbyTestFixtures.settingsSnapshot(selectedEngine: .llamaOpenSource),
             configuration: .standard, visualContextSummary: String(repeating: "请在周五之前发送项目报告", count: 500)
         )
         XCTAssertLessThanOrEqual(result.request.visualContextSummary?.count ?? 0, 1200)
@@ -99,7 +95,7 @@ final class SuggestionRequestFactoryTests: XCTestCase {
 
     func test_buildRequest_preservesDocumentStructureAndExactCaretBoundary() {
         let text = "\tHello Casey,\n\nThe agenda:\n  - first item\n  - "
-        for engine in [SuggestionEngineKind.llamaOpenSource, .appleIntelligence, .openAICompatible] {
+        for engine in [SuggestionEngineKind.llamaOpenSource, .openAICompatible] {
             let result = SuggestionRequestFactory.buildRequest(
                 context: CotabbyTestFixtures.focusedInputContext(precedingText: text),
                 settings: CotabbyTestFixtures.settingsSnapshot(selectedEngine: engine),
@@ -208,46 +204,6 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         XCTAssertFalse(result.promptPreview.contains("alpha beta"))
     }
 
-    /// The Foundation Models path has a separate, larger prefix budget because Apple's shared
-    /// context window can take more local sentences without crowding instructions. This pins the
-    /// engine-aware truncation so a future change cannot quietly collapse the two budgets back
-    /// into one and shrink FM-side context with it.
-    func test_buildRequest_appliesFoundationModelPrefixBudgetWhenAppleEngineSelected() {
-        let precedingText = "alpha beta gamma delta epsilon zeta eta theta"
-        let context = CotabbyTestFixtures.focusedInputContext(precedingText: precedingText)
-        let configuration = makeConfiguration(
-            maxPrefixWords: 3,
-            maxPrefixCharacters: 32,
-            maxPrefixWordsFoundationModel: 6,
-            maxPrefixCharactersFoundationModel: 96
-        )
-
-        let llamaResult = SuggestionRequestFactory.buildRequest(
-            context: context,
-            settings: CotabbyTestFixtures.settingsSnapshot(selectedEngine: .llamaOpenSource),
-            configuration: configuration
-        )
-        let foundationModelResult = SuggestionRequestFactory.buildRequest(
-            context: context,
-            settings: CotabbyTestFixtures.settingsSnapshot(selectedEngine: .appleIntelligence),
-            configuration: configuration
-        )
-        // The endpoint backend is a small-window completion transport like llama, so it shares the
-        // llama budget rather than Apple's larger one.
-        let endpointResult = SuggestionRequestFactory.buildRequest(
-            context: context,
-            settings: CotabbyTestFixtures.settingsSnapshot(selectedEngine: .openAICompatible),
-            configuration: configuration
-        )
-
-        XCTAssertEqual(llamaResult.request.prefixText, "zeta eta theta")
-        XCTAssertEqual(endpointResult.request.prefixText, "zeta eta theta")
-        XCTAssertEqual(
-            foundationModelResult.request.prefixText,
-            "gamma delta epsilon zeta eta theta"
-        )
-    }
-
     func test_buildRequest_usesTheTokenLimitForInstructionAndDecodeBudget() {
         let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello world")
         let configuration = makeConfiguration(maxPredictionTokens: 1)
@@ -316,24 +272,6 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         XCTAssertLessThan(kept.count, screen.count)
         XCTAssertTrue(kept.hasSuffix("Line 399 of the conversation above the field."))
         XCTAssertFalse(kept.contains("Line 0 of"))
-    }
-
-    func test_buildRequest_usesApplePromptPreviewWhenAppleEngineSelected() {
-        let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello")
-
-        let result = SuggestionRequestFactory.buildRequest(
-            context: context,
-            settings: CotabbyTestFixtures.settingsSnapshot(selectedEngine: .appleIntelligence),
-            configuration: .standard,
-            visualContextSummary: "Calendar window says project review at 3 PM."
-        )
-
-        XCTAssertEqual(
-            result.promptPreview,
-            FoundationModelPromptRenderer.promptPreview(for: result.request)
-        )
-        XCTAssertNotEqual(result.promptPreview, result.request.prompt)
-        XCTAssertTrue(result.promptPreview.contains("Calendar window says project review at 3 PM."))
     }
 
     /// A screen excerpt with no letters or digits carries no conditioning signal, so it is dropped
@@ -597,7 +535,7 @@ final class SuggestionRequestFactoryTests: XCTestCase {
     func testTheWindowKeepsLineAndParagraphBreaks() {
         let text = "Hi Sam,\n\nThanks for the update.\nBest"
         XCTAssertEqual(
-            SuggestionRequestFactory.truncatedPromptPrefix(from: text, configuration: .standard, engine: .llamaOpenSource),
+            SuggestionRequestFactory.truncatedPromptPrefix(from: text, configuration: .standard),
             text
         )
     }

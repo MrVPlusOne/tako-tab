@@ -13,7 +13,6 @@ nonisolated struct TypingPredictionCandidate {
     static let maximumTypedCharacters = 64
 
     let context: FocusedInputContext
-    private let requiresInitialPrediction: Bool
     /// What the request has produced so far. Nothing is accepted after the final answer, so
     /// a complete answer cannot exist without a result.
     private nonisolated enum Answer {
@@ -27,9 +26,8 @@ nonisolated struct TypingPredictionCandidate {
     private(set) var lastInputAt: TimeInterval?
     private var behindSince: TimeInterval?
 
-    init(context: FocusedInputContext, requiresInitialPrediction: Bool = false) {
+    init(context: FocusedInputContext) {
         self.context = context
-        self.requiresInitialPrediction = requiresInitialPrediction
     }
 
     var latestResult: SuggestionResult? {
@@ -69,11 +67,6 @@ nonisolated struct TypingPredictionCandidate {
               behindSince.map({ time < $0 + Self.catchUpWindow }) ?? true else { return false }
         let next = typedText + characters
         let prediction = latestResult?.text ?? ""
-        // A backend that buffers its first output cannot validate a blind lookahead bet in the
-        // short catch-up window. Restart from the new caret immediately instead of paying that
-        // window and then the full generation latency. Once actual text arrives, ordinary matching
-        // type-through and bounded catch-up still apply.
-        guard !requiresInitialPrediction || !prediction.isEmpty else { return false }
         guard prediction.hasPrefix(next) || (!isFinal && next.hasPrefix(prediction)) else { return false }
         typedText = next
         lastInputAt = time

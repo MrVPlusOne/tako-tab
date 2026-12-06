@@ -6,8 +6,8 @@ import Foundation
 /// engines, model sizes, and completion length on their own.
 ///
 /// The template only declares *intent* (which tier, which length, which behavior flags). The
-/// concrete engine and downloadable model are resolved by `OnboardingTemplateRecommender` because
-/// that decision depends on runtime facts (Apple Intelligence availability, installed RAM) that a
+/// downloadable model and its memory warnings are resolved by `OnboardingTemplateRecommender` because
+/// that decision depends on runtime facts (installed RAM) that a
 /// static value type should not capture. Keeping the data here and the rules in `Support/` keeps the
 /// resolution pure and unit-testable.
 
@@ -54,9 +54,8 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    /// Longer supporting copy describing the trade-off the user is opting into. Kept engine-neutral
-    /// because the engine (and any download size) is chosen separately above the tier and shown in
-    /// the per-tier footer; the tier itself only tunes speed/length.
+    /// Longer supporting copy describing the trade-off the user is opting into. Kept model-neutral
+    /// because the model and its download size are shown in the per-tier footer.
     var detail: String {
         switch self {
         case .quick:
@@ -106,7 +105,7 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
     /// they have chosen that tradeoff in General.
     var enablesMultiLine: Bool { false }
 
-    /// The local GGUF this template installs when the Open Source engine is selected. Each curated
+    /// The local GGUF this template installs. Each curated
     /// tier has its own model. Everyday is the getting-started default, Qwen3.5 2B (see
     /// `RuntimeModelCatalog.downloadableModels`): a quick download that runs well on any Apple
     /// silicon Mac. Powerful is Gemma 4 E4B, the best suggestions on a Mac with the memory for it.
@@ -123,10 +122,9 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
     }
 }
 
-/// The concrete configuration a template resolves to once runtime facts are known.
-/// `modelToDownload` is `nil` when the plan uses Apple Intelligence, since nothing is downloaded.
+/// The concrete configuration a template resolves to. Every plan runs on the local (Open Source)
+/// engine; `modelToDownload` is `nil` only when the template's model is missing from the catalog.
 struct ResolvedTemplatePlan: Equatable, Sendable {
-    let engine: SuggestionEngineKind
     let modelToDownload: DownloadableRuntimeModel?
     let suggestionTokenLimit: Int
     let enablesFastMode: Bool

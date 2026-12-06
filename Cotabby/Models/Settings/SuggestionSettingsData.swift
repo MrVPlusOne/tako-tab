@@ -21,11 +21,6 @@ struct SuggestionEngineSettings: Equatable {
     var openAICompatibleBaseURL: String
     var openAICompatibleModelName: String
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode
-    /// When Apple Intelligence rejects a language, retry with the selected Open Source model.
-    var isAppleLanguageFallbackEnabled: Bool
-    /// Keep that fallback model loaded while Apple Intelligence is selected, so the first
-    /// fallback suggestion does not wait for the model to load. Costs the model's memory.
-    var keepsFallbackModelLoaded: Bool
 }
 
 /// Completion length, timing, streaming, and acceptance behavior.
@@ -127,10 +122,6 @@ extension SuggestionSettingsData {
     var openAICompatibleModelName: String { engine.openAICompatibleModelName }
 
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode { engine.openAICompatibleAPIMode }
-
-    var isAppleLanguageFallbackEnabled: Bool { engine.isAppleLanguageFallbackEnabled }
-
-    var keepsFallbackModelLoaded: Bool { engine.keepsFallbackModelLoaded }
 
     var suggestionTokenLimit: Int { completion.suggestionTokenLimit }
 

@@ -11,13 +11,11 @@ final class SuggestionEngineModelsTests: XCTestCase {
         // would silently reset every saved engine choice.
         XCTAssertEqual(
             SuggestionEngineKind.allCases.map(\.rawValue),
-            ["appleIntelligence", "llamaOpenSource", "openAICompatible"]
+            ["llamaOpenSource", "openAICompatible"]
         )
     }
 
     func test_suggestionEngineKind_onlyOpenSourceManagesLocalModels() {
-        // Apple Intelligence has no GGUF files to manage; the OS owns its model.
-        XCTAssertFalse(SuggestionEngineKind.appleIntelligence.supportsLocalModelManagement)
         XCTAssertTrue(SuggestionEngineKind.llamaOpenSource.supportsLocalModelManagement)
         XCTAssertFalse(SuggestionEngineKind.openAICompatible.supportsLocalModelManagement)
     }

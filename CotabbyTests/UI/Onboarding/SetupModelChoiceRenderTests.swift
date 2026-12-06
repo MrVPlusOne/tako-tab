@@ -17,18 +17,14 @@ final class SetupModelChoiceRenderTests: XCTestCase {
         let modelDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: modelDirectory) }
         let downloads = ModelDownloadManager(runtimeDirectoryURL: modelDirectory)
-        let availability = FoundationModelAvailabilityService()
         let qwen = try XCTUnwrap(RuntimeModelCatalog.downloadableModels.first { $0.filename == "Qwen3.5-2B-Base.i1-Q6_K.gguf" })
 
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             for gigabytes in [8, 36] {
                 let step = WelcomeTemplateStepView(
                     modelDownloadManager: downloads,
-                    foundationModelAvailabilityService: availability,
                     hardware: HardwareCapability(physicalMemoryBytes: UInt64(gigabytes) << 30),
-                    selectedEngine: .llamaOpenSource,
                     selectedTemplate: nil,
-                    onSelectEngine: { _ in },
                     onSelect: { _ in }
                 )
                 .padding(24)

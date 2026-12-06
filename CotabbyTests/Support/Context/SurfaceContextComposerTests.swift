@@ -166,8 +166,7 @@ final class SurfaceContextComposerTests: XCTestCase {
     }
 
     func testNonBrowserSurfacesKeepOriginalDomainOmission() {
-        // SurfaceContext is shared with the Foundation Models renderer and may carry a host for
-        // any app. The base preface keeps its browser-only domain scope.
+        // SurfaceContext may carry a host for any app. The base preface keeps its browser-only domain scope.
         let cases: [(surfaceClass: AppSurfaceClass, format: String)] = [(.email, "email"), (.chat, "chat"), (.other, "text")]
         for testCase in cases {
             let surface = SurfaceContext(

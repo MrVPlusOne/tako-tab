@@ -8,7 +8,6 @@ final class SettingsAttentionEvaluatorTests: XCTestCase {
     private func makeInputs(
         permissionsGranted: Bool = true,
         selectedEngine: SuggestionEngineKind = .llamaOpenSource,
-        foundationModelAvailable: Bool = true,
         llamaRuntimeFailedReason: String? = nil,
         endpointConfigurationError: String? = nil,
         endpointConnectionFailedReason: String? = nil
@@ -16,7 +15,6 @@ final class SettingsAttentionEvaluatorTests: XCTestCase {
         SettingsAttentionEvaluator.Inputs(
             permissionsGranted: permissionsGranted,
             selectedEngine: selectedEngine,
-            foundationModelAvailable: foundationModelAvailable,
             llamaRuntimeFailedReason: llamaRuntimeFailedReason,
             endpointConfigurationError: endpointConfigurationError,
             endpointConnectionFailedReason: endpointConnectionFailedReason
@@ -34,32 +32,16 @@ final class SettingsAttentionEvaluatorTests: XCTestCase {
         XCTAssertEqual(categories, [.permissions])
     }
 
-    /// Apple Intelligence unavailability flags the unified Engine & Model row — the dedicated
-    /// sub-row was removed when the sidebar was flattened.
-    func test_appleIntelligenceUnavailable_flagsEngineAndModel() {
-        let categories = SettingsAttentionEvaluator.categoriesNeedingAttention(
-            makeInputs(
-                selectedEngine: .appleIntelligence,
-                foundationModelAvailable: false
-            )
-        )
-        XCTAssertEqual(categories, [.engineAndModel])
-    }
-
     /// Engine attention is scoped to the selected engine: another engine's failure signal is
     /// irrelevant to the backend the user is actually running.
     func test_otherEnginesFailureSignals_doNotFlagSelectedEngine() {
         let cases: [(engine: SuggestionEngineKind, inputs: SettingsAttentionEvaluator.Inputs)] = [
             (.llamaOpenSource, makeInputs(
-                selectedEngine: .llamaOpenSource, foundationModelAvailable: false,
+                selectedEngine: .llamaOpenSource,
                 endpointConfigurationError: "Choose a model.", endpointConnectionFailedReason: "Refused."
             )),
-            (.appleIntelligence, makeInputs(
-                selectedEngine: .appleIntelligence, llamaRuntimeFailedReason: "Model failed to load.",
-                endpointConfigurationError: "Choose a model."
-            )),
             (.openAICompatible, makeInputs(
-                selectedEngine: .openAICompatible, foundationModelAvailable: false,
+                selectedEngine: .openAICompatible,
                 llamaRuntimeFailedReason: "Model failed to load."
             ))
         ]

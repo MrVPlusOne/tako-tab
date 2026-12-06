@@ -13,7 +13,7 @@ nonisolated enum AppSurfaceClass: Equatable, Sendable {
 }
 
 /// Single source of truth for bundle-identifier → surface classification, shared by the
-/// Foundation Models tone hints and the base-model surface preface so the on-device prompt paths
+/// the base-model surface preface so the on-device prompt paths
 /// never disagree about what kind of app the user is in.
 ///
 /// The sets are intentionally small: each entry has to earn its place, so they cover the surfaces

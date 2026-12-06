@@ -38,8 +38,7 @@ the required-status-check protection so the owner can merge directly.
      -onlyUsePackageVersionsFromResolvedFile -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
    xcodebuild test-without-building -workspace build/cotabby-dependencies/Cotabby.xcworkspace \
      -scheme Cotabby -configuration Debug -destination 'platform=macOS' \
-     -onlyUsePackageVersionsFromResolvedFile -derivedDataPath build/DerivedData \
-     -skip-testing:CotabbyTests/FoundationModelDriftEvalTests
+     -onlyUsePackageVersionsFromResolvedFile -derivedDataPath build/DerivedData
    python3 -m unittest discover -s scripts/tests
    swiftlint --strict
    ```

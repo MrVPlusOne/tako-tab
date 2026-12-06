@@ -2,7 +2,7 @@ import Foundation
 
 /// Immutable writing-surface facts carried by a suggestion request: the app class/name plus the
 /// sanitized title, URL host, and field placeholder. Keeping facts separate from their rendered
-/// labels lets the base-model and Foundation Models renderers use their own prompt formats.
+/// labels lets each prompt renderer use its own format.
 nonisolated struct SurfaceContext: Equatable, Sendable {
     let surfaceClass: AppSurfaceClass
     let applicationName: String

@@ -5,12 +5,10 @@ import XCTest
 /// whatever it promises about where typed text goes has to match the engine that will receive it.
 @MainActor
 final class ContextPaneViewTests: XCTestCase {
-    func testOnDeviceEnginesPromiseTheTextStaysOnTheMac() {
-        for engine in [SuggestionEngineKind.appleIntelligence, .llamaOpenSource] {
-            let note = ContextPaneView.livePreviewPrivacyNote(for: engine)
-            XCTAssertTrue(note.contains("on-device"), "\(engine): \(note)")
-            XCTAssertFalse(note.contains("endpoint"), "\(engine): \(note)")
-        }
+    func testTheOnDeviceEnginePromisesTheTextStaysOnTheMac() {
+        let note = ContextPaneView.livePreviewPrivacyNote(for: .llamaOpenSource)
+        XCTAssertTrue(note.contains("on-device"), note)
+        XCTAssertFalse(note.contains("endpoint"), note)
     }
 
     func testEndpointDisclosesThatTypedTextIsSent() {

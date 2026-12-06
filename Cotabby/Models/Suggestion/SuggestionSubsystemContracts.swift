@@ -86,7 +86,7 @@ protocol SuggestionInputMonitoring: AnyObject {
 /// Read-only access to the user's typing history for the suggestion pipeline.
 ///
 /// Both answers are empty for the endpoint engine: history stays on this Mac, so it may only shape
-/// requests handled by Apple Intelligence or the in-process model. Implementations also return
+/// requests handled by the in-process model. Implementations also return
 /// nothing while the user has history turned off, so callers never need to check settings.
 @MainActor
 protocol SuggestionHistoryProviding: AnyObject {
@@ -112,8 +112,7 @@ protocol SuggestionGenerating: AnyObject {
     /// continuous. Stateless engines may implement this as a no-op.
     func resetCachedGenerationContext() async
     /// Best-effort warmup hook the coordinator calls after focus arrives on an editable surface.
-    /// Apple Foundation Models primes its session here, and the llama engine prefills the new
-    /// field's prompt KV (a focus change destroys the previous field's native sequence, so without
+    /// The llama engine prefills the new field's prompt KV (a focus change destroys the previous field's native sequence, so without
     /// this the first suggestion in every field pays the full cold prompt decode). Failures are
     /// intentionally swallowed by implementations because prewarming is opportunistic.
     func prewarm(for request: SuggestionRequest) async

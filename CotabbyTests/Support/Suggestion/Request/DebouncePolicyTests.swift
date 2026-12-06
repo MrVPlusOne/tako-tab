@@ -36,8 +36,6 @@ final class DebouncePolicyTests: XCTestCase {
             (141, 55), (900, 55)
         ]
         assertDebounce(cases, fallback: 20, engine: .llamaOpenSource)
-        // Apple Intelligence runs on-device too and shares the local tiers.
-        assertDebounce(cases, fallback: 20, engine: .appleIntelligence)
     }
 
     /// A fast time to first text removes the debounce for in-process engines even when the full
@@ -50,7 +48,7 @@ final class DebouncePolicyTests: XCTestCase {
             (121, 900, 20), (121, 100, 20),
             (0, 45, 15), (nil, 45, 15)
         ]
-        for engine in [SuggestionEngineKind.llamaOpenSource, .appleIntelligence] {
+        for engine in [SuggestionEngineKind.llamaOpenSource] {
             for testCase in cases {
                 XCTAssertEqual(
                     DebouncePolicy.milliseconds(

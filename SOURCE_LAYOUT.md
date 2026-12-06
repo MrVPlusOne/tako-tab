@@ -58,7 +58,6 @@ Cotabby/
 │   ├── Power/                        Low Power Mode observation
 │   ├── Presentation/                 process-level AppKit panels and indicators
 │   ├── Runtime/
-│   │   ├── AppleIntelligence/        Foundation Models availability and engine
 │   │   ├── Llama/                    llama engine, manager, and native core
 │   │   └── OpenAICompatible/         endpoint transport, credentials, and engine
 │   ├── Spelling/                     live spell-checking services

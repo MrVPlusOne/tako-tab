@@ -106,11 +106,6 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var globalToggleBinding: SuggestionShortcutBindingSettings
     /// Whether Tab moves to the next field instead of accepting in single-line fields.
     @Published private(set) var tabLeavesSingleLineFields: Bool
-    /// Retry with the Open Source model when Apple Intelligence rejects the text's language.
-    /// Read live by `SuggestionEngineRouter` at request time.
-    @Published private(set) var isAppleLanguageFallbackEnabled: Bool
-    /// Keep the fallback model loaded while Apple Intelligence is selected (see `AppDelegate`).
-    @Published private(set) var keepsFallbackModelLoaded: Bool
 
     /// Owns the on-disk keys, defaults, migrations, and per-field writes. The facade holds one and
     /// routes every load and save through it.
@@ -178,8 +173,6 @@ final class SuggestionSettingsModel: ObservableObject {
         fullAcceptanceShortcut = data.shortcuts.fullAcceptance
         globalToggleBinding = data.shortcuts.globalToggle
         tabLeavesSingleLineFields = data.tabLeavesSingleLineFields
-        isAppleLanguageFallbackEnabled = data.isAppleLanguageFallbackEnabled
-        keepsFallbackModelLoaded = data.keepsFallbackModelLoaded
         schedulePauseExpirationIfNeeded()
     }
 
@@ -229,8 +222,6 @@ final class SuggestionSettingsModel: ObservableObject {
         fullAcceptanceShortcut = data.shortcuts.fullAcceptance
         globalToggleBinding = data.shortcuts.globalToggle
         tabLeavesSingleLineFields = data.tabLeavesSingleLineFields
-        isAppleLanguageFallbackEnabled = data.isAppleLanguageFallbackEnabled
-        keepsFallbackModelLoaded = data.keepsFallbackModelLoaded
         do {
             try endpointCredentialStore.deleteAPIKey()
             endpointCredentialRevision &+= 1
@@ -259,9 +250,7 @@ final class SuggestionSettingsModel: ObservableObject {
                 selectedEngine: selectedEngine,
                 openAICompatibleBaseURL: openAICompatibleBaseURL,
                 openAICompatibleModelName: openAICompatibleModelName,
-                openAICompatibleAPIMode: openAICompatibleAPIMode,
-                isAppleLanguageFallbackEnabled: isAppleLanguageFallbackEnabled,
-                keepsFallbackModelLoaded: keepsFallbackModelLoaded
+                openAICompatibleAPIMode: openAICompatibleAPIMode
             ),
             completion: SuggestionCompletionSettings(
                 suggestionTokenLimit: suggestionTokenLimit,
@@ -387,48 +376,22 @@ final class SuggestionSettingsModel: ObservableObject {
         endpointCredentialRevision &+= 1
     }
 
-    func setAppleLanguageFallbackEnabled(_ enabled: Bool) {
-        guard isAppleLanguageFallbackEnabled != enabled else { return }
-        isAppleLanguageFallbackEnabled = enabled
-        store.saveAppleLanguageFallbackEnabled(enabled)
-    }
-
-    func setKeepsFallbackModelLoaded(_ enabled: Bool) {
-        guard keepsFallbackModelLoaded != enabled else { return }
-        keepsFallbackModelLoaded = enabled
-        store.saveKeepsFallbackModelLoaded(enabled)
-    }
-
-    /// Whether the local runtime should keep its model loaded under the current settings. Read
+    /// Whether the local runtime should keep its model loaded: only the Open Source engine uses it,
+    /// and an endpoint runs its own model, so a resident GGUF would only double memory use. Read
     /// this outside a `@Published` sink; inside one, use `localRuntimeResidencyPublisher`.
     var keepsLocalRuntimeLoaded: Bool {
-        LocalRuntimeResidencyPolicy.keepsModelLoaded(
-            engine: selectedEngine,
-            isAppleLanguageFallbackEnabled: isAppleLanguageFallbackEnabled,
-            keepsFallbackModelLoaded: keepsFallbackModelLoaded
-        )
+        selectedEngine == .llamaOpenSource
     }
 
-    /// Emits the residency decision whenever the engine or either fallback switch changes, starting
-    /// with the current value. The decision is computed from the *emitted* values on purpose:
-    /// `@Published` publishes from the property's `willSet`, so a subscriber that read
-    /// `selectedEngine` back would still see the previous engine and start or stop the wrong way.
-    /// Equal decisions are not collapsed: switching from Apple Intelligence to the endpoint emits
-    /// `false` again, and that repeat is what releases a model the fallback loaded on demand.
+    /// Emits the residency decision whenever the engine changes, starting with the current value.
+    /// The decision is computed from the *emitted* engine on purpose: `@Published` publishes from
+    /// the property's `willSet`, so a subscriber that read `selectedEngine` back would still see the
+    /// previous engine and start or stop the wrong way.
     var localRuntimeResidencyPublisher: AnyPublisher<Bool, Never> {
-        Publishers.CombineLatest3(
-            $selectedEngine.removeDuplicates(),
-            $isAppleLanguageFallbackEnabled.removeDuplicates(),
-            $keepsFallbackModelLoaded.removeDuplicates()
-        )
-        .map { engine, isFallbackEnabled, keepsFallbackLoaded in
-            LocalRuntimeResidencyPolicy.keepsModelLoaded(
-                engine: engine,
-                isAppleLanguageFallbackEnabled: isFallbackEnabled,
-                keepsFallbackModelLoaded: keepsFallbackLoaded
-            )
-        }
-        .eraseToAnyPublisher()
+        $selectedEngine
+            .removeDuplicates()
+            .map { $0 == .llamaOpenSource }
+            .eraseToAnyPublisher()
     }
 
     /// Clamped to `SuggestionLength.tokenLimits`.

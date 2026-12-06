@@ -2,8 +2,7 @@ import SwiftUI
 
 /// File overview:
 /// Single pane that hosts everything engine-and-model related. The dropdown at the top is both
-/// the active-engine selector and the in-pane switcher: picking Apple Intelligence shows the
-/// availability section; picking Open Source shows the local-runtime stack (model picker,
+/// the active-engine selector and the in-pane switcher: picking Open Source shows the local-runtime stack (model picker,
 /// downloads, Hugging Face browser, folder controls, installed models); picking Local Endpoint
 /// shows the server connection and model controls. One
 /// pane keeps the settings sidebar flat and gives users a single place to manage everything
@@ -11,7 +10,6 @@ import SwiftUI
 struct EngineAndModelPaneView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
     @ObservedObject var openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
-    @ObservedObject var foundationModelAvailabilityService: FoundationModelAvailabilityService
     @ObservedObject var runtimeModel: RuntimeBootstrapModel
     @ObservedObject var modelDownloadManager: ModelDownloadManager
     @ObservedObject var huggingFaceSearchService: HuggingFaceSearchService
@@ -31,24 +29,13 @@ struct EngineAndModelPaneView: View {
         SettingsPaneScaffold(callout: callout) {
             Section("Engine") {
                 Picker(selection: selectedEngineBinding) {
-                    // Match onboarding: an engine this Mac cannot run stays listed (so a stored
-                    // selection still renders) but is greyed out and labelled, never selectable.
-                    // `selectionDisabled` (macOS 14+) disables just that menu item.
                     ForEach(SuggestionEngineKind.allCases) { engine in
-                        Text(
-                            SuggestionEngineSelectionPolicy.pickerLabel(
-                                for: engine,
-                                foundationModelAvailable: foundationModelAvailabilityService.isAvailable
-                            )
-                        )
-                        .tag(engine)
-                        .selectionDisabled(!isEngineSelectable(engine))
+                        Text(engine.displayLabel).tag(engine)
                     }
                 } label: {
                     SettingsRowLabel(
                         title: "Engine",
-                        description: "Apple Intelligence runs on-device using macOS's built-in model " +
-                            "(newer Apple Silicon Macs only). Open Source runs a downloaded model file. " +
+                        description: "Open Source runs a downloaded model file on your Mac. " +
                             "Local Endpoint connects to an OpenAI-compatible server you manage.",
                         systemImage: "cpu"
                     )
@@ -58,8 +45,6 @@ struct EngineAndModelPaneView: View {
             }
 
             switch suggestionSettings.selectedEngine {
-            case .appleIntelligence:
-                appleIntelligenceSections
             case .llamaOpenSource:
                 openSourceSections
             case .openAICompatible:
@@ -67,8 +52,6 @@ struct EngineAndModelPaneView: View {
             }
         }
         .onAppear {
-            foundationModelAvailabilityService.refresh()
-
             lmStudioModelsURL = BundledRuntimeLocator.lmStudioModelsDirectoryIfAvailable()
 
             // If LM Studio was uninstalled while the source was enabled, clear the persisted flag so

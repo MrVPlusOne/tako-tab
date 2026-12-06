@@ -158,8 +158,8 @@ final class TypingHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.importState, .finished("Imported 0 entries (6 were already in your history)."))
 
         let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
-        await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
-        XCTAssertEqual(store.phraseContinuation(for: request, engine: .appleIntelligence), "Senad")
+        await waitUntil { store.phraseContinuation(for: request, engine: .llamaOpenSource) != nil }
+        XCTAssertEqual(store.phraseContinuation(for: request, engine: .llamaOpenSource), "Senad")
 
         let context = CotabbyTestFixtures.focusedInputContext(
             bundleIdentifier: "com.microsoft.Outlook",
@@ -173,7 +173,7 @@ final class TypingHistoryStoreTests: XCTestCase {
         store.setUsingHistory(true)
         await store.importCotypistExport(from: try writeExport(signOffRows(count: 6)))
         let request = CotabbyTestFixtures.suggestionRequest(precedingText: "Thanks!\nBest regards, ")
-        await waitUntil { store.phraseContinuation(for: request, engine: .appleIntelligence) != nil }
+        await waitUntil { store.phraseContinuation(for: request, engine: .llamaOpenSource) != nil }
         let context = CotabbyTestFixtures.focusedInputContext(
             bundleIdentifier: "com.microsoft.Outlook",
             precedingText: "Topic update: the Imperum POC with Sentinel is going well, the connectors look fine and stable today "
@@ -183,7 +183,7 @@ final class TypingHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.historyExamples(for: context, engine: .openAICompatible), [])
 
         store.setUsingHistory(false)
-        XCTAssertNil(store.phraseContinuation(for: request, engine: .appleIntelligence))
+        XCTAssertNil(store.phraseContinuation(for: request, engine: .llamaOpenSource))
         XCTAssertEqual(store.historyExamples(for: context, engine: .llamaOpenSource), [])
     }
 

@@ -17,7 +17,7 @@ struct TypingHistorySectionView: View {
                 SettingsRowLabel(
                     title: "Use My Typing History",
                     description: "Finishes phrases you often type and shows the model examples of how you " +
-                        "write. Only Apple Intelligence and the local model use it; it is never sent to an endpoint.",
+                        "write. Only the local model uses it; it is never sent to an endpoint.",
                     systemImage: "clock.arrow.circlepath"
                 )
             }

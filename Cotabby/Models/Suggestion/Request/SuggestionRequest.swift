@@ -1,6 +1,6 @@
 import Foundation
 
-/// Immutable request values shared across Apple Intelligence, llama.cpp, and endpoint backends.
+/// Immutable request values shared across the llama.cpp and endpoint backends.
 /// Engines receive this snapshot instead of consulting mutable settings or live editor state.
 
 /// One generation request sent from the coordinator into the suggestion engine.
@@ -45,8 +45,8 @@ struct SuggestionRequest: Equatable, Sendable {
     let visualContextSummary: String?
     /// The composed writing-surface description (app class, window title, domain, placeholder),
     /// nil when the user disabled surface context or the surface class suppresses it. The llama
-    /// prompt has already folded it in; this field exists so the Foundation Models renderer can
-    /// state the same sanitized facts in its own prompt shape.
+    /// prompt has already folded it in; this field lets the phrase eval rebuild prompt variants
+    /// from the same sanitized facts.
     let surfaceContext: SurfaceContext?
     /// Passages of the user's own past writing that resemble this field (see `TypingHistoryStore`).
     /// Always empty for the endpoint engine: history never leaves this Mac, and the router refuses

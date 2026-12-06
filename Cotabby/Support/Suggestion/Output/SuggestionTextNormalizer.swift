@@ -2,7 +2,7 @@ import Foundation
 
 /// File overview:
 /// Centralizes the last-mile cleanup that turns raw model output into inline ghost text.
-/// Both llama.cpp and Apple's Foundation Models backend feed through this helper so prompt
+/// Every backend feeds through this helper so prompt
 /// formatting quirks stay in one place instead of drifting across runtime implementations.
 ///
 /// This type is intentionally pure. Given the same request and raw output, it always returns the
@@ -205,7 +205,7 @@ enum SuggestionTextNormalizer {
         }
     }
 
-    /// Removes an echoed prompt (or, for Apple Intelligence's short task prompt, the echoed visible
+    /// Removes an echoed prompt (or, for a short task prompt, the echoed visible
     /// prefix) from the front of the output, retaining boundary evidence only for the surviving seam.
     private static func strippingPromptEcho(
         _ text: String, request: SuggestionRequest, promptEchoCandidates: [String]

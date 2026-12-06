@@ -173,7 +173,7 @@ nonisolated enum CompletionSeamGuard {
 
     /// A word that separator repair may stand on its own: letters, optionally joined by internal
     /// apostrophes or hyphens. Contractions are common sentence openers (`that` + `we've ...`
-    /// arrived from Apple Intelligence with no space), but a connector at either edge (`'t`,
+    /// arrived from an endpoint with no space), but a connector at either edge (`'t`,
     /// `don'`) marks a fragment of the word being spelled, so `don` + `'t` is never split.
     private static func isWholeWord<S: StringProtocol>(_ token: S) -> Bool {
         guard token.first?.isLetter == true, token.last?.isLetter == true else { return false }

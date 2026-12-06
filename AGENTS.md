@@ -8,13 +8,12 @@ Cotabby is a macOS menu bar app for local-first inline autocomplete. The core lo
 2. Monitor global keyboard input without stealing focus.
 3. Decide whether the field, permissions, settings, and runtime are eligible.
 4. Build an autocomplete request from the focused text context and optional visual context.
-5. Generate through Apple Intelligence, in-process llama.cpp, or a configured OpenAI-compatible
-   endpoint.
+5. Generate through in-process llama.cpp or a configured OpenAI-compatible endpoint.
 6. Normalize the model output into a short continuation.
 7. Render ghost text near the caret.
 8. Insert accepted chunks when the user presses `Tab` while keeping the remaining tail alive.
 
-Apple Intelligence and llama.cpp run on the Mac. The endpoint backend may send the same bounded
+llama.cpp runs on the Mac. The endpoint backend may send the same bounded
 request to loopback, LAN, or public HTTPS when the user explicitly selects it. Do not add or broaden
 hosted transmission without explicit user scope and clear disclosure.
 
@@ -62,7 +61,7 @@ When adding a `struct`, `class`, `enum`, actor, or protocol, explain:
   Native API changes land upstream first; Cotabby carries no local patch.
 
 Within a subsystem, child folders describe stable responsibilities rather than Swift namespaces.
-Examples include `Services/Runtime/{AppleIntelligence,Llama,OpenAICompatible}` and
+Examples include `Services/Runtime/{Llama,OpenAICompatible}` and
 `Support/Suggestion/{Request,Output,Acceptance,Session,Streaming}`. Keep a cohesive small subsystem
 flat; add a child folder only when at least two files share a responsibility that a maintainer can
 predict from its name. `SOURCE_LAYOUT.md` is the canonical placement map, and tests should mirror
@@ -184,9 +183,7 @@ from Accessibility.
 
 Runtime generation is split by responsibility:
 
-- `SuggestionEngineRouter`: selects Apple Intelligence, Open Source, or the configured
-  OpenAI-compatible endpoint and owns the narrow Apple-to-llama language fallback.
-- `FoundationModelSuggestionEngine`: Apple on-device generation path.
+- `SuggestionEngineRouter`: selects Open Source or the configured OpenAI-compatible endpoint.
 - `LlamaSuggestionEngine`: request-to-prompt, llama result handling, and cache reset handoff.
 - `OpenAICompatibleSuggestionEngine`: completion/chat transport, SSE streaming, and Ollama preload
   behavior for the configured endpoint.
@@ -197,8 +194,8 @@ Runtime generation is split by responsibility:
   now *base* (non-instruct) GGUFs, so this renders a pure text continuation: no instruction preamble,
   custom rules and context fold into a short conditioning preface (a base model conditions on
   description, it does not obey commands), sections are character-budgeted via `PromptSectionBudget`,
-  and the caret prefix comes last. `FoundationModelPromptRenderer` stays instruct-shaped because
-  Apple's Foundation Models path gives us a first-class instructions channel.
+  and the caret prefix comes last. Apple Intelligence was removed on Dec 5, 2026: on the real
+  failure set it got the next word right 10% of the time against 32% for Qwen3.5 2B.
 
 `LlamaRuntimeCore` is not a Swift actor. Its locks and lifecycle condition keep native pointer,
 cache/decode, and shutdown work serialized while heavy generation runs away from MainActor. The

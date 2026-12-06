@@ -11,12 +11,6 @@ extension EngineAndModelPaneView {
     /// informational and doesn't warrant alarming the user.
     var callout: SettingsPaneCallout? {
         switch suggestionSettings.selectedEngine {
-        case .appleIntelligence:
-            guard !foundationModelAvailabilityService.isAvailable else { return nil }
-            return SettingsPaneCallout(
-                tone: .warning,
-                message: foundationModelAvailabilityService.userVisibleMessage
-            )
         case .llamaOpenSource:
             guard case .failed(let detail) = runtimeModel.state else { return nil }
             return SettingsPaneCallout(tone: .warning, message: detail)
@@ -34,19 +28,7 @@ extension EngineAndModelPaneView {
     var selectedEngineBinding: Binding<SuggestionEngineKind> {
         Binding(
             get: { suggestionSettings.selectedEngine },
-            set: { engine in
-                // Second line of defense behind the disabled menu item: never persist an engine the
-                // Mac cannot run, even if a future picker style ignores `selectionDisabled`.
-                guard isEngineSelectable(engine) else { return }
-                suggestionSettings.selectEngine(engine)
-            }
-        )
-    }
-
-    func isEngineSelectable(_ engine: SuggestionEngineKind) -> Bool {
-        SuggestionEngineSelectionPolicy.isSelectable(
-            engine,
-            foundationModelAvailable: foundationModelAvailabilityService.isAvailable
+            set: { suggestionSettings.selectEngine($0) }
         )
     }
 

@@ -21,7 +21,6 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
     private let runtimeModel: RuntimeBootstrapModel
     private let modelDownloadManager: ModelDownloadManager
     private let suggestionSettings: SuggestionSettingsModel
-    private let foundationModelAvailabilityService: FoundationModelAvailabilityService
     private let userDefaults: UserDefaults
 
     private var welcomeWindowController: NSWindowController?
@@ -33,7 +32,6 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         runtimeModel: RuntimeBootstrapModel,
         modelDownloadManager: ModelDownloadManager,
         suggestionSettings: SuggestionSettingsModel,
-        foundationModelAvailabilityService: FoundationModelAvailabilityService,
         userDefaults: UserDefaults = .standard
     ) {
         self.permissionManager = permissionManager
@@ -41,7 +39,6 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
         self.runtimeModel = runtimeModel
         self.modelDownloadManager = modelDownloadManager
         self.suggestionSettings = suggestionSettings
-        self.foundationModelAvailabilityService = foundationModelAvailabilityService
         self.userDefaults = userDefaults
     }
 
@@ -94,7 +91,6 @@ final class WelcomeCoordinator: NSObject, NSWindowDelegate {
                 runtimeModel: runtimeModel,
                 modelDownloadManager: modelDownloadManager,
                 suggestionSettings: suggestionSettings,
-                foundationModelAvailabilityService: foundationModelAvailabilityService,
                 permissionGuidanceController: permissionGuidanceController,
                 onPreferredWindowSizeChange: { [weak self] size in
                     self?.resizeWelcomeWindow(to: size)

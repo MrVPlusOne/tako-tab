@@ -6,9 +6,12 @@ import Foundation
 ///
 /// The important architectural distinction is:
 /// - a local GGUF file is a model option inside the llama runtime
-/// - Apple Intelligence vs. local llama is an engine choice above the runtime layer
+/// - the local runtime vs. a configured endpoint is an engine choice above the runtime layer
+///
+/// Apple Intelligence was an engine until Dec 5, 2026 (Jiayi's decision after it scored 10% next-word
+/// accuracy against 32% for Qwen3.5 2B on the real failure set). A saved `appleIntelligence` value no
+/// longer decodes, so the settings store reads it as the Open Source default.
 enum SuggestionEngineKind: String, CaseIterable, Equatable, Hashable, Sendable, Identifiable {
-    case appleIntelligence
     case llamaOpenSource
     case openAICompatible
 
@@ -16,8 +19,6 @@ enum SuggestionEngineKind: String, CaseIterable, Equatable, Hashable, Sendable, 
 
     var displayLabel: String {
         switch self {
-        case .appleIntelligence:
-            return "Apple Intelligence"
         case .llamaOpenSource:
             return "Open Source"
         case .openAICompatible:
@@ -30,8 +31,6 @@ enum SuggestionEngineKind: String, CaseIterable, Equatable, Hashable, Sendable, 
     /// render the same engine with the same glyph.
     var systemImageName: String {
         switch self {
-        case .appleIntelligence:
-            return "apple.logo"
         case .llamaOpenSource:
             return "cpu.fill"
         case .openAICompatible:
@@ -41,8 +40,6 @@ enum SuggestionEngineKind: String, CaseIterable, Equatable, Hashable, Sendable, 
 
     var supportsLocalModelManagement: Bool {
         switch self {
-        case .appleIntelligence:
-            return false
         case .llamaOpenSource:
             return true
         case .openAICompatible:

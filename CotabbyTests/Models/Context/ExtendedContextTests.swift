@@ -1,15 +1,14 @@
 import XCTest
 @testable import Cotabby
 
-/// Tests for the free-form Extended Context setting and how it renders into both prompt backends.
+/// Tests for the free-form Extended Context setting and how it renders into the prompt.
 ///
 /// Three contracts are locked down here:
 /// 1. The settings setter length-caps but does NOT trim whitespace mid-edit (the bug fix that
 ///    let the user type a space at the end of a word in the editor binding).
 /// 2. The factory trims once per request and collapses whitespace-only blobs back to "no value"
 ///    so an empty editor never produces a heading-only section in the prompt.
-/// 3. Each renderer emits the reference-notes block in the right channel — llama's single prompt
-///    string, FoundationModel's session instructions — with the same subordination guard the
+/// 3. The llama prompt carries the reference-notes block with the same subordination guard the
 ///    custom-rules block uses.
 @MainActor
 final class ExtendedContextTests: XCTestCase {
@@ -105,32 +104,5 @@ final class ExtendedContextTests: XCTestCase {
 
         XCTAssertTrue(result.promptPreview.contains("Notes the writer keeps in mind:"))
         XCTAssertTrue(result.promptPreview.contains("RULE: Every other word should be 'meow'"))
-    }
-
-    // MARK: - foundation model rendering
-
-    /// Reference notes live in the cached instructions channel so they're not re-tokenized on
-    /// every keystroke. If this test starts failing, generation cost will scale with the size of
-    /// the user's Extended Context on every request.
-    func test_foundationModelInstructions_includeReferenceNotes() {
-        let request = CotabbyTestFixtures.suggestionRequest(
-            extendedContext: "Glossary: meow = cat sound"
-        )
-        let instructions = FoundationModelPromptRenderer.sessionInstructions(for: request)
-
-        XCTAssertTrue(instructions.contains("Reference notes from the user:"))
-        XCTAssertTrue(instructions.contains("Glossary: meow = cat sound"))
-        XCTAssertTrue(instructions.contains("never break the rules above"))
-    }
-
-    func test_foundationModelPrompt_doesNotIncludeReferenceNotes() {
-        // Reference notes belong in the high-priority instructions channel, not the per-request
-        // prompt, so the cached session prefix carries them.
-        let request = CotabbyTestFixtures.suggestionRequest(
-            extendedContext: "Glossary: meow = cat sound"
-        )
-        let prompt = FoundationModelPromptRenderer.prompt(for: request)
-
-        XCTAssertFalse(prompt.contains("Glossary: meow = cat sound"))
     }
 }

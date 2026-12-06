@@ -45,11 +45,7 @@ enum SuggestionRequestFactory {
         visualContextSummary: String? = nil,
         historyExamples: [String] = []
     ) -> SuggestionRequestBuildResult {
-        let prefixText = truncatedPromptPrefix(
-            from: context.precedingText,
-            configuration: configuration,
-            engine: settings.selectedEngine
-        )
+        let prefixText = truncatedPromptPrefix(from: context.precedingText, configuration: configuration)
         let length = SuggestionLength(tokenLimit: settings.suggestionTokenLimit)
         let completionLengthInstruction = length.promptInstruction
         let userName = activeUserName(settings: settings)
@@ -92,15 +88,13 @@ enum SuggestionRequestFactory {
         )
         // Cotabby 2 is a base-model continuation product on the Open Source path, so the local
         // prompt is always the base render: no instruction blob, exact caret prefix last.
-        // Custom instructions and persona condition the output rather than being obeyed. The
-        // Foundation Models path builds its own messages from these same request fields, so this
-        // prompt string is only consumed by the llama engine and the endpoint.
+        // Custom instructions and persona condition the output rather than being obeyed. This
+        // prompt string is consumed by the llama engine and the endpoint.
         let prompt = BaseCompletionPromptRenderer.prompt(
             prefixText: prefixText,
             userName: userName,
             // The endpoint backend shares this renderer, but adding document-tail content to a
-            // network request needs its own disclosure and consent. Keep this new context local;
-            // Apple's fallback request can use it because both eligible engines run on-device.
+            // network request needs its own disclosure and consent. Keep this new context local.
             trailingText: settings.selectedEngine == .openAICompatible ? "" : context.trailingText,
             maxSuffixCharacters: configuration.maxSuffixCharacters,
             extendedContext: activeExtendedContext,
@@ -111,9 +105,8 @@ enum SuggestionRequestFactory {
             contextBudget: settings.selectedEngine == .openAICompatible ? 2400 : BaseCompletionPromptRenderer.defaultContextBudget,
             maxScreenCharacters: settings.selectedEngine == .openAICompatible ? 500 : 4000,
             screenPriority: settings.selectedEngine == .openAICompatible ? 30 : 45,
-            // One budget for every engine: the endpoint shares the llama prefix window, and an
-            // Apple request's prompt is what its llama fallback decodes. Either way the request's
-            // whole output allowance has to fit beside it (see `promptTokenBudget`).
+            // One budget for every engine: the endpoint shares the llama prefix window, and the
+            // request's whole output allowance has to fit beside it (see `promptTokenBudget`).
             tokenBudget: promptTokenBudget(
                 configuredBudget: configuration.llamaPromptTokenBudget,
                 maxPredictionTokens: maxPredictionTokens
@@ -147,7 +140,7 @@ enum SuggestionRequestFactory {
 
         return SuggestionRequestBuildResult(
             request: request,
-            promptPreview: promptPreview(for: request, selectedEngine: settings.selectedEngine)
+            promptPreview: request.prompt
         )
     }
 
@@ -155,27 +148,13 @@ enum SuggestionRequestFactory {
     ///
     /// Exposed (non-private) so the coordinator can compute the same bounded window before
     /// calling the relevance filter, ensuring the filter and the downstream distiller evaluate
-    /// token overlap against an identical prefix. The `engine` parameter selects between the
-    /// llama-sized window (small, low latency) and the FM-sized window (larger, fits Apple's
-    /// shared context). Default arg keeps existing call sites and external usages source-compatible.
+    /// token overlap against an identical prefix.
     static func truncatedPromptPrefix(
         from precedingText: String,
-        configuration: SuggestionConfiguration,
-        engine: SuggestionEngineKind = .llamaOpenSource
+        configuration: SuggestionConfiguration
     ) -> String {
-        let maxCharacters: Int
-        let maxWords: Int
-        switch engine {
-        case .appleIntelligence:
-            maxCharacters = configuration.maxPrefixCharactersFoundationModel
-            maxWords = configuration.maxPrefixWordsFoundationModel
-        case .llamaOpenSource:
-            maxCharacters = configuration.maxPrefixCharacters
-            maxWords = configuration.maxPrefixWords
-        case .openAICompatible:
-            maxCharacters = configuration.maxPrefixCharacters
-            maxWords = configuration.maxPrefixWords
-        }
+        let maxCharacters = configuration.maxPrefixCharacters
+        let maxWords = configuration.maxPrefixWords
 
         guard maxCharacters > 0, maxWords > 0 else { return "" }
         // Cut on a stable grid (see `StableTextWindow`) so the window's start does not move
@@ -255,19 +234,5 @@ enum SuggestionRequestFactory {
     static func promptTokenBudget(configuredBudget: Int, maxPredictionTokens: Int) -> Int {
         let excess = max(0, maxPredictionTokens - SuggestionConfiguration.llamaPromptOutputCeilingTokens)
         return max(0, configuredBudget - excess)
-    }
-
-    private static func promptPreview(
-        for request: SuggestionRequest,
-        selectedEngine: SuggestionEngineKind
-    ) -> String {
-        switch selectedEngine {
-        case .appleIntelligence:
-            return FoundationModelPromptRenderer.promptPreview(for: request)
-        case .llamaOpenSource:
-            return request.prompt
-        case .openAICompatible:
-            return request.prompt
-        }
     }
 }

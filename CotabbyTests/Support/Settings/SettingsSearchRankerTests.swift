@@ -7,8 +7,9 @@ import XCTest
 /// the one row that matches every word, and near-miss typos still land.
 final class SettingsSearchRankerTests: XCTestCase {
     func test_exactTitleOutranksKeywordMatch() {
-        let results = SettingsSearchRanker.rank("languages", in: SettingsItem.allCases)
-        XCTAssertEqual(results.first, .languages,
+        // "Endpoint Status" also matches both words (its keywords hold "models" and "status").
+        let results = SettingsSearchRanker.rank("model status", in: SettingsItem.allCases)
+        XCTAssertEqual(results.first, .modelStatus,
                        "a query that IS a row's title should put that row first")
         XCTAssertGreaterThan(results.count, 1, "keyword matches should still appear below the direct hit")
     }
