@@ -213,6 +213,21 @@ class PhraseEvalCLITests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'requires --model'):
             eval_cli.run(argparse.Namespace(runtime_checks=True, model=None))
 
+    def test_model_free_runs_take_one_source_of_outputs_before_any_build(self):
+        # An export or a GPU run's outputs stand in for the model, so a model alongside them, both
+        # at once, a reused export directory or an incomplete GPU run are refused up front.
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(eval_cli, 'show_plan', return_value=[{}]), \
+                mock.patch.object(eval_cli, 'logged_command') as command:
+            root = pathlib.Path(directory)
+            base = dict(runtime_checks=False, workers=1, model=None, export_requests=None, recorded_outputs=None)
+            for overrides, message in ((dict(export_requests=root / 'new', model=root / 'model.gguf'), 'replace the model'),
+                                       (dict(export_requests=root / 'new', recorded_outputs=root), 'replace the model'),
+                                       (dict(export_requests=root), 'new directory'),
+                                       (dict(recorded_outputs=root), 'outputs.jsonl and run.json')):
+                with self.assertRaisesRegex(ValueError, message):
+                    eval_cli.run(argparse.Namespace(**{**base, **overrides}))
+            command.assert_not_called()
+
     def test_test_host_signing_is_local_adhoc_and_verified(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -556,6 +571,20 @@ print('native output retained')
             with contextlib.redirect_stdout(output):
                 eval_cli.compare(argparse.Namespace(before=path, after=path))
             self.assertIn('Precision when shown: n/a -> n/a', output.getvalue())
+
+    def test_comparison_counts_predictions_that_showed_the_same_suggestion(self):
+        before = self.report()
+        before['phrases'][0]['observations'] += [{'checkpoint': {'prefix': 'Water freezes ', 'expectedWord': 'here'}, 'shown': ' here.'}]
+        after = copy.deepcopy(before)
+        after['phrases'][0]['observations'][1]['shown'] = ' at'
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [pathlib.Path(directory) / name for name in ('before.json', 'after.json')]
+            for path, report in zip(paths, (before, after)):
+                path.write_text(json.dumps(report))
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                eval_cli.compare(argparse.Namespace(before=paths[0], after=paths[1]))
+        self.assertIn('Same suggestion shown at 1 of 2 predictions (50.0%)', output.getvalue())
 
     @staticmethod
     def report():

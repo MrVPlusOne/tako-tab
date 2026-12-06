@@ -35,11 +35,25 @@ final class PhrasePredictionEvalTests: XCTestCase {
         try corpus.validate(canonical: options.corpusURL == nil)
         let selected = try options.select(corpus.phrases)
         let shards = try PhrasePredictionReplayPlan.shards(phraseCount: selected.count, workers: options.workers)
-        let managers = try shards.map { _ in try LlamaEvalRuntime.makeManager(contextWindowTokens: options.contextWindowTokens) }
+        // The model step runs natively, or model-free: recording the requests for another machine
+        // to decode, or answering them with its recorded outputs (RecordedReplayRuntime.swift).
+        let export = try options.exportDirectory.map {
+            try ReplayRequestExport(directory: $0, runtime: LlamaEvalRuntime.runtimeConfiguration(
+                contextWindowTokens: options.contextWindowTokens))
+        }
+        defer { export?.close() }
+        let recorded = try options.recordedOutputs.map { try RecordedReplayOutputs(directory: $0) }
+        let managers = export == nil && recorded == nil
+            ? try shards.map { _ in try LlamaEvalRuntime.makeManager(contextWindowTokens: options.contextWindowTokens) } : []
         // Keep every context alive until the task group has drained, including on cancellation.
         // Each manager owns a separate native core, sampler and KV cache: sharing a manager would
         // serialize all workers on that core's autocomplete lock.
         defer { managers.forEach { $0.shutdownSync(timeoutSeconds: 5) } }
+        let runtimes: [LlamaRuntimeGenerating] = shards.indices.map { index -> LlamaRuntimeGenerating in
+            if let export { return export.recorder() }
+            if let recorded { return recorded.runtime() }
+            return managers[index]
+        }
         // Missing models and failed loads are errors for an explicitly requested benchmark, not
         // a successful-looking skip. Do not download or select a different model automatically.
         // Initialize the native backends sequentially before concurrent generation starts.
@@ -77,16 +91,29 @@ final class PhrasePredictionEvalTests: XCTestCase {
         configurationRecord["typingHistory"] = options.history.map {
             "\($0.entryCount) entries, each phrase sees those before it"
         } ?? "none"
-        let modelURL = try XCTUnwrap(managers.first?.loadedModelFileURL)
-        guard managers.allSatisfy({ $0.loadedModelFileURL == modelURL }) else {
-            throw Options.invalid("All workers must evaluate the same model")
+        let modelPath: String
+        if export != nil {
+            modelPath = "none (request export to \(options.exportDirectory?.path ?? ""))"
+            configurationRecord["modelSHA256"] = "none"
+            configurationRecord["runtime"] = "request export: scores are not meaningful"
+        } else if let recorded {
+            modelPath = recorded.model
+            configurationRecord["modelSHA256"] = recorded.modelSHA256
+            configurationRecord["runtime"] = "recorded outputs: \(recorded.count) from \(options.recordedOutputs?.path ?? "")"
+        } else {
+            let modelURL = try XCTUnwrap(managers.first?.loadedModelFileURL)
+            guard managers.allSatisfy({ $0.loadedModelFileURL == modelURL }) else {
+                throw Options.invalid("All workers must evaluate the same model")
+            }
+            modelPath = modelURL.path
+            configurationRecord["modelSHA256"] = try Self.fileSHA256(modelURL)
+            configurationRecord["runtime"] = "native"
         }
-        configurationRecord["modelSHA256"] = try Self.fileSHA256(modelURL)
         let metadata = PhrasePredictionReport.Metadata(
             corpusSHA256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
-            corpusVersion: corpus.version, model: modelURL.path, seed: try XCTUnwrap(configuration.randomSeed),
+            corpusVersion: corpus.version, model: modelPath, seed: try XCTUnwrap(configuration.randomSeed),
             mode: options.mode, configuration: configurationRecord, runLabel: options.label,
-            contextMode: options.contextMode, workerCount: managers.count
+            contextMode: options.contextMode, workerCount: runtimes.count
         )
         try FileManager.default.createDirectory(at: options.output, withIntermediateDirectories: true)
         let journal = try ReplayJournal(output: options.output)
@@ -101,9 +128,9 @@ final class PhrasePredictionEvalTests: XCTestCase {
         // A throwing task group cancels its siblings and waits for their cleanup before returning.
         try await withThrowingTaskGroup(of: Void.self) { group in
             for (workerIndex, indices) in shards.enumerated() {
-                let manager = managers[workerIndex]
+                let runtime = runtimes[workerIndex]
                 group.addTask { @MainActor in
-                    let engine = LlamaSuggestionEngine(runtimeManager: manager)
+                    let engine = LlamaSuggestionEngine(runtimeManager: runtime)
                     let spellChecker = CurrentWordSpellChecker()
                     for index in indices {
                         try Task.checkCancellation()
@@ -145,6 +172,9 @@ final class PhrasePredictionEvalTests: XCTestCase {
         try (report.rendered() + "\n").write(to: options.output.appendingPathComponent("summary.txt"), atomically: true, encoding: .utf8)
         print(report.measurementScope)
         print(report.rendered())
+        if let export, let directory = options.exportDirectory {
+            print("EXPORT \(export.requestCount) requests to \(directory.path)")
+        }
         XCTAssertEqual(report.errorCount, 0, "Inference errors are recorded as misses; inspect report.json")
         if options.contextMode == .paired { XCTAssertNotNil(report.contextLift, "Paired results must have matching checkpoints") }
         #else
@@ -333,6 +363,10 @@ final class PhrasePredictionEvalTests: XCTestCase {
         let contextScale: Double
         let contextWindowTokens: Int32?
         let workers: Int
+        /// `COTABBY_PHRASE_EXPORT_REQUESTS`: record the requests there instead of running a model.
+        let exportDirectory: URL?
+        /// `COTABBY_PHRASE_RECORDED_OUTPUTS`: answer the requests with a GPU run's outputs.
+        let recordedOutputs: URL?
         let output: URL
         let label: String
         let history: ReplayHistory?
@@ -401,6 +435,14 @@ final class PhrasePredictionEvalTests: XCTestCase {
             }
             output = URL(fileURLWithPath: path, isDirectory: true)
             label = environment["COTABBY_PHRASE_LABEL"] ?? "unlabeled"
+            let exportPath = environment["COTABBY_PHRASE_EXPORT_REQUESTS"]
+            let recordedPath = environment["COTABBY_PHRASE_RECORDED_OUTPUTS"]
+            guard [exportPath, recordedPath].compactMap({ $0 }).allSatisfy({ $0.hasPrefix("/") }),
+                  exportPath == nil || recordedPath == nil else {
+                throw Self.invalid("Export and recorded-output directories must be absolute, and only one may be set")
+            }
+            exportDirectory = exportPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            recordedOutputs = recordedPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
             if let path = environment["COTABBY_PHRASE_HISTORY"] {
                 guard path.hasPrefix("/") else { throw Self.invalid("History path must be absolute") }
                 history = try ReplayHistory(url: URL(fileURLWithPath: path))

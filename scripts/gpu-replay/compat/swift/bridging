@@ -1,0 +1,4 @@
+// Linux stand-in for Swift's C++ interop header: the engine uses only this annotation, which tells
+// the Swift importer how to treat SampleResult and means nothing to a plain C++ build.
+#pragma once
+#define SWIFT_SELF_CONTAINED

@@ -111,4 +111,16 @@ final class TokenHealingPlanTests: XCTestCase {
         XCTAssertEqual(single.promptTokens, [0])
         XCTAssertTrue(single.replayBytes.isEmpty)
     }
+
+    func testTrailingWordByteCountCoversTheWordAndOneHorizontalSeparator() {
+        XCTAssertEqual(TokenHealingPlan.trailingWordByteCount(of: "apple intell"), 7)
+        // A newline stays in the conditioning context.
+        XCTAssertEqual(TokenHealingPlan.trailingWordByteCount(of: "apple\nintell"), 6)
+        XCTAssertEqual(TokenHealingPlan.trailingWordByteCount(of: "intell"), 6)
+        // UTF-8 bytes, not characters: the GPU replay compares it with token bytes.
+        XCTAssertEqual(TokenHealingPlan.trailingWordByteCount(of: "数据 分析"), 7)
+        XCTAssertNil(TokenHealingPlan.trailingWordByteCount(of: "hello,"))
+        XCTAssertNil(TokenHealingPlan.trailingWordByteCount(of: "hello "))
+        XCTAssertNil(TokenHealingPlan.trailingWordByteCount(of: ""))
+    }
 }

@@ -515,6 +515,13 @@ def run(args):
     corpus_path = getattr(args, "corpus", None) or CORPUS
     overrides = sampling_overrides(args)
     workers = min(args.workers, len(phrases))
+    export, recorded = getattr(args, "export_requests", None), getattr(args, "recorded_outputs", None)
+    if (export or recorded) and (args.model or getattr(args, "runtime_checks", False) or (export and recorded)):
+        raise ValueError("--export-requests and --recorded-outputs replace the model: use one, without --model or --runtime-checks")
+    if export and export.exists():
+        raise ValueError(f"--export-requests must name a new directory: {export}")
+    if recorded and not all((recorded / name).is_file() for name in ("outputs.jsonl", "run.json")):
+        raise ValueError("--recorded-outputs must name a GPU run directory with outputs.jsonl and run.json")
     if platform.system() != "Darwin":
         raise ValueError("Live evaluation requires macOS and Xcode")
     if args.model and (not args.model.is_file() or args.model.suffix.lower() != ".gguf"):
@@ -529,7 +536,10 @@ def run(args):
         "gitStatus": git_output("status", "--short"), "mode": args.mode, "contextMode": args.context,
         "corpusSHA256": hashlib.sha256(corpus_path.read_bytes()).hexdigest(),
         "phraseIDs": [p["id"] for p in phrases], "platform": platform.platform(),
-        "modelPath": str(args.model.resolve()) if args.model else "app runtime default",
+        "modelPath": (str(args.model.resolve()) if args.model
+                      else f"recorded outputs: {recorded.resolve()}" if recorded
+                      else "none: request export" if export else "app runtime default"),
+        "exportRequests": str(export.resolve()) if export else None,
         "workerCount": workers,
         "promptVariant": getattr(args, "prompt_variant", "production"),
         "profile": getattr(args, "profile", "plain"),
@@ -624,6 +634,15 @@ def run(args):
                 raise RuntimeError("Corpus changed before staging; retry with stable inputs")
             staged_corpus.write_bytes(corpus_bytes)
             environment["COTABBY_PHRASE_CORPUS"] = str(staged_corpus)
+        if export:
+            environment["COTABBY_PHRASE_EXPORT_REQUESTS"] = str(export.resolve())
+        if recorded:
+            # Frozen beside the staged host, like the corpus, so the scored outputs cannot change.
+            staged_outputs = host.parent / "recorded-outputs"
+            staged_outputs.mkdir()
+            for name in ("outputs.jsonl", "run.json"):
+                (staged_outputs / name).write_bytes((recorded / name).read_bytes())
+            environment["COTABBY_PHRASE_RECORDED_OUTPUTS"] = str(staged_outputs)
         if getattr(args, "history", None):
             history_bytes = args.history.read_bytes()
             if hashlib.sha256(history_bytes).hexdigest() != manifest["historySHA256"]:
@@ -680,6 +699,12 @@ def run(args):
         raise RuntimeError("Executed phrase selection does not match the requested selection")
     if report["errorCount"]:
         raise RuntimeError("Report contains inference errors; do not use this run as a baseline")
+    if export:
+        if not (export / "requests.jsonl").is_file():
+            raise RuntimeError("The test host wrote no request export; rebuild the test bundle")
+        count = sum(1 for _ in (export / "requests.jsonl").open())
+        print(f"Exported {count} requests to {export} (this run's scores are not meaningful).")
+        return
     print("Complete: replay and report validation passed.")
     print((output / "summary.txt").read_text())
     print(f"Report: {report_path}")
@@ -787,6 +812,12 @@ def compare(args):
         delta = None if old.get("accuracy") is None or new.get("accuracy") is None else 100 * (new.get("accuracy") - old.get("accuracy"))
         change = "n/a" if delta is None else f"{delta:+.2f} pp"
         print(f"{name:24} {percent(old.get('accuracy')):>8} -> {percent(new.get('accuracy')):>8}  {change}")
+    # How often the two runs showed the same thing: the agreement check for a GPU replay
+    # (scripts/gpu-replay) against a native Mac run of the same model.
+    pairs = [(x.get("shown"), y.get("shown")) for a, b in zip(before["phrases"], after["phrases"])
+             for x, y in zip(a["observations"], b["observations"])]
+    same = sum(x == y for x, y in pairs)
+    print(f"Same suggestion shown at {same:,} of {len(pairs):,} predictions ({100 * same / max(1, len(pairs)):.1f}%)")
     print("Equal-category score:", percent(before["meanCategoryNextWordAccuracy"]), "->", percent(after["meanCategoryNextWordAccuracy"]))
     print("Coverage:", percent(before["suite"]["nextWord"]["coverage"]), "->", percent(after["suite"]["nextWord"]["coverage"]))
     print("Precision when shown:", percent(before["suite"]["nextWord"].get("precisionWhenShown")), "->", percent(after["suite"]["nextWord"].get("precisionWhenShown")))
@@ -833,6 +864,10 @@ def main():
         command.add_argument("--seed", type=int, help="Fixed test sampling seed (1–4294967294); default: 42")
         if name == "run":
             command.add_argument("--model", type=pathlib.Path, help="Local GGUF; defaults to app runtime model")
+            command.add_argument("--export-requests", type=pathlib.Path,
+                                 help="New directory: record every generation request for scripts/gpu-replay instead of running a model")
+            command.add_argument("--recorded-outputs", type=pathlib.Path,
+                                 help="A scripts/gpu-replay run directory: score its outputs instead of running a model")
             # Default to the prepared workspace so evals build against the same exactly pinned
             # packages as CI and releases; pass another workspace to test a local native checkout.
             command.add_argument("--workspace", type=pathlib.Path,

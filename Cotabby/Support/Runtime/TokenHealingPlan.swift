@@ -43,29 +43,34 @@ nonisolated struct TokenHealingPlan {
             }
         }
 
-        if !replay.isEmpty, let last = prompt.last, last.isLetter || last.isNumber {
-            // Include one horizontal separator: vocabularies commonly encode " word" as one
-            // token. A newline stays in the conditioning context, especially for single-line UI.
-            let start: String.Index
-            if let separator = prompt.lastIndex(where: { $0.isWhitespace }) {
-                start = prompt[separator].isNewline ? prompt.index(after: separator) : separator
-            } else {
-                start = prompt.startIndex
-            }
-            let needed = prompt[start...].utf8.count
-            if needed <= limit {
-                while replay.count < needed, kept.count > 1, let last = kept.last {
-                    let preceding = piece(last)
-                    let candidate = preceding + replay
-                    guard !preceding.isEmpty, candidate.count <= limit,
-                          promptBytes.suffix(candidate.count).elementsEqual(candidate),
-                          !(singleLine && candidate.contains(where: { $0 == 10 || $0 == 13 })) else { break }
-                    kept.removeLast()
-                    replay = candidate
-                }
+        if !replay.isEmpty, let needed = Self.trailingWordByteCount(of: prompt), needed <= limit {
+            while replay.count < needed, kept.count > 1, let last = kept.last {
+                let preceding = piece(last)
+                let candidate = preceding + replay
+                guard !preceding.isEmpty, candidate.count <= limit,
+                      promptBytes.suffix(candidate.count).elementsEqual(candidate),
+                      !(singleLine && candidate.contains(where: { $0 == 10 || $0 == 13 })) else { break }
+                kept.removeLast()
+                replay = candidate
             }
         }
         promptTokens = kept
         replayBytes = replay
+    }
+
+    /// How far back the plan may heal when the prompt ends inside a word: the UTF-8 length of that
+    /// word plus one horizontal separator before it, since vocabularies commonly encode " word" as
+    /// one token (a newline stays in the conditioning context, especially for single-line UI). Nil
+    /// when the prompt does not end in a letter or digit. A separate function so the GPU replay
+    /// (`scripts/gpu-replay`), which has no Unicode character tables, can be handed the result.
+    static func trailingWordByteCount(of prompt: String) -> Int? {
+        guard let last = prompt.last, last.isLetter || last.isNumber else { return nil }
+        let start: String.Index
+        if let separator = prompt.lastIndex(where: { $0.isWhitespace }) {
+            start = prompt[separator].isNewline ? prompt.index(after: separator) : separator
+        } else {
+            start = prompt.startIndex
+        }
+        return prompt[start...].utf8.count
     }
 }

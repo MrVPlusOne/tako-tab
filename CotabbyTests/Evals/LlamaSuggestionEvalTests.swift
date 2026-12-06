@@ -292,17 +292,22 @@ enum LlamaEvalRuntime {
                 NSLocalizedDescriptionKey: "COTABBY_EVAL_MODEL_PATH must name an existing absolute GGUF path: \(path)"
             ])
         }
-        let url = URL(fileURLWithPath: path)
-        let defaults = LlamaRuntimeConfiguration.default
         return LlamaRuntimeManager(
-            configuration: LlamaRuntimeConfiguration(
-                runtimeDirectoryPath: url.deletingLastPathComponent().path,
-                preferredModelNames: [url.lastPathComponent],
-                contextWindowTokens: contextWindowTokens ?? defaults.contextWindowTokens,
-                batchSize: defaults.batchSize,
-                gpuLayerCount: defaults.gpuLayerCount
-            ),
+            configuration: runtimeConfiguration(contextWindowTokens: contextWindowTokens, model: URL(fileURLWithPath: path)),
             runtimeLocator: BundledRuntimeLocator()
+        )
+    }
+
+    /// The product's runtime shape with `contextWindowTokens` in place of its KV capacity, loading
+    /// `model` when given. A request export records it for the GPU replay, which needs no model here.
+    static func runtimeConfiguration(contextWindowTokens: Int32?, model: URL? = nil) -> LlamaRuntimeConfiguration {
+        let defaults = LlamaRuntimeConfiguration.default
+        return LlamaRuntimeConfiguration(
+            runtimeDirectoryPath: model?.deletingLastPathComponent().path ?? defaults.runtimeDirectoryPath,
+            preferredModelNames: model.map { [$0.lastPathComponent] } ?? defaults.preferredModelNames,
+            contextWindowTokens: contextWindowTokens ?? defaults.contextWindowTokens,
+            batchSize: defaults.batchSize,
+            gpuLayerCount: defaults.gpuLayerCount
         )
     }
 }
