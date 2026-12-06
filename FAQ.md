@@ -112,12 +112,10 @@ text:
 
 - Press `Tab` to accept it. By default `Tab` accepts one word (or a full phrase,
   depending on your Acceptance Mode setting).
-- Press the accept-entire-suggestion key (backtick `` ` `` by default) to take
-  the whole suggestion at once.
 - Keep typing to ignore the suggestion, or press `Esc` to dismiss it.
 
-All of these keys are rebindable in Settings, under Shortcuts, so you can pick
-whatever feels natural.
+You can rebind shortcuts (or optionally bind a key or double-tap for Accept
+Entire Suggestion) in Settings, under Shortcuts.
 
 ## 8. Which apps does Cotabby work in?
 

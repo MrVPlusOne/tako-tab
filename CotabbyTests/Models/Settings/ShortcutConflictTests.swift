@@ -4,21 +4,21 @@ import XCTest
 /// Locks down the duplicate-shortcut guard that keeps the three keybindings unambiguous.
 ///
 /// The original bug: the global-toggle hotkey was excluded from any conflict check, so a user could
-/// bind it to a key already used by an accept binding (the default full-accept key is backtick). The
-/// head-inserted accept tap then consumed the shared key before the toggle tap saw it, so Toggle
-/// Tabby silently did nothing. `conflictingShortcutName` is the single source of truth the recorder
-/// consults to refuse such a binding up front.
+/// bind it to a key already used by an accept binding. The head-inserted accept tap then consumed
+/// the shared key before the toggle tap saw it, so Toggle Tabby silently did nothing.
+/// `conflictingShortcutName` is the single source of truth the recorder consults to refuse such a
+/// binding up front.
 @MainActor
 final class ShortcutConflictTests: XCTestCase {
 
     /// A combo already owned by another action is reported, keyed by that action's display name.
     func test_conflict_reportsActionOwningTheCombo() {
         let model = makeModel()
-        // Default full-accept is backtick (keyCode 50). Binding the toggle to the same key must
-        // be flagged as a conflict with "Accept Entire Suggestion".
+        model.setFullAcceptanceKey(keyCode: 36, modifiers: [.command], label: "⌘Return")
+        // Binding the toggle to the same key as Accept Entire Suggestion must be flagged.
         let conflict = model.conflictingShortcutName(
-            keyCode: 50,
-            modifiers: [],
+            keyCode: 36,
+            modifiers: [.command],
             excluding: .toggleTabby
         )
         XCTAssertEqual(conflict, "Accept Entire Suggestion")
@@ -62,10 +62,11 @@ final class ShortcutConflictTests: XCTestCase {
     /// Same key but different modifiers is a distinct binding and must not be flagged.
     func test_conflict_treatsModifierSetsAsDistinct() {
         let model = makeModel()
-        // Full-accept default is bare backtick; backtick + shift is a different binding.
+        model.setFullAcceptanceKey(keyCode: 36, modifiers: [.command], label: "⌘Return")
+        // Full-accept is ⌘Return; ⌘⇧Return is a different binding.
         let conflict = model.conflictingShortcutName(
-            keyCode: 50,
-            modifiers: [.shift],
+            keyCode: 36,
+            modifiers: [.command, .shift],
             excluding: .toggleTabby
         )
         XCTAssertNil(conflict)
@@ -107,6 +108,7 @@ final class ShortcutConflictTests: XCTestCase {
 
     func test_perAppConflict_flagsGlobalFullAcceptFallbackCollision() {
         let model = makeModel()
+        model.setFullAcceptanceKey(keyCode: 36, modifiers: [.command], label: "⌘Return")
 
         let conflict = model.conflictingPerAppShortcutName(
             forBundleIdentifier: "com.apple.notes",

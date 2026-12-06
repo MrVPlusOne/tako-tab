@@ -675,6 +675,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     func test_acceptanceHintLabel_prefersWordKeyThenFullKeyThenNil() {
         let model = makeModel()
+        model.setFullAcceptanceKey(keyCode: 36, modifiers: [.command], label: "⌘Return")
 
         // Default state: word-accept key bound, hint shown.
         XCTAssertEqual(model.acceptanceHintLabel, model.acceptanceKeyLabel)
@@ -733,6 +734,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     func test_acceptanceLabels_honorPerAppDisabledBinding() {
         let model = makeModel()
+        model.setFullAcceptanceKey(keyCode: 36, modifiers: [.command], label: "⌘Return")
         model.setPerAppAcceptKey(
             bundleIdentifier: "com.apple.notes",
             displayName: "Notes",

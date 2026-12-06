@@ -56,7 +56,7 @@ struct ShortcutsPaneView: View {
                 .settingsItem(.acceptWord)
 
                 // One slot, one shortcut: either a one-press key or a double press of Accept Word.
-                // The recorder takes either, so the gesture is set where users look for it.
+                // Opt-in with no factory binding, so Clear is its only reset action (like Toggle).
                 LabeledContent {
                     KeybindRow(
                         label: suggestionSettings.fullAcceptanceDisplayLabel,
@@ -69,9 +69,9 @@ struct ShortcutsPaneView: View {
                                 label: label
                             )
                         },
-                        onReset: { suggestionSettings.resetFullAcceptanceKey() },
+                        onReset: nil,
                         resetLabel: "Reset",
-                        shouldShowReset: !suggestionSettings.isFullAcceptanceShortcutDefault,
+                        shouldShowReset: false,
                         onClear: { suggestionSettings.clearFullAcceptanceKey() },
                         clearLabel: "Clear",
                         clearHelp: "Unbind this shortcut. No key will accept the whole suggestion at once.",

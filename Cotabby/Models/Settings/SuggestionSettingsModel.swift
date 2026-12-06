@@ -911,11 +911,6 @@ final class SuggestionSettingsModel: ObservableObject {
         acceptanceShortcuts.isAcceptWordFactoryDefault
     }
 
-    /// Whether the slot still holds the factory one-press key, so views can hide Reset.
-    var isFullAcceptanceShortcutDefault: Bool {
-        acceptanceShortcuts.isAcceptEntireSuggestionFactoryDefault
-    }
-
     /// The Accept Word key offered to the Accept Entire Suggestion recorder as a double press, or
     /// `nil` while Accept Word is unbound.
     var doubleTapRecordingKey: SuggestionShortcutBindingSettings? {
@@ -1286,10 +1281,6 @@ final class SuggestionSettingsModel: ObservableObject {
     func setFullAcceptanceKey(keyCode: CGKeyCode, modifiers: ShortcutModifierMask, label: String) {
         let binding = SuggestionShortcutBindingSettings(recordedKeyCode: keyCode, modifiers: modifiers, label: label)
         updateAcceptanceShortcuts { $0.recordAcceptEntireSuggestion(binding) }
-    }
-
-    func resetFullAcceptanceKey() {
-        updateAcceptanceShortcuts { $0.resetAcceptEntireSuggestion() }
     }
 
     func clearFullAcceptanceKey() {

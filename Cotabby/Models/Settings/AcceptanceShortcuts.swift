@@ -17,13 +17,6 @@ extension SuggestionShortcutBindingSettings {
         label: SuggestionSettingsStore.defaultAcceptanceKeyLabel
     )
 
-    /// The factory Accept Entire Suggestion key: plain `` ` ``.
-    static let defaultAcceptEntireSuggestion = SuggestionShortcutBindingSettings(
-        keyCode: SuggestionSettingsStore.defaultFullAcceptanceKeyCode,
-        modifiers: [],
-        label: SuggestionSettingsStore.defaultFullAcceptanceKeyLabel
-    )
-
     var isBound: Bool {
         keyCode != SuggestionSettingsStore.disabledKeyCode
     }
@@ -133,23 +126,10 @@ struct AcceptanceShortcuts: Equatable {
         return acceptWord.matches(keyCode: factory.keyCode, modifiers: factory.modifiers)
     }
 
-    /// Whether the slot still holds the factory one-press key, so views can hide Reset.
-    var isAcceptEntireSuggestionFactoryDefault: Bool {
-        guard case .key(let binding) = acceptEntireSuggestion else {
-            return false
-        }
-        let factory = SuggestionShortcutBindingSettings.defaultAcceptEntireSuggestion
-        return binding.matches(keyCode: factory.keyCode, modifiers: factory.modifiers)
-    }
-
     // MARK: - Transitions
 
     mutating func resetAcceptWord() {
         recordAcceptWord(.defaultAcceptWord)
-    }
-
-    mutating func resetAcceptEntireSuggestion() {
-        recordAcceptEntireSuggestion(.defaultAcceptEntireSuggestion)
     }
 
     mutating func recordAcceptWord(_ binding: SuggestionShortcutBindingSettings) {

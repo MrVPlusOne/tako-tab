@@ -234,12 +234,54 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertEqual(data.shortcuts.globalToggle, .unbound)
     }
 
-    func test_load_absentFullAcceptanceKeysDecodeAsTheFactoryKey() async {
+    func test_load_absentFullAcceptanceKeysDecodeAsUnbound() async {
         let defaults = IsolatedUserDefaults.make()
 
         let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
 
-        XCTAssertEqual(data.shortcuts.fullAcceptance, .key(.defaultAcceptEntireSuggestion))
+        // Accept Entire Suggestion is opt-in; an absent entry must NOT bind a real key.
+        XCTAssertEqual(data.shortcuts.fullAcceptance, .unbound)
+        XCTAssertEqual(defaults.integer(forKey: "cotabbyFullAcceptanceDefaultRevision"), 1)
+    }
+
+    func test_load_migratesLegacyShippedBacktickDefaultToUnboundOnce() async {
+        let defaults = IsolatedUserDefaults.make()
+        let store = SuggestionSettingsStore(userDefaults: defaults)
+        // Older builds wrote plain backtick (keyCode 50, modifiers 0) on every launch.
+        defaults.set(50, forKey: "cotabbyFullAcceptanceKeyCode")
+        defaults.set(0, forKey: "cotabbyFullAcceptanceKeyModifiers")
+        defaults.set("`", forKey: "cotabbyFullAcceptanceKeyLabel")
+
+        let migrated = store.load(configuration: .standard)
+
+        XCTAssertEqual(migrated.shortcuts.fullAcceptance, .unbound)
+        XCTAssertEqual(defaults.object(forKey: "cotabbyFullAcceptanceKeyCode") as? Int, Int(SuggestionSettingsStore.disabledKeyCode))
+        XCTAssertEqual(defaults.string(forKey: "cotabbyFullAcceptanceKeyLabel"), SuggestionSettingsStore.disabledKeyLabel)
+        XCTAssertEqual(defaults.integer(forKey: "cotabbyFullAcceptanceDefaultRevision"), 1)
+
+        // Explicitly rebinding plain backtick after the migration sticks across reloads.
+        let explicitBacktick = SuggestionShortcutBindingSettings(keyCode: 50, modifiers: [], label: "`")
+        store.saveFullAcceptance(.key(explicitBacktick))
+        XCTAssertEqual(store.load(configuration: .standard).shortcuts.fullAcceptance, .key(explicitBacktick))
+    }
+
+    func test_load_preservesCustomFullAcceptanceBindingsDuringDefaultMigration() async {
+        let customBindings: [SuggestionShortcutBindingSettings] = [
+            SuggestionShortcutBindingSettings(keyCode: 50, modifiers: [.option], label: "⌥`"),
+            SuggestionShortcutBindingSettings(keyCode: 42, modifiers: [], label: "\\")
+        ]
+
+        for binding in customBindings {
+            let defaults = IsolatedUserDefaults.make()
+            defaults.set(Int(binding.keyCode), forKey: "cotabbyFullAcceptanceKeyCode")
+            defaults.set(Int(binding.modifiers.rawValue), forKey: "cotabbyFullAcceptanceKeyModifiers")
+            defaults.set(binding.label, forKey: "cotabbyFullAcceptanceKeyLabel")
+
+            let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
+
+            XCTAssertEqual(data.shortcuts.fullAcceptance, .key(binding))
+            XCTAssertEqual(defaults.integer(forKey: "cotabbyFullAcceptanceDefaultRevision"), 1)
+        }
     }
 
     /// The slot is one enum in memory but the same four keys earlier builds wrote. Load must decode

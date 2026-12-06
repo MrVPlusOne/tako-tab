@@ -25,11 +25,12 @@ struct SuggestionSettingsStore {
     /// A key code that will never match a real keyboard event, used to represent "no keybind".
     static let disabledKeyCode: CGKeyCode = CGKeyCode(UInt16.max)
     static let disabledKeyLabel = "None"
-    /// `kVK_ANSI_Grave` — the `~`/`` ` `` key in the keyboard's top-left corner. Out-of-box default
-    /// because Tab partial-acceptance is awkward when the user wants the whole continuation, and
-    /// `` ` `` is rarely used in prose so the binding doesn't fight normal typing.
-    static let defaultFullAcceptanceKeyCode: CGKeyCode = 50
-    static let defaultFullAcceptanceKeyLabel = "`"
+    /// `kVK_ANSI_Grave` — the `~`/`` ` `` key in the keyboard's top-left corner. Older builds bound
+    /// Accept Entire Suggestion to plain `` ` `` by default; the one-time migration below clears that
+    /// shipped default so typing inline code (backticks) no longer triggers full acceptance unless the
+    /// user explicitly binds it again.
+    private static let legacyDefaultFullAcceptanceKeyCode: CGKeyCode = 50
+    private static let currentFullAcceptanceDefaultRevision = 1
 
     /// Floor kept above zero so ghost text can be faded but never made fully invisible (which would
     /// look like the suggestion engine is broken). 100% is the out-of-box default.
@@ -168,6 +169,7 @@ struct SuggestionSettingsStore {
     private static let fullAcceptanceKeyCodeDefaultsKey = "cotabbyFullAcceptanceKeyCode"
     private static let fullAcceptanceKeyModifiersDefaultsKey = "cotabbyFullAcceptanceKeyModifiers"
     private static let fullAcceptanceKeyLabelDefaultsKey = "cotabbyFullAcceptanceKeyLabel"
+    private static let fullAcceptanceDefaultRevisionDefaultsKey = "cotabbyFullAcceptanceDefaultRevision"
     private static let globalToggleKeyCodeDefaultsKey = "cotabbyGlobalToggleKeyCode"
     private static let globalToggleKeyModifiersDefaultsKey = "cotabbyGlobalToggleKeyModifiers"
     private static let globalToggleKeyLabelDefaultsKey = "cotabbyGlobalToggleKeyLabel"
@@ -251,6 +253,7 @@ struct SuggestionSettingsStore {
         fullAcceptanceKeyCodeDefaultsKey,
         fullAcceptanceKeyModifiersDefaultsKey,
         fullAcceptanceKeyLabelDefaultsKey,
+        fullAcceptanceDefaultRevisionDefaultsKey,
         globalToggleKeyCodeDefaultsKey,
         globalToggleKeyModifiersDefaultsKey,
         globalToggleKeyLabelDefaultsKey,
@@ -448,15 +451,29 @@ struct SuggestionSettingsStore {
         let resolvedAcceptanceKeyLabel = userDefaults.string(forKey: Self.acceptanceKeyLabelDefaultsKey)
             ?? Self.defaultAcceptanceKeyLabel
 
-        let resolvedFullAcceptanceKeyCode = CGKeyCode(
+        // Default is unbound (opt-in, like the global toggle hotkey). Earlier builds defaulted this
+        // slot to plain backtick (`keyCode == 50`, no modifiers) and wrote it back on every launch,
+        // so on the first launch after this revision, clear that shipped default once while keeping
+        // any customized binding (including modified backtick or double-tap) intact.
+        let fullAcceptanceDefaultRevision =
+            userDefaults.object(forKey: Self.fullAcceptanceDefaultRevisionDefaultsKey) as? Int ?? 0
+        let persistedFullAcceptanceKeyCode = CGKeyCode(
             userDefaults.object(forKey: Self.fullAcceptanceKeyCodeDefaultsKey) as? Int
-                ?? Int(Self.defaultFullAcceptanceKeyCode)
+                ?? Int(Self.disabledKeyCode)
         )
-        let resolvedFullAcceptanceKeyModifiers = ShortcutModifierMask(
+        let persistedFullAcceptanceKeyModifiers = ShortcutModifierMask(
             rawValue: UInt32(userDefaults.object(forKey: Self.fullAcceptanceKeyModifiersDefaultsKey) as? Int ?? 0)
         )
-        let resolvedFullAcceptanceKeyLabel = userDefaults.string(forKey: Self.fullAcceptanceKeyLabelDefaultsKey)
-            ?? Self.defaultFullAcceptanceKeyLabel
+        let persistedFullAcceptanceKeyLabel = userDefaults.string(forKey: Self.fullAcceptanceKeyLabelDefaultsKey)
+            ?? Self.disabledKeyLabel
+        let resolvedFullAcceptanceKeyBinding = Self.resolvedFullAcceptanceKeyBinding(
+            persisted: SuggestionShortcutBindingSettings(
+                keyCode: persistedFullAcceptanceKeyCode,
+                modifiers: persistedFullAcceptanceKeyModifiers,
+                label: persistedFullAcceptanceKeyLabel
+            ),
+            appliedDefaultRevision: fullAcceptanceDefaultRevision
+        )
 
         // Default is unbound. An absent UserDefaults entry must NOT fall back to a real key code —
         // the hotkey is opt-in, and silently binding something would surprise existing users.
@@ -564,11 +581,7 @@ struct SuggestionSettingsStore {
                     label: resolvedAcceptanceKeyLabel
                 ),
                 fullAcceptance: FullAcceptanceShortcut(
-                    keyBinding: SuggestionShortcutBindingSettings(
-                        keyCode: resolvedFullAcceptanceKeyCode,
-                        modifiers: resolvedFullAcceptanceKeyModifiers,
-                        label: resolvedFullAcceptanceKeyLabel
-                    ),
+                    keyBinding: resolvedFullAcceptanceKeyBinding,
                     doubleTap: resolvedDoubleTapAcceptsEntireSuggestion
                 ),
                 globalToggle: SuggestionShortcutBindingSettings(
@@ -1005,6 +1018,14 @@ struct SuggestionSettingsStore {
             labelKey: Self.fullAcceptanceKeyLabelDefaultsKey
         )
         userDefaults.set(shortcut.isDoubleTap, forKey: Self.doubleTapFullAcceptanceDefaultsKey)
+        let persistedRevision =
+            userDefaults.object(forKey: Self.fullAcceptanceDefaultRevisionDefaultsKey) as? Int ?? 0
+        if persistedRevision < Self.currentFullAcceptanceDefaultRevision {
+            userDefaults.set(
+                Self.currentFullAcceptanceDefaultRevision,
+                forKey: Self.fullAcceptanceDefaultRevisionDefaultsKey
+            )
+        }
     }
 
     func saveGlobalToggleKey(_ binding: SuggestionShortcutBindingSettings) {
@@ -1170,6 +1191,22 @@ struct SuggestionSettingsStore {
             return defaultFadeInDuration
         }
         return persisted == previousDefaultFadeInDuration ? defaultFadeInDuration : persisted
+    }
+
+    /// Clears the retired plain-backtick default once for existing installs while preserving any
+    /// custom keybind (including modified backtick such as `⌥``). Once the revision marker is
+    /// recorded, explicitly choosing plain backtick again in Settings sticks across launches.
+    private static func resolvedFullAcceptanceKeyBinding(
+        persisted: SuggestionShortcutBindingSettings,
+        appliedDefaultRevision: Int
+    ) -> SuggestionShortcutBindingSettings {
+        guard appliedDefaultRevision < currentFullAcceptanceDefaultRevision else {
+            return persisted
+        }
+        if persisted.keyCode == legacyDefaultFullAcceptanceKeyCode && persisted.modifiers.isEmpty {
+            return .unbound
+        }
+        return persisted
     }
 
     static func normalizedHexString(_ hex: String?) -> String? {

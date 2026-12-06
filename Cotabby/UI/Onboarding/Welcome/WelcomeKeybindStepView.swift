@@ -52,6 +52,8 @@ struct WelcomeKeybindStepView: View {
                 )
                 .onboardingReveal(2)
 
+                // No `onReset` here: Accept Entire Suggestion is opt-in with no factory default,
+                // so the only meaningful "reset" is unbind, which the Clear button already covers.
                 keybindRow(
                     title: "Accept entire suggestion",
                     keyLabel: suggestionSettings.fullAcceptanceDisplayLabel,
@@ -63,8 +65,7 @@ struct WelcomeKeybindStepView: View {
                             label: label
                         )
                     },
-                    onReset: !suggestionSettings.isFullAcceptanceShortcutDefault
-                        ? { suggestionSettings.resetFullAcceptanceKey() } : nil,
+                    onReset: nil,
                     onClear: suggestionSettings.hasFullAcceptanceShortcut
                         ? { suggestionSettings.clearFullAcceptanceKey() } : nil,
                     // Pressing Accept Word twice here binds the double tap, the same as in Settings.

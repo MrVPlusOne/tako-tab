@@ -132,15 +132,13 @@ final class AcceptanceShortcutsTests: XCTestCase {
         XCTAssertEqual(state, shortcuts(.unbound))
     }
 
-    func test_resettingEachSideRestoresItsFactoryKey() {
+    func test_resettingAcceptWordRestoresPlainTab() {
         var state = AcceptanceShortcuts(acceptWord: optionTab, acceptEntireSuggestion: .doubleTapOfAcceptWord)
 
         state.resetAcceptWord()
-        state.resetAcceptEntireSuggestion()
 
-        XCTAssertEqual(state, AcceptanceShortcuts(acceptWord: tab, acceptEntireSuggestion: .key(grave)))
+        XCTAssertEqual(state, AcceptanceShortcuts(acceptWord: tab, acceptEntireSuggestion: .doubleTapOfAcceptWord))
         XCTAssertTrue(state.isAcceptWordFactoryDefault)
-        XCTAssertTrue(state.isAcceptEntireSuggestionFactoryDefault)
     }
 
     /// Reset is a recording of the factory key, so it obeys the same "no shared key" rule.
@@ -160,13 +158,6 @@ final class AcceptanceShortcutsTests: XCTestCase {
         XCTAssertFalse(state.isDoubleTapActive)
         XCTAssertFalse(state.hasAcceptEntireSuggestionShortcut)
         XCTAssertEqual(state.acceptEntireSuggestionDisplayLabel, SuggestionSettingsStore.disabledKeyLabel)
-    }
-
-    func test_onlyTheFactoryOnePressKeyCountsAsDefault() {
-        XCTAssertTrue(shortcuts(.key(grave)).isAcceptEntireSuggestionFactoryDefault)
-        XCTAssertFalse(shortcuts(.key(optionTab)).isAcceptEntireSuggestionFactoryDefault)
-        XCTAssertFalse(shortcuts(.doubleTapOfAcceptWord).isAcceptEntireSuggestionFactoryDefault)
-        XCTAssertFalse(shortcuts(.unbound).isAcceptEntireSuggestionFactoryDefault)
     }
 
     /// The label is display-only: Tab recorded under another layout's name is still the factory key.
