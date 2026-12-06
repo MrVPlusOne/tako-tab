@@ -119,7 +119,11 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         do {
             try openTrace()
             try await waitForFocus()
-            report = await GhostTypingScenario(surface: self, script: script, phraseLimit: phraseLimit).run()
+            // 0.35 s: Tako Tab's `typingPauseBeforeFollowingWords`, after which a suggestion shows more
+            // than its next word (this driver is built apart from the app and cannot read it).
+            report = await GhostTypingScenario(
+                surface: self, script: script, phraseLimit: phraseLimit, fullGhostDelay: 0.35
+            ).run()
         } catch {
             report = GhostTypingReport()
             report.aborted = "\(error)"

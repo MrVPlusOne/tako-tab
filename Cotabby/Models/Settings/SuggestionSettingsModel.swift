@@ -113,6 +113,8 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var streamSuggestionsWhileGenerating: Bool
     /// The store owns durability; snapshots carry this live choice to the coordinator.
     @Published private(set) var predictAheadWhileTyping: Bool
+    /// The store owns durability; snapshots carry this live choice to the coordinator.
+    @Published private(set) var showsNextWordOnlyWhileTyping: Bool
     /// Whether a newly shown suggestion fades in. Read live by `OverlayController` at present time, so
     /// toggling it takes effect on the very next suggestion without any subscription bookkeeping. Not
     /// part of `snapshot`: it never reaches generation, only the overlay renderer.
@@ -228,6 +230,7 @@ final class SuggestionSettingsModel: ObservableObject {
         addSpaceAfterAccept = data.addSpaceAfterAccept
         streamSuggestionsWhileGenerating = data.streamSuggestionsWhileGenerating
         predictAheadWhileTyping = data.predictAheadWhileTyping
+        showsNextWordOnlyWhileTyping = data.showsNextWordOnlyWhileTyping
         fadeInSuggestions = data.fadeInSuggestions
         fadeInDurationSeconds = data.fadeInDurationSeconds
         isGhostTextBold = data.isGhostTextBold
@@ -302,6 +305,7 @@ final class SuggestionSettingsModel: ObservableObject {
         addSpaceAfterAccept = data.addSpaceAfterAccept
         streamSuggestionsWhileGenerating = data.streamSuggestionsWhileGenerating
         predictAheadWhileTyping = data.predictAheadWhileTyping
+        showsNextWordOnlyWhileTyping = data.showsNextWordOnlyWhileTyping
         fadeInSuggestions = data.fadeInSuggestions
         fadeInDurationSeconds = data.fadeInDurationSeconds
         isGhostTextBold = data.isGhostTextBold
@@ -370,6 +374,7 @@ final class SuggestionSettingsModel: ObservableObject {
                 addSpaceAfterAccept: addSpaceAfterAccept,
                 streamSuggestionsWhileGenerating: streamSuggestionsWhileGenerating,
                 predictAheadWhileTyping: predictAheadWhileTyping,
+                showsNextWordOnlyWhileTyping: showsNextWordOnlyWhileTyping,
                 acceptanceGranularity: acceptanceGranularity
             ),
             context: SuggestionContextSettings(
@@ -438,6 +443,7 @@ final class SuggestionSettingsModel: ObservableObject {
             addSpaceAfterAccept: settings.completion.addSpaceAfterAccept,
             streamSuggestionsWhileGenerating: settings.completion.streamSuggestionsWhileGenerating,
             predictAheadWhileTyping: settings.completion.predictAheadWhileTyping,
+            showsNextWordOnlyWhileTyping: settings.completion.showsNextWordOnlyWhileTyping,
             isFastModeEnabled: settings.context.isFastModeEnabled,
             mirrorPreference: settings.presentation.mirrorPreference,
             acceptanceGranularity: settings.completion.acceptanceGranularity,
@@ -929,6 +935,12 @@ final class SuggestionSettingsModel: ObservableObject {
         guard predictAheadWhileTyping != enabled else { return }
         predictAheadWhileTyping = enabled
         store.savePredictAheadWhileTyping(enabled)
+    }
+
+    func setShowsNextWordOnlyWhileTyping(_ enabled: Bool) {
+        guard showsNextWordOnlyWhileTyping != enabled else { return }
+        showsNextWordOnlyWhileTyping = enabled
+        store.saveShowsNextWordOnlyWhileTyping(enabled)
     }
 
     func setStreamSuggestionsWhileGenerating(_ enabled: Bool) {
@@ -1564,10 +1576,11 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 // Typing choices travel together so the subscriber receives the incoming
                 // @Published value, rather than re-reading the model before its setter completes.
                 Publishers.CombineLatest($isMultiLineEnabled, $suggestWithinWords),
-                Publishers.CombineLatest3(
+                Publishers.CombineLatest4(
                     $addSpaceAfterAccept,
                     $streamSuggestionsWhileGenerating,
-                    $predictAheadWhileTyping
+                    $predictAheadWhileTyping,
+                    $showsNextWordOnlyWhileTyping
                 )
             )
         )
@@ -1598,7 +1611,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 let (userName, customRules, responseLanguages, enabledSpellingDictionaryCodes) = profile
                 let (debounce, focusPoll, generationToggles, acceptToggles) = timing
                 let (multiLine, suggestWithinWords) = generationToggles
-                let (addSpaceAfterAccept, streamWhileGenerating, predictAhead) = acceptToggles
+                let (addSpaceAfterAccept, streamWhileGenerating, predictAhead, nextWordOnlyWhileTyping) = acceptToggles
                 let (granularity, doubleTapAcceptsEntireSuggestion, perAppOverrides, tabLeavesSingleLineFields) =
                     acceptanceTuple
                 let (extendedContext, suggestInIntegratedTerminals, surfaceContextEnabled, lowPowerModeAutoDisableEnabled) =
@@ -1623,6 +1636,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                         addSpaceAfterAccept: addSpaceAfterAccept,
                     streamSuggestionsWhileGenerating: streamWhileGenerating,
                     predictAheadWhileTyping: predictAhead,
+                    showsNextWordOnlyWhileTyping: nextWordOnlyWhileTyping,
                     isFastModeEnabled: fastModeEnabled,
                     mirrorPreference: mirrorPreference,
                     acceptanceGranularity: granularity,

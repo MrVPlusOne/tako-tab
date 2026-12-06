@@ -179,6 +179,9 @@ final class SuggestionCoordinator: ObservableObject {
     /// Identifies the latest note in `textInTransit`; the wait for it to publish ends after the
     /// host-publish ceiling unless a later note moved the deadline.
     var textInTransitDeadline: UInt64 = 0
+    /// Identifies the latest key's wait to show the rest of a suggestion held to its next word (see
+    /// `holdFollowingWordsWhileTyping`): a later key moves it.
+    var followingWordsRevealGeneration: UInt64 = 0
     /// A result whose text the field has not caught up with yet (`SuggestionPlacement.Fit.pending`),
     /// applied again when the host publishes.
     var parkedResult: (result: SuggestionResult, workID: UInt64)?

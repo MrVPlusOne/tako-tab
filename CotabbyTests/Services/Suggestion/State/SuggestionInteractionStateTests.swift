@@ -482,6 +482,40 @@ final class SuggestionInteractionStateTests: XCTestCase {
         XCTAssertEqual(rebased.remainingText, "omorrow.")
     }
 
+    /// While the user types fast, a suggestion installed offers only its next word; the one already on
+    /// screen keeps what it shows. A pause reveals the rest, and so does a Tab.
+    func test_holdingFollowingWordsShowsTheNextWordUntilARevealOrATab() throws {
+        let state = makeState()
+        let length = SuggestionLength(tokenLimit: 6)
+        let shown = state.startSession(
+            fullText: " see you soon", length: length, tokens: tokens([" see", " you", " soon"]),
+            liveContext: CotabbyTestFixtures.focusedInputContext(precedingText: "I will"), latency: 0
+        )
+        XCTAssertEqual(shown.remainingText, " see you soon")
+        state.holdFollowingWords()
+        XCTAssertEqual(state.activeSession?.remainingText, " see you soon", "nothing shown is taken back")
+
+        let next = state.install(ActiveSuggestionSession(
+            baseContext: CotabbyTestFixtures.focusedInputContext(precedingText: "We can"), fullText: " talk about it",
+            length: length, tokens: tokens([" talk", " about", " it"]), latency: 0
+        ))
+        XCTAssertEqual(next.remainingText, " talk")
+        XCTAssertEqual(state.revealFollowingWords()?.remainingText, " talk about it")
+        XCTAssertFalse(state.holdsFollowingWords)
+
+        state.holdFollowingWords()
+        let held = state.install(ActiveSuggestionSession(
+            baseContext: CotabbyTestFixtures.focusedInputContext(precedingText: "Let me"), fullText: " know soon",
+            length: length, tokens: tokens([" know", " soon"]), latency: 0
+        ))
+        XCTAssertEqual(held.remainingText, " know")
+        guard case let .advanced(afterTab) = state.commitAcceptedChunk(" know", session: held) else {
+            return XCTFail("the Tab should leave the rest of the suggestion")
+        }
+        XCTAssertEqual(afterTab.remainingText, " soon")
+        XCTAssertFalse(afterTab.showsNextWordOnly)
+    }
+
     /// A late or rewritten partial does not continue what is shown; a different suggestion starts over.
     func test_continuesShownTextRejectsShorterAndRewrittenText() {
         let state = makeState()

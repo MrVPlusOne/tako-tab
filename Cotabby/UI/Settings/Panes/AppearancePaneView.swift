@@ -42,6 +42,20 @@ struct AppearancePaneView: View {
                 }
                 .settingsItem(.streamWhileGenerating)
 
+                Toggle(
+                    isOn: suggestionSettings.binding(\.showsNextWordOnlyWhileTyping) {
+                        $0.setShowsNextWordOnlyWhileTyping($1)
+                    }
+                ) {
+                    SettingsRowLabel(
+                        title: "Only Show the Next Word While Typing Fast",
+                        description: "While you type quickly, show just the next word. The rest of the " +
+                            "suggestion appears when you pause or accept a word with Tab.",
+                        systemImage: "hare"
+                    )
+                }
+                .settingsItem(.nextWordOnlyWhileTyping)
+
                 Toggle(isOn: suggestionSettings.binding(\.fadeInSuggestions) { $0.setFadeInSuggestions($1) }) {
                     SettingsRowLabel(
                         title: "Fade In Suggestions",

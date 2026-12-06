@@ -48,6 +48,9 @@ struct SuggestionCompletionSettings: Equatable {
     var streamSuggestionsWhileGenerating: Bool
     /// Keeps an on-device request alive through matching typing, independently of partial display.
     var predictAheadWhileTyping: Bool
+    /// While the user types fast, the ghost offers only the next word; the rest shows once they pause
+    /// or take a word with Tab. Display only: generation is the same either way.
+    var showsNextWordOnlyWhileTyping: Bool = true
     var acceptanceGranularity: AcceptanceGranularity
 }
 
@@ -188,6 +191,7 @@ extension SuggestionSettingsData {
     var addSpaceAfterAccept: Bool { completion.addSpaceAfterAccept }
 
     var predictAheadWhileTyping: Bool { completion.predictAheadWhileTyping }
+    var showsNextWordOnlyWhileTyping: Bool { completion.showsNextWordOnlyWhileTyping }
 
     var streamSuggestionsWhileGenerating: Bool { completion.streamSuggestionsWhileGenerating }
 

@@ -156,6 +156,7 @@ struct SuggestionSettingsStore {
     private static let preferredEmojiGenderDefaultsKey = "cotabbyPreferredEmojiGender"
     private static let addSpaceAfterAcceptDefaultsKey = "cotabbyAddSpaceAfterAccept"
     private static let predictAheadWhileTypingDefaultsKey = "cotabbyPredictAheadWhileTyping"
+    private static let nextWordOnlyWhileTypingDefaultsKey = "cotabbyNextWordOnlyWhileTyping"
     private static let streamWhileGeneratingDefaultsKey = "cotabbyStreamSuggestionsWhileGenerating"
     private static let fadeInSuggestionsDefaultsKey = "cotabbyFadeInSuggestions"
     private static let ghostTextBoldDefaultsKey = "cotabbyGhostTextBold"
@@ -241,6 +242,7 @@ struct SuggestionSettingsStore {
         addSpaceAfterAcceptDefaultsKey,
         streamWhileGeneratingDefaultsKey,
         predictAheadWhileTypingDefaultsKey,
+        nextWordOnlyWhileTypingDefaultsKey,
         fadeInSuggestionsDefaultsKey,
         ghostTextBoldDefaultsKey,
         ghostTextItalicDefaultsKey,
@@ -537,6 +539,7 @@ struct SuggestionSettingsStore {
                 addSpaceAfterAccept: resolvedAddSpaceAfterAccept,
                 streamSuggestionsWhileGenerating: resolvedStreamSuggestionsWhileGenerating,
                 predictAheadWhileTyping: resolvedPredictAheadWhileTyping,
+                showsNextWordOnlyWhileTyping: bool(forKey: Self.nextWordOnlyWhileTypingDefaultsKey, default: true),
                 acceptanceGranularity: resolvedAcceptanceGranularity
             ),
             context: SuggestionContextSettings(
@@ -635,6 +638,7 @@ struct SuggestionSettingsStore {
         saveAddSpaceAfterAccept(data.addSpaceAfterAccept)
         saveStreamSuggestionsWhileGenerating(data.streamSuggestionsWhileGenerating)
         savePredictAheadWhileTyping(data.predictAheadWhileTyping)
+        saveShowsNextWordOnlyWhileTyping(data.showsNextWordOnlyWhileTyping)
         saveFadeInSuggestions(data.fadeInSuggestions)
         saveGhostTextBold(data.isGhostTextBold)
         saveGhostTextItalic(data.isGhostTextItalic)
@@ -964,6 +968,10 @@ struct SuggestionSettingsStore {
 
     func savePredictAheadWhileTyping(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.predictAheadWhileTypingDefaultsKey)
+    }
+
+    func saveShowsNextWordOnlyWhileTyping(_ enabled: Bool) {
+        userDefaults.set(enabled, forKey: Self.nextWordOnlyWhileTypingDefaultsKey)
     }
 
     func saveStreamSuggestionsWhileGenerating(_ enabled: Bool) {

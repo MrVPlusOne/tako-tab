@@ -215,18 +215,23 @@ final class GhostTypingScenario {
     /// Scales every wait (settling, timeouts) for a surface whose model answers faster than a real
     /// one; 1 for real models.
     private let timeScale: Double
+    /// How long after the last key the app shows more than the next word ("Only show the next word
+    /// while typing fast", `SuggestionCoordinator.typingPauseBeforeFollowingWords`); 0 when it does
+    /// not hold words back. A checkpoint reads the ghost only after it, as a person who pauses sees it.
+    private let fullGhostDelay: Double
     private var report = GhostTypingReport()
     private var lastKeyTime = 0.0
 
     init(
         surface: GhostTypingSurface, script: GhostTypingScript = .english, phraseLimit: Int? = nil,
-        typingInterval: Double = 0.09, timeScale: Double = 1
+        typingInterval: Double = 0.09, timeScale: Double = 1, fullGhostDelay: Double = 0
     ) {
         self.surface = surface
         self.script = script
         sentences = Array(script.sentences.prefix(phraseLimit ?? script.sentences.count))
         self.typingInterval = typingInterval
         self.timeScale = timeScale
+        self.fullGhostDelay = fullGhostDelay
     }
 
     func run() async -> GhostTypingReport {
@@ -302,6 +307,7 @@ final class GhostTypingScenario {
     /// end, and a word once shown never changes.
     private func checkpoint(_ label: String) async {
         let lastKey = lastKeyTime
+        if fullGhostDelay > 0 { await pause(max(0, lastKey + fullGhostDelay + 0.05 - now())) }
         let ghost = await settle()
         let shownSince = surface.presentations.filter { $0.time >= lastKey }.compactMap(\.text)
         // A presentation for the state before the last key can land after it; the next one then

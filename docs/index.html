@@ -118,7 +118,7 @@
 
     <p class="provenance" id="provenance">
       The people and messages on this page are made up. The suggestions are not: each grey word was written by
-      <span data-model-name>Gemma 4 E4B</span> running Tako Tab's own prompt and model code on a MacBook Pro, from the text in that window. The demo at the top plays them back at the speed they were measured, each streaming in word by word after the key that asked for it.
+      <span data-model-name>Gemma 4 E4B</span> running Tako Tab's own prompt and model code on a MacBook Pro, from the text in that window. The demo at the top plays them back at the speed they were measured, each streaming in after the key that asked for it. As in the app by default, while the writer keeps typing only the next word shows; the rest appears after a pause or a Tab.
     </p>
 
     <section class="section" id="context">
@@ -267,7 +267,7 @@
       </div>
       <div class="cards two">
         <div class="card"><h3>The screen is context</h3><p>Text around the field is read with on-device OCR, in English and Chinese, ordered so the lines nearest your field come last. It is read at typing pauses and never delays or retracts a suggestion.</p></div>
-        <div class="card"><h3>A window you walk through</h3><p>The ghost shows a fixed number of tokens ahead. Each word streams in as soon as it is decoded, and refills continue the model's own text, so they can never disagree with what you saw.</p></div>
+        <div class="card"><h3>A window you walk through</h3><p>The ghost shows a fixed number of tokens ahead, or just the next word while you type fast. Each word streams in as soon as it is decoded, and refills continue the model's own text, so they can never disagree with what you saw.</p></div>
         <div class="card"><h3>Punctuation that behaves</h3><p><kbd>Tab</kbd> never grabs the period at the end of a word; it leads the next piece instead. Typos and broken joins are caught before they show.</p></div>
         <div class="card"><h3>Measured on real typing</h3><p>Failed suggestions from the local log become an evaluation set for comparing models, prompts and screen budgets, and an end-to-end test types real sentences against the installed app.</p></div>
       </div>

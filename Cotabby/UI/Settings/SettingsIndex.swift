@@ -29,6 +29,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     // Appearance
     case suggestionDisplay
     case streamWhileGenerating
+    case nextWordOnlyWhileTyping
     case fadeInSuggestions
     case showFieldIndicator
     case showMenuBarIcon
@@ -122,6 +123,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         #endif
         case .suggestionDisplay: return "Suggestion Display"
         case .streamWhileGenerating: return "Stream Suggestions While Generating"
+        case .nextWordOnlyWhileTyping: return "Only Show the Next Word While Typing Fast"
         case .fadeInSuggestions: return "Fade In Suggestions"
         case .showFieldIndicator: return "Show Model Status"
         case .showMenuBarIcon: return "Show Tako Tab in Menu Bar"
@@ -205,6 +207,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         #endif
         case .suggestionDisplay: return "text.cursor"
         case .streamWhileGenerating: return "text.append"
+        case .nextWordOnlyWhileTyping: return "hare"
         case .fadeInSuggestions: return "sparkles"
         case .showFieldIndicator: return "dot.viewfinder"
         case .showMenuBarIcon: return "menubar.rectangle"
@@ -279,7 +282,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
              .allowMultiLine, .suggestWithinWords, .predictAheadWhileTyping,
              .inlineMacros, .onboarding, .resetAllSettings:
             return .general
-        case .suggestionDisplay, .streamWhileGenerating, .fadeInSuggestions, .showFieldIndicator,
+        case .suggestionDisplay, .streamWhileGenerating, .nextWordOnlyWhileTyping, .fadeInSuggestions, .showFieldIndicator,
              .showMenuBarIcon, .showKeyHint, .ghostTextColor, .ghostTextStyle, .tabAcceptSparks,
              .ghostTextOpacity:
             return .appearance
@@ -330,6 +333,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         #endif
         case .suggestionDisplay: return "Inline ghost text, popup card, or automatic per app."
         case .streamWhileGenerating: return "Reveal ghost text token by token as the model writes."
+        case .nextWordOnlyWhileTyping: return "Show just the next word while you type quickly; the rest appears when you pause."
         case .fadeInSuggestions: return "Fade new suggestions in smoothly instead of all at once."
         case .showFieldIndicator: return "Show whether Tako Tab is thinking or has nothing to suggest."
         case .showMenuBarIcon: return "Hide menu bar clutter while Tako Tab keeps running."
@@ -441,6 +445,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .suggestionDisplay:
             return ["inline", "popup", "ghost", "card", "display", "mirror", "auto",
                     "appearance", "style", "show suggestion", "rendering", "ui"]
+        case .nextWordOnlyWhileTyping:
+            return ["next word", "one word", "typing fast", "fast", "pause", "debounce", "distracting",
+                    "flicker", "calm", "while typing", "reveal", "rest of the suggestion"]
         case .streamWhileGenerating:
             return ["stream", "streaming", "live", "typewriter", "token", "incremental",
                     "progressive", "word by word", "character by character", "reveal",

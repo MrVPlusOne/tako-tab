@@ -34,6 +34,11 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     let latency: TimeInterval
     /// Where more of the suggestion comes from once its buffer runs out (see `SuggestionTail`).
     let tail: SuggestionTail
+    /// True while the user is typing fast: the ghost offers only the next word of its window, so a
+    /// suggestion answered again after every key does not stream its following words in over and
+    /// over (Jiayi, Dec 5). Set and cleared by `SuggestionInteractionState`; what is already shown
+    /// stays (`shownCharacterCount`).
+    let showsNextWordOnly: Bool
     /// `.continuation` for normal forward suggestions; `.correction(typoWord:)` when the session
     /// represents a typo fix. The acceptance path branches on this so corrections always commit the
     /// whole word and replace the typo rather than appending forward text.
@@ -50,6 +55,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         shownCharacterCount: Int? = nil,
         latency: TimeInterval,
         tail: SuggestionTail = .ended,
+        showsNextWordOnly: Bool = false,
         kind: SuggestionKind = .continuation
     ) {
         self.baseContext = baseContext
@@ -62,6 +68,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         self.shownCharacterCount = shownCharacterCount.map { min(max($0, 0), fullText.count) }
         self.latency = latency
         self.tail = tail
+        self.showsNextWordOnly = showsNextWordOnly
         self.kind = kind
     }
 
@@ -95,9 +102,10 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             isOpen = false
         }
         guard let length else { return availableText.droppingLeadingCharacters(consumedCharacterCount) }
-        let window = SuggestionWindow.visibleText(
+        var window = SuggestionWindow.visibleText(
             in: availableText, from: consumedCharacterCount, tokens: tokens, length: length, isOpen: isOpen
         )
+        if showsNextWordOnly, !kind.isCorrection { window = SuggestionUnits.next(in: window) }
         guard let shownCharacterCount, shownCharacterCount > consumedCharacterCount + window.count else { return window }
         return String(fullText.leadingCharacters(shownCharacterCount).dropFirst(consumedCharacterCount))
     }
@@ -146,6 +154,28 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             shownCharacterCount: max(shownCharacterCount ?? 0, count),
             latency: latency,
             tail: tail,
+            showsNextWordOnly: showsNextWordOnly,
+            kind: kind
+        )
+    }
+
+    /// The same session offering only its next word (`showsNextWordOnly`), or its whole window again.
+    /// It keeps its floor (`shownCharacterCount`) but sets none: for a session already on screen, the
+    /// caller keeps what it shows with `showing(atLeast:)` first.
+    func showingNextWordOnly(_ nextWordOnly: Bool) -> ActiveSuggestionSession {
+        guard nextWordOnly != showsNextWordOnly else { return self }
+        return ActiveSuggestionSession(
+            baseContext: baseContext,
+            fullText: fullText,
+            initialVisibleCharacterCount: initialVisibleCharacterCount,
+            length: length,
+            tokens: tokens,
+            isOpen: isOpen,
+            consumedCharacterCount: consumedCharacterCount,
+            shownCharacterCount: shownCharacterCount,
+            latency: latency,
+            tail: tail,
+            showsNextWordOnly: nextWordOnly,
             kind: kind
         )
     }
@@ -170,6 +200,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             shownCharacterCount: shownEnd,
             latency: latency,
             tail: tail,
+            showsNextWordOnly: showsNextWordOnly,
             kind: kind
         )
     }
@@ -195,6 +226,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             shownCharacterCount: shownEnd,
             latency: latency,
             tail: tail ?? self.tail,
+            showsNextWordOnly: showsNextWordOnly,
             kind: kind
         )
     }

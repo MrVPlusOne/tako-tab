@@ -15,6 +15,9 @@
 
   const data = window.TAKO_EXAMPLES;
   const LETTER = /[\p{L}\p{N}]/u;
+  // How long after the last key Tako Tab shows more than the next word of a suggestion
+  // (`SuggestionCoordinator.typingPauseBeforeFollowingWords`).
+  const PAUSE_MS = 350;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Which moments the page shows, named by the text typed so far. `context`: where each scenario's
@@ -288,6 +291,10 @@
    * measured 28 ms to the first word of Gemma 4 E4B's 149 ms decodes (p50, Jiayi's prompts). A key
    * that matches the ghost types through it and the ghost stays; any other key retires it.
    *
+   * While keys keep coming, the ghost shows only its next word ("Only show the next word while
+   * typing fast", on by default): the rest appears once the writer pauses for `PAUSE_MS`, as Tako
+   * Tab's `typingPauseBeforeFollowingWords`, or takes a word with Tab. A word once shown stays.
+   *
    * The writer types at a quick human pace and takes a shown word with Tab when `tabs(unit)` says
    * so, 180-220 ms after it is on screen and 150-205 ms after another Tab (reaction times from
    * Jiayi's completion log). Returns one frame per visible change, stamped with its time `at`.
@@ -301,23 +308,40 @@
     let i = 0;
     let session = null;
     let last = null;
+    // The last typed key while the ghost is held to its next word, or null once it is not.
+    let heldSince = null;
 
-    // The pool offsets at which each streamed word is complete, and when.
+    // The pool offset the ghost shows to at `at`: the streamed words decoded by then, only the next
+    // one while the writer is typing fast, and never less than it showed.
     const visibleEnd = (at) => {
       if (!session) return 0;
       const done = session.stream.filter(([, when]) => when <= at);
-      return done.length === session.stream.length ? session.end : done.length ? done[done.length - 1][0] : session.start;
+      let end = done.length === session.stream.length ? session.end : done.length ? done[done.length - 1][0] : session.start;
+      if (heldSince !== null && at < heldSince + PAUSE_MS) {
+        end = Math.min(end, session.start + nextUnit(session.pool.slice(session.start, session.end)).length);
+      }
+      return Math.max(end, Math.min(session.shown || 0, session.end), session.start);
     };
     const shownAt = (offset) => (session.stream.find(([end]) => end >= offset) || [0, 0])[1];
     const push = (at, action, extra) => {
-      const ghost = session ? session.pool.slice(session.start, Math.max(session.start, visibleEnd(at))) : "";
+      const end = visibleEnd(at);
+      if (session) session.shown = Math.max(session.shown || 0, end);
+      const ghost = session ? session.pool.slice(session.start, end) : "";
+      const previous = frames[frames.length - 1];
+      // A word decoded while the ghost is held to its next word changes nothing on screen.
+      if (action === "stream" && previous && previous.ghost === ghost && previous.typed === ref.slice(0, i)) return;
       frames.push(Object.assign({ at, action, typed: ref.slice(0, i), ghost }, extra));
     };
-    // Shows streamed words that arrive before `at`.
+    // Shows streamed words that arrive before `at`, and the rest of the ghost once the writer has
+    // paused for `PAUSE_MS`.
     const advance = (at) => {
+      const revealAt = heldSince === null ? Infinity : heldSince + PAUSE_MS;
       if (session) {
-        for (const [end, when] of session.stream) if (when > t && when <= at && end > session.start) push(when, "stream");
+        const events = session.stream.filter(([end, when]) => when > t && when <= at && end > session.start).map(([, when]) => when);
+        if (revealAt > t && revealAt <= at) events.push(revealAt);
+        for (const when of events.sort((a, b) => a - b)) push(when, when === revealAt ? "reveal" : "stream");
       }
+      if (revealAt <= at) heldSince = null;
       t = at;
     };
     const ask = (at) => {
@@ -348,6 +372,7 @@
         advance(at);
         i += unit.length;
         session.start += unit.length;
+        heldSince = null;
         push(at, "tab", { text: unit });
         last = "tab";
         used(at);
@@ -359,6 +384,7 @@
       advance(at);
       i += 1;
       last = "key";
+      heldSince = at;
       if (session && session.pool[session.start] === ch) {
         session.start += 1;
         push(at, "through", { key: ch });

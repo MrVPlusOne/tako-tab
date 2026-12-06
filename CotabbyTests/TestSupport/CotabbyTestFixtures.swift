@@ -288,6 +288,9 @@ enum CotabbyTestFixtures {
         addSpaceAfterAccept: Bool = false,
         streamSuggestionsWhileGenerating: Bool = false,
         predictAheadWhileTyping: Bool = true,
+        // Off unlike the app, so a test reads the whole window right after a key; tests of the
+        // next-word hold turn it on.
+        showsNextWordOnlyWhileTyping: Bool = false,
         isFastModeEnabled: Bool = false,
         mirrorPreference: MirrorPreference = .auto,
         acceptanceGranularity: AcceptanceGranularity = .word,
@@ -319,6 +322,7 @@ enum CotabbyTestFixtures {
             addSpaceAfterAccept: addSpaceAfterAccept,
             streamSuggestionsWhileGenerating: streamSuggestionsWhileGenerating,
             predictAheadWhileTyping: predictAheadWhileTyping,
+            showsNextWordOnlyWhileTyping: showsNextWordOnlyWhileTyping,
             isFastModeEnabled: isFastModeEnabled,
             mirrorPreference: mirrorPreference,
             acceptanceGranularity: acceptanceGranularity,

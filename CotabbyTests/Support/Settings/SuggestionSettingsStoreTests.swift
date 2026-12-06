@@ -16,6 +16,18 @@ final class SuggestionSettingsStoreTests: XCTestCase {
     // @MainActor test blocks the main actor while the host app is still doing its own main-actor
     // startup, which can crash the native runtime. Yielding cooperatively avoids that.
 
+    func test_nextWordOnlyWhileTypingIsOnByDefaultAndKeepsTheUserChoice() async {
+        let defaults = IsolatedUserDefaults.make()
+        let store = SuggestionSettingsStore(userDefaults: defaults)
+        XCTAssertTrue(store.load(configuration: .standard).showsNextWordOnlyWhileTyping)
+
+        store.saveShowsNextWordOnlyWhileTyping(false)
+        XCTAssertFalse(store.load(configuration: .standard).showsNextWordOnlyWhileTyping)
+        XCTAssertEqual(defaults.object(forKey: "cotabbyNextWordOnlyWhileTyping") as? Bool, false)
+
+        XCTAssertTrue(store.resetToDefaults(configuration: .standard).showsNextWordOnlyWhileTyping)
+    }
+
     func test_predictAheadPreservesDefaultUserChoiceAndReset() async {
         let defaults = IsolatedUserDefaults.make()
         let store = SuggestionSettingsStore(userDefaults: defaults)

@@ -329,6 +329,7 @@ extension SuggestionCoordinator {
     private func noteInput(_ event: CapturedInputEvent) {
         noteTextInTransit(for: event)
         if Self.isTypingKeystroke(event) { qualityMetricsStore.recordKeystroke() }
+        if event.kind == .textMutation { holdFollowingWordsWhileTyping() }
         guard let raw = focusModel.snapshot.context else { return }
         if event.kind == .textMutation {
             let context = interactionState.materializeContext(from: raw)
@@ -397,6 +398,38 @@ extension SuggestionCoordinator {
             self.textInTransit.forget()
             self.replayParkedResultIfPublished()
         }
+    }
+
+    /// How long the user must stop typing before a suggestion shows more than its next word. Jiayi's
+    /// keystrokes (Dec 5, 647 suggestions replaced by typing in the completion log, key to key
+    /// estimated as first-word latency plus time on screen) peak at 150-200 ms and thin out past
+    /// 350 ms: twice the usual interval, so keys within a burst keep the hold and a real pause ends it.
+    static let typingPauseBeforeFollowingWords = 350
+
+    /// With "Only show the next word while typing fast" on, a typed key holds every suggestion to its
+    /// next word (`SuggestionInteractionState.holdFollowingWords`) until the user stops typing for
+    /// `typingPauseBeforeFollowingWords`, or a Tab takes a word. Generation is unchanged: only what
+    /// the ghost offers is held back, so a suggestion answered again after every key does not stream
+    /// its following words in over and over (Jiayi, Dec 5).
+    private func holdFollowingWordsWhileTyping() {
+        followingWordsRevealGeneration &+= 1
+        guard settingsSnapshot.showsNextWordOnlyWhileTyping else {
+            if interactionState.holdsFollowingWords { revealFollowingWords() }
+            return
+        }
+        interactionState.holdFollowingWords()
+        let generation = followingWordsRevealGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Self.typingPauseBeforeFollowingWords)) { [weak self] in
+            guard let self, self.followingWordsRevealGeneration == generation else { return }
+            self.revealFollowingWords()
+        }
+    }
+
+    /// The user paused: the suggestion on screen shows its whole window again, drawn where its caret
+    /// is the way a refill's grown suggestion is.
+    func revealFollowingWords() {
+        guard interactionState.revealFollowingWords() != nil else { return }
+        reconcileActiveSession(with: focusModel.snapshot)
     }
 
     /// Whether `event` types the next letters of the suggestion on screen (English typed into it

@@ -222,6 +222,26 @@ final class ActiveSuggestionSessionTests: XCTestCase {
         XCTAssertEqual(refilled.advancing(by: 4).remainingText, " tomorrow.")
     }
 
+    /// While the user types fast the ghost offers only its next word; typing through it offers the
+    /// following one, and showing the whole window again keeps what was shown.
+    func test_activeSuggestionSession_nextWordOnlyOffersOneWordAndKeepsWhatWasShown() {
+        let session = ActiveSuggestionSession(
+            baseContext: CotabbyTestFixtures.focusedInputContext(),
+            fullText: " see you tomorrow",
+            length: SuggestionLength(tokenLimit: 6),
+            tokens: [unit(4), unit(4), unit(9)],
+            latency: 0,
+            showsNextWordOnly: true
+        )
+        XCTAssertEqual(session.remainingText, " see")
+        XCTAssertEqual(session.advancing(by: 4).remainingText, " you")
+        XCTAssertEqual(session.showingNextWordOnly(false).remainingText, " see you tomorrow")
+
+        let shown = session.showingNextWordOnly(false)
+        XCTAssertEqual(shown.showing(atLeast: shown.shownEnd).showingNextWordOnly(true).remainingText, " see you tomorrow",
+                       "holding a ghost already on screen takes back none of it")
+    }
+
     private func unit(_ characterCount: Int) -> SuggestionToken {
         SuggestionToken(characterCount: characterCount)
     }

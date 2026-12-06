@@ -166,6 +166,10 @@ and cohesive mutable sub-state to smaller boundaries:
   what it showed (wherever the caret is), and grows through `update`/`append`. A session carries
   its `SuggestionTail`: where more of it comes from (its stream, its decode for a refill, or the
   words prepared after a history phrase), so "is more on its way" is a question about the session.
+  While the user types fast ("Only show the next word while typing fast", on by default), every
+  session installed offers only its next word (`ActiveSuggestionSession.showsNextWordOnly`); the
+  rest shows once they stop typing for `typingPauseBeforeFollowingWords` (350 ms) or take a word
+  with Tab. Generation is unchanged and nothing shown is taken back.
 - [SuggestionUnits.swift](Cotabby/Support/Suggestion/SuggestionUnits.swift): what a word is, for every
   rule: the unit one Tab takes, the window adds and the underline marks, and which scripts are
   written without spaces.

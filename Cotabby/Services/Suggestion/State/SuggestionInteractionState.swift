@@ -20,6 +20,11 @@ final class SuggestionInteractionState {
 
     private var tracked: TrackedSession?
 
+    /// True while the user is typing fast and "Only show the next word while typing fast" is on:
+    /// every session installed offers only its next word (`ActiveSuggestionSession.showsNextWordOnly`)
+    /// until the coordinator reveals the rest after a pause, or a Tab does.
+    private(set) var holdsFollowingWords = false
+
     var activeSession: ActiveSuggestionSession? {
         tracked?.session
     }
@@ -90,8 +95,10 @@ final class SuggestionInteractionState {
     /// arrives ("tomorrow." before ". I'll", "<http" before "://…"), and without this the ghost
     /// dropped its end. The publication lag carries over when the anchor and typed position are
     /// unchanged; it was measured for exactly that session.
+    /// While `holdsFollowingWords`, the session offers only its next word, on top of what was shown.
     @discardableResult
     func install(_ session: ActiveSuggestionSession) -> ActiveSuggestionSession {
+        let session = session.showingNextWordOnly(holdsFollowingWords)
         guard let previous = tracked?.session, let shownEnd = shownEnd(of: previous, continuedBy: session) else {
             tracked = TrackedSession(session: session, lag: .settled)
             return session
@@ -101,6 +108,26 @@ final class SuggestionInteractionState {
             && previous.consumedCharacterCount == session.consumedCharacterCount
         tracked = TrackedSession(session: installed, lag: keepsLag ? publicationLag : .settled)
         return installed
+    }
+
+    /// The user typed: until `revealFollowingWords`, suggestions offer only their next word. The one
+    /// on screen keeps what it shows and stops growing past it.
+    func holdFollowingWords() {
+        holdsFollowingWords = true
+        guard let tracked, !tracked.session.showsNextWordOnly else { return }
+        let session = tracked.session
+        self.tracked?.session = session.showing(atLeast: session.shownEnd).showingNextWordOnly(true)
+    }
+
+    /// The user paused or accepted a word: the suggestion offers its whole window again. Returns the
+    /// active session when that shows more than it did.
+    @discardableResult
+    func revealFollowingWords() -> ActiveSuggestionSession? {
+        holdsFollowingWords = false
+        guard let held = tracked?.session, held.showsNextWordOnly else { return nil }
+        let revealed = held.showingNextWordOnly(false)
+        tracked?.session = revealed
+        return revealed.remainingText == held.remainingText ? nil : revealed
     }
 
     /// True when `session` keeps every word on screen: nothing is shown in its writing session, or
@@ -331,7 +358,9 @@ final class SuggestionInteractionState {
         session: ActiveSuggestionSession,
         keepingExhausted: Bool = false
     ) -> SuggestionAcceptedChunkProgress {
-        let advancedSession = session.advancing(by: acceptedChunk.count)
+        // Taking a word with Tab shows the rest of the suggestion, however fast the user was typing.
+        holdsFollowingWords = false
+        let advancedSession = session.advancing(by: acceptedChunk.count).showingNextWordOnly(false)
 
         if advancedSession.isExhausted, !keepingExhausted {
             tracked = nil

@@ -51,7 +51,8 @@ final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
                 suggestionTokenLimit: environment["COTABBY_GHOST_E2E_TOKEN_LIMIT"].flatMap(Int.init) ?? 6,
                 debounceMilliseconds: 20,
                 streamSuggestionsWhileGenerating: environment["COTABBY_GHOST_E2E_STREAM"] == "1",
-                predictAheadWhileTyping: true
+                predictAheadWhileTyping: true,
+                showsNextWordOnlyWhileTyping: true
             ),
             // The app answers from typing history before the model, as it does in the user's app.
             generationEngine: TypingHistoryPhraseEngine(wrapping: engine, history: ScenarioHistory(), engineKind: { .llamaOpenSource })
@@ -62,7 +63,8 @@ final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
         let phraseLimit = environment["COTABBY_GHOST_E2E_PHRASES"].flatMap(Int.init)
         let typingInterval = environment["COTABBY_GHOST_E2E_KEY_MS"].flatMap(Double.init).map { $0 / 1000 } ?? 0.09
         let report = await GhostTypingScenario(
-            surface: field, script: script, phraseLimit: phraseLimit, typingInterval: typingInterval
+            surface: field, script: script, phraseLimit: phraseLimit, typingInterval: typingInterval,
+            fullGhostDelay: Double(SuggestionCoordinator.typingPauseBeforeFollowingWords) / 1000
         ).run()
         rig.coordinator.stop()
 

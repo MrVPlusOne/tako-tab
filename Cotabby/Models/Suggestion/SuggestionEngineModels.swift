@@ -152,6 +152,9 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     let streamSuggestionsWhileGenerating: Bool
     /// Authorizes retaining local generation across matching input; presentation is separate.
     let predictAheadWhileTyping: Bool
+    /// While the user types fast, suggestions offer only their next word until a pause or a Tab
+    /// (`SuggestionInteractionState.holdFollowingWords`). Display only.
+    let showsNextWordOnlyWhileTyping: Bool
     /// When true, the screenshot/OCR visual-context pipeline is skipped entirely for lower-latency
     /// suggestions. Defaults to false. Only affects visual context — predictions still run.
     let isFastModeEnabled: Bool

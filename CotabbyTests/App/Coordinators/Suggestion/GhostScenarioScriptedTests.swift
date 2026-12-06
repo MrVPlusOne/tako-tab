@@ -45,14 +45,16 @@ final class GhostScenarioScriptedTests: SuggestionCoordinatorRigTestCase {
                 suggestionTokenLimit: 8,
                 debounceMilliseconds: 20,
                 streamSuggestionsWhileGenerating: streaming,
-                predictAheadWhileTyping: true
+                predictAheadWhileTyping: true,
+                showsNextWordOnlyWhileTyping: true
             ),
             generationEngine: LlamaSuggestionEngine(runtimeManager: runtime)
         ))
         if script.usesInputMethod { rig.coordinator.composingInputSourceProvider = { true } }
         let field = SimulatedGhostField(rig: rig, text: script.prefill, reportsMarkedText: script.reportsMarkedText)
         let report = await GhostTypingScenario(
-            surface: field, script: script, phraseLimit: phrases, typingInterval: 0.03, timeScale: 0.5
+            surface: field, script: script, phraseLimit: phrases, typingInterval: 0.03, timeScale: 0.5,
+            fullGhostDelay: Double(SuggestionCoordinator.typingPauseBeforeFollowingWords) / 1000
         ).run()
         rig.coordinator.stop()
         guard !report.passed else { return }
