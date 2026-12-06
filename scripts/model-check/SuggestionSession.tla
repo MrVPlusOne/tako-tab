@@ -72,8 +72,10 @@ CONSTANTS
     FixImeSpace,       \* Space that picks a candidate is not a typed space for the ghost
     FixReleaseAwait,   \* the end of a marked-text hold waits for keys still in transit
     FixHoldBlocksPresent, \* no path shows a ghost during a marked-text hold (refills included)
-    ContentPlacement   \* one rule decides where a result fits, by its text and the keys still in
+    ContentPlacement,  \* one rule decides where a result fits, by its text and the keys still in
                        \* transit (SuggestionPlacement, TextInTransit); replaces the speculative bet
+    PlainReturns       \* the user may press Return outside a composition: it sends the text or
+                       \* does nothing, and does not dismiss the suggestion
 
 VARIABLES
     field,   \* the field's text before the caret as the user sees it
@@ -406,7 +408,9 @@ CancelWork(k) ==
 \* TextInTransit: the texts the field will pass through as the keys and inserts the event tap
 \* saw publish (`path`, the first being what it read when they began), and the edits queued
 \* behind one whose result no key tells (Return, a candidate), replayed once the field shows it.
-\* An edit is [k: "ins", t: text], [k: "del"] (a Backspace with nothing selected) or [k: "unk"].
+\* An edit is [k: "ins", t: text], [k: "del"] (a Backspace with nothing selected), [k: "unk"], or
+\* [k: "ret"] (Return: unknown too, and the suggestion on screen stays through it).
+IsUnk(e) == e.k \in {"unk", "ret"}
 NoTit == [path |-> <<>>, queued |-> <<>>]
 \* Where `live` is on `path`: equal to an entry, or between it and the next. 0 when not on it.
 TitPos(live, path) ==
@@ -430,21 +434,22 @@ TitNoteEdit(t, e, pub) ==
     IF e.k = "ins" /\ e.t = <<>> THEN t
     ELSE IF t.queued # <<>> THEN [t EXCEPT !.queued = Append(@, e)]
     ELSE LET p == IF t.path = <<>> \/ TitPos(pub, t.path) = 0 THEN <<pub>> ELSE t.path
-         IN IF e.k = "unk" THEN [path |-> p, queued |-> <<e>>]
+         IN IF IsUnk(e) THEN [path |-> p, queued |-> <<e>>]
             ELSE IF ApplyEdit(e, p[Len(p)]) = NoText THEN NoTit
             ELSE [path |-> Append(p, ApplyEdit(e, p[Len(p)])), queued |-> <<>>]
 TitNote(t, text, pub) == TitNoteEdit(t, [k |-> "ins", t |-> text], pub)
 TitDelete(t, pub) == TitNoteEdit(t, [k |-> "del", t |-> <<>>], pub)
 TitUnknown(t, pub) == TitNoteEdit(t, [k |-> "unk", t |-> <<>>], pub)
+TitReturn(t, pub) == TitNoteEdit(t, [k |-> "ret", t |-> <<>>], pub)
 \* TextInTransit.observe: the host published `live`.
 TitObserve(t, live) ==
     IF t.path = <<>> THEN t
     ELSE LET i == TitPos(live, t.path) IN
          IF i # 0 THEN [t EXCEPT !.path = <<live>> \o Drop(@, i)]
-         ELSE IF t.queued = <<>> \/ Head(t.queued).k # "unk" THEN NoTit
+         ELSE IF t.queued = <<>> \/ ~IsUnk(Head(t.queued)) THEN NoTit
          ELSE LET rest == Tail(t.queued)
-                  n == CHOOSE m \in 0..Len(rest) : (\A j \in 1..m : rest[j].k # "unk")
-                                                  /\ (m = Len(rest) \/ rest[m + 1].k = "unk")
+                  n == CHOOSE m \in 0..Len(rest) : (\A j \in 1..m : ~IsUnk(rest[j]))
+                                                  /\ (m = Len(rest) \/ IsUnk(rest[m + 1]))
                   known == SubSeq(rest, 1, n)
                   shown == CHOOSE m \in 0..n :
                              LET ap == AppendedBy(SubSeq(known, 1, m), <<>>)
@@ -785,6 +790,11 @@ AcceptWord(k, live) ==
 
 Note(h, viol) == IF h.viol = "none" /\ viol # "none" THEN [h EXCEPT !.viol = viol] ELSE h
 
+\* TextInTransit.awaitsReturn: a Return's effect on the text has not shown yet.
+AwaitsReturn(t) == \E i \in 1..Len(t.queued) : t.queued[i].k = "ret"
+\* isReturnInTransit, for the field reading `live`.
+ReturnInTransit(k, live) == AwaitsReturn(TitObserve(k.tit, live))
+
 \* Ends an asynchronous action: a queued accept that became due runs now.
 \* The field changes to `f` (typing, an insert): the host publishes it later.
 EditM(f, marked, comp) ==
@@ -817,7 +827,7 @@ KeyEvent(ch) ==
            kept == t2.on                                          \* retainTypingPrediction
            kr == IF kept THEN SchedulePoll([k EXCEPT !.typ = t2, !.rendered = NoText], ax) ELSE k
        IN IF s.on
-          THEN IF PredictedRemaining(s) # <<>> /\ PredictedRemaining(s)[1] = ch
+          THEN IF PredictedRemaining(s) # <<>> /\ PredictedRemaining(s)[1] = ch /\ ~ReturnInTransit(k, ax)
                THEN \* advanceActiveSessionIfTypedCharactersMatch
                     LET adv == Advancing(s, 1)
                         k1 == [kr EXCEPT !.sess = adv, !.lag = AfterTypedAdvance(k.lag, s, adv)]
@@ -915,6 +925,26 @@ ImePick ==
                                                !.tit = TitUnknown(c.tit, ax)]), ax)
        ELSE KeyEvent(" ")
 
+\* Return outside a composition (handleInputEvent for a returnKey). It does not dismiss the
+\* suggestion: what it does to the text is unknown to the event tap (noteTextInTransit records an
+\* unknown edit) and is left to the publish, which reconciles the session against the field. In
+\* the field it sends the text, which empties the field, or does nothing (a single-line field, or a
+\* key another app's UI took, as the screenshot toolbar does).
+\* With no session, the request in flight was built for the text before Return and is cancelled
+\* (schedulePredictionForInputWithoutSession); a session's own tail keeps going, and an earlier
+\* key's publish poll is retired: the publish of Return's result reconciles the session.
+PlainReturn ==
+    /\ PlainReturns
+    /\ hist.typed < MaxTyped
+    /\ ime.comp = <<>>
+    /\ UNCHANGED ax
+    /\ LET k == [c EXCEPT !.armed = FALSE, !.queued = FALSE, !.tit = TitReturn(c.tit, ax)]
+       IN c' = IF k.sess.on THEN [k EXCEPT !.poll = NoPoll] ELSE [CancelWork(k) EXCEPT !.phase = "idle"]
+    /\ hist' = [hist EXCEPT !.typed = @ + 1, !.last = "return"]
+    /\ \/ UNCHANGED <<field, pend, ime>>
+       \/ field # <<>> /\ Edit(<<>>)
+
+
 \* The user deletes the last character (a text mutation with no characters): the session
 \* cannot advance, so it is invalidated; no speculation (no character to speculate on).
 Backspace ==
@@ -934,7 +964,12 @@ Tab ==
     /\ hist.tabs < MaxTabs
     /\ ime.comp = <<>>                 \* the input method takes keys while it composes
     /\ UNCHANGED ax
-    /\ IF ~c.ov.vis /\ ~c.armed
+    /\ IF ReturnInTransit(c, ax)
+       THEN \* acceptSuggestion hands it to the host: it is meant for what Return left
+            /\ c' = PassThrough(c)
+            /\ UNCHANGED <<field, pend, ime>>
+            /\ hist' = [hist EXCEPT !.tabs = @ + 1, !.hostTabs = @ + 1, !.last = "tab"]
+       ELSE IF ~c.ov.vis /\ ~c.armed
        THEN /\ c' = IF c.sess.on THEN Invalidate(c) ELSE c
             /\ UNCHANGED <<field, pend, ime>>
             /\ hist' = [hist EXCEPT !.tabs = @ + 1, !.hostTabs = @ + 1, !.last = "tab",
@@ -954,7 +989,9 @@ Publish ==
          /\ ax' = pend[n]
          /\ pend' = Drop(pend, n)
          /\ ime' = [ime EXCEPT !.axm = ime.pendm[n], !.pendm = Drop(ime.pendm, n)]
-         /\ LET c0 == [c EXCEPT !.tit = TitObserve(c.tit, pend[n])] IN
+         /\ LET t0 == TitObserve(c.tit, pend[n])
+                retShown == AwaitsReturn(c.tit) /\ ~AwaitsReturn(t0)   \* this publish shows what Return did
+                c0 == [c EXCEPT !.tit = t0, !.lag = IF retShown THEN Settled ELSE c.lag] IN
             c' = IF HostReportsMarked /\ ime.pendm[n]
                  THEN Hold(c0)                         \* updateHostMarkedTextHold
                  ELSE LET k1 == IF ~c0.hold THEN c0
@@ -991,6 +1028,13 @@ WindowExpires ==
 Req(k) == IF k.dec.on THEN k.dec.anchor ELSE IF k.parked.on THEN k.parked.anchor ELSE NoText
 Covers(k) == Req(k) # NoText /\ Fit(<<>>, Req(k), ax, Target(k.tit, ax)) = [k |-> "fits", n |-> 0]
 
+\* giveUpOnTextInTransit: stop waiting for what is in transit. A Return among it that never
+\* showed leaves the field as it reads now as Return's answer: the session is judged against it
+\* with no lag excused.
+GiveUpOnTransit(k) ==
+    LET k0 == [k EXCEPT !.tit = NoTit]
+    IN IF AwaitsReturn(k.tit) /\ k.sess.on THEN ReconcileActive([k0 EXCEPT !.lag = Settled], ax) ELSE k0
+
 \* pollForHostPublish: once the snapshot moved past the baseline, schedule; at the ceiling
 \* (nothing published), schedule anyway.
 PollTick ==
@@ -998,8 +1042,8 @@ PollTick ==
     /\ SlowHost \/ (ax # c.poll.base /\ ~(ContentPlacement /\ InTransit(c.tit, ax))) \/ pend = <<>>
     /\ FixPollBaseline => pend = <<>>
     /\ LET published == ax # c.poll.base /\ ~(ContentPlacement /\ InTransit(c.tit, ax))
-           k == [c EXCEPT !.poll = NoPoll,
-                          !.tit = IF published THEN c.tit ELSE NoTit]   \* the ceiling gives up on it
+           k == IF published THEN [c EXCEPT !.poll = NoPoll]
+                ELSE GiveUpOnTransit([c EXCEPT !.poll = NoPoll])   \* the ceiling gives up on it
            t == k.typ
        IN IF t.on /\ t.typed # <<>> /\ TypAccepts(t, ax)
           THEN \* keepTypingPredictionAfterHostPublish: replay the latest partial at the new caret
@@ -1291,7 +1335,7 @@ TypExpires ==
 TransitCeiling ==
     /\ ContentPlacement /\ InTransit(c.tit, ax)
     /\ pend = <<>> \/ SlowHost                \* the host is given its ceiling to publish
-    /\ c' = [c EXCEPT !.tit = NoTit]
+    /\ c' = GiveUpOnTransit(c)
     /\ UNCHANGED <<field, ax, pend, ime, hist>>
 
 \* replayParkedResultIfPublished: once nothing is in transit, a parked result is applied again.
@@ -1331,6 +1375,7 @@ Next ==
     \/ \E ch \in TypeChars : ImeKey(ch)
     \/ ImeEnter
     \/ ImePick
+    \/ PlainReturn
     \/ Backspace
     \/ Tab
     \/ Publish
@@ -1368,8 +1413,9 @@ NoShrink == c.shrunk = <<>>
 \* A suggestion the user is still following is never dropped because a snapshot lags.
 NoFalseDrop == c.dropped = <<>>
 
-\* The ghost is drawn at the user's caret.
-GhostAtCaret == c.ov.vis => c.ov.anchor = field
+\* The ghost is drawn at the user's caret. Until the host publishes what a Return did, the ghost
+\* stays where it was (Jiayi, Dec 5: only Escape dismisses), so that stretch is exempt.
+GhostAtCaret == c.ov.vis => (c.ov.anchor = field \/ ReturnInTransit(c, ax))
 
 \* The ghost shows the session's current offer.
 GhostIsOffer == c.ov.vis => (c.sess.on /\ c.ov.text = Rem(c.sess))

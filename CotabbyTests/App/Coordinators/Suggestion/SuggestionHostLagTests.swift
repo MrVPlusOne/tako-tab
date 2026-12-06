@@ -417,7 +417,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
             precedingText: "我们明天ok", hostMarkedTextRange: NSRange(location: 4, length: 2)
         ))
-        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .returnKey, keyCode: 36))
         _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " "))
         rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "我们明天ok"))
         try? await Task.sleep(nanoseconds: 100_000_000)
@@ -451,7 +451,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
             SuggestionResult(generation: request.generation, rawText: "review", text: "review", latency: 0.01, spacingIsExact: true)
         }
         type("ok", into: rig)
-        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .returnKey, keyCode: 36))
         _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " "))
         rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
             precedingText: "我们明天ok", hostMarkedTextRange: NSRange(location: 4, length: 2)

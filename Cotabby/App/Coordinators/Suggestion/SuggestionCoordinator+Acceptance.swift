@@ -97,6 +97,10 @@ extension SuggestionCoordinator {
             return passTabThrough(reason: snapshot.capability.summary)
         }
 
+        if isReturnInTransit {
+            return passTabThrough(reason: "Tab left to the host: the field has not shown what Return did yet")
+        }
+
         // Enforce visual-context expiry even if its timer was delayed by a busy main run loop.
         // The invalidation callback retires any visible suggestion based on that old excerpt.
         _ = visualContextCoordinator.excerpt(for: FocusedInputContext(snapshot: rawContext, generation: 0))

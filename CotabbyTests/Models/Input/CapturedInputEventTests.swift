@@ -13,6 +13,7 @@ final class CapturedInputEventTests: XCTestCase {
             (.navigation, false, true),
             (.shortcutMutation, true, true),
             (.dismissal, false, true),
+            (.returnKey, false, false),
             (.other, false, false)
         ]
 

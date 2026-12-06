@@ -12,8 +12,12 @@ import ApplicationServices
 /// distributed notification). Then it presses Tab once and captures again, so the ghost is seen
 /// both before and after the first word is taken. The field is cleared with
 /// Command-A and Delete before each phrase and at the end; Return is never pressed, so nothing is
-/// sent. Every keystroke first checks that the target app is still in front, so a click elsewhere
-/// stops the run instead of typing into another app.
+/// sent unless a system shortcut below asks for it. Every keystroke first checks that the target
+/// app is still in front, so a click elsewhere stops the run instead of typing into another app.
+///
+/// With system shortcuts (`GHOST_SNAPSHOT_SYSTEM_KEYS`, such as a screenshot key), they are pressed
+/// once the ghost settles, before Cotabby's own capture, and the run log records what the ghost did
+/// meanwhile: a screenshot shortcut must leave it on screen.
 @MainActor
 final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
     struct Configuration {
@@ -30,6 +34,9 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
         /// Text typed first and left after the caret (the caret is moved back before it), so each
         /// phrase is typed mid-line and Cotabby shows its card instead of the inline ghost.
         let trailing: String?
+        /// Shortcuts pressed in turn once each phrase's ghost settles, such as `ctrl-cmd-shift-3`
+        /// (the screen to the clipboard) or `ctrl-opt-cmd-shift-p,return`; comma-separated.
+        let systemKeys: [String]
 
         init?(environment: [String: String]) {
             guard let target = environment["GHOST_SNAPSHOT_TARGET"], let phrases = environment["GHOST_SNAPSHOT_PHRASES"],
@@ -43,6 +50,7 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
             fieldHint = environment["GHOST_SNAPSHOT_FIELD_HINT"]
             closeTitle = environment["GHOST_SNAPSHOT_CLOSE_TITLE"]
             trailing = environment["GHOST_SNAPSHOT_TRAILING"].flatMap { $0.isEmpty ? nil : $0 }
+            systemKeys = (environment["GHOST_SNAPSHOT_SYSTEM_KEYS"] ?? "").split(separator: ",").map(String.init)
         }
     }
 
@@ -54,6 +62,8 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
     /// The ghost's latest presented text (nil while hidden) and when the trace last changed.
     private var ghost: String?
     private var lastTraceChange = Date()
+    /// Every ghost the trace reported, in order (nil for hidden), for what a shortcut did to it.
+    private var ghostHistory: [String?] = []
     private var log: [String] = []
 
     init(configuration: Configuration) {
@@ -104,6 +114,7 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
                 continue
             }
             log.append("phrase \(index): \(phrase.debugDescription) -> \(shown.debugDescription)")
+            try await pressSystemKeys()
             try await snapshot("\(configuration.label)-\(index)-a")
             try await post(keyCode: 48, text: "\t")
             if let after = try await waitForGhost(toSettle: 0.8, timeout: 4) {
@@ -113,6 +124,37 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
         }
         try await clearField()
         try await closeOwnWindow(in: app)
+    }
+
+    /// Presses the configured system shortcuts, a second apart, and logs every ghost the trace
+    /// reported meanwhile, so a shortcut that hid or changed the ghost shows in the run log.
+    private func pressSystemKeys() async throws {
+        guard !configuration.systemKeys.isEmpty else { return }
+        readTrace()
+        let mark = ghostHistory.count
+        for combo in configuration.systemKeys {
+            guard let key = Self.shortcut(combo) else { throw GhostE2EError.setup("unknown shortcut \(combo)") }
+            try await post(keyCode: key.code, text: "", flags: key.flags)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+        readTrace()
+        let seen = ghostHistory[mark...].map { $0?.debugDescription ?? "hidden" }
+        log.append("  after \(configuration.systemKeys.joined(separator: ", ")): \(seen.isEmpty ? "unchanged" : seen.joined(separator: " -> "))")
+    }
+
+    /// A shortcut such as `ctrl-cmd-shift-3` or `return`: modifiers, then one key.
+    private static func shortcut(_ combo: String) -> (code: CGKeyCode, flags: CGEventFlags)? {
+        var parts = combo.lowercased().split(separator: "-").map(String.init)
+        guard let last = parts.popLast() else { return nil }
+        let modifiers: [String: CGEventFlags] = ["ctrl": .maskControl, "opt": .maskAlternate, "cmd": .maskCommand, "shift": .maskShift]
+        var flags: CGEventFlags = []
+        for part in parts {
+            guard let flag = modifiers[part] else { return nil }
+            flags.insert(flag)
+        }
+        let named: [String: CGKeyCode] = ["return": 36, "escape": 53, "space": 49]
+        guard let code = named[last] ?? (last.count == 1 ? usKeys[Character(last)]?.code : nil) else { return nil }
+        return (code, flags)
     }
 
     /// Closes the window the run opened, only when the target's focused window carries its title.
@@ -236,6 +278,7 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
             pendingTrace.removeSubrange(pendingTrace.startIndex...newline)
             guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
             ghost = object["text"] as? String
+            ghostHistory.append(ghost)
             lastTraceChange = Date()
         }
     }

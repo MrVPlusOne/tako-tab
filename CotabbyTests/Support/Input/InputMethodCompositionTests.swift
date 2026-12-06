@@ -8,7 +8,7 @@ final class InputMethodCompositionTests: XCTestCase {
         XCTAssertEqual(role(&composition, .textMutation, characters: "o"), .composes)
         XCTAssertEqual(role(&composition, .textMutation, keyCode: 51), .composes, "Backspace edits the letters")
         XCTAssertEqual(role(&composition, .navigation, keyCode: 125), .composes, "arrows move in the candidate list")
-        XCTAssertEqual(role(&composition, .dismissal, keyCode: 36), .commitsLetters)
+        XCTAssertEqual(role(&composition, .returnKey, keyCode: 36), .commitsLetters)
         XCTAssertFalse(composition.isComposing)
 
         XCTAssertEqual(role(&composition, .textMutation, characters: "k"), .composes)
@@ -22,10 +22,10 @@ final class InputMethodCompositionTests: XCTestCase {
     /// Outside a composition, and with no composing input source selected, keys are ordinary input.
     func testKeysAreOrdinaryOutsideAComposition() {
         var composition = InputMethodComposition()
-        XCTAssertEqual(role(&composition, .dismissal, keyCode: 36), .ordinary)
+        XCTAssertEqual(role(&composition, .returnKey, keyCode: 36), .ordinary)
         XCTAssertEqual(role(&composition, .textMutation, keyCode: 49, characters: " "), .ordinary)
         XCTAssertEqual(role(&composition, .textMutation, characters: "o", composing: false), .ordinary)
-        XCTAssertEqual(role(&composition, .dismissal, keyCode: 36, composing: false), .ordinary)
+        XCTAssertEqual(role(&composition, .returnKey, keyCode: 36, composing: false), .ordinary)
         XCTAssertEqual(role(&composition, .textMutation, characters: "o"), .composes)
         XCTAssertEqual(role(&composition, .textMutation, characters: "，"), .ordinary, "punctuation goes in directly")
         XCTAssertFalse(composition.isComposing)

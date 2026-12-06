@@ -8,8 +8,6 @@ import Logging
 extension SuggestionCoordinator {
     /// Virtual key code of Tab (`kVK_Tab`).
     static let tabKeyCode: CGKeyCode = 48
-    /// Virtual key code of Escape (`kVK_Escape`).
-    static let escapeKeyCode: CGKeyCode = 53
 
     // MARK: - Environment and Input Handling
 
@@ -42,7 +40,11 @@ extension SuggestionCoordinator {
     }
 
     func handleFocusSnapshotChange(_ snapshot: FocusSnapshot) {
+        let awaitedReturn = textInTransit.awaitsReturn
         textInTransit.observe(livePrecedingText: snapshot.context?.precedingText)
+        // The publish that shows what Return did is the field's own text, not a host still catching
+        // up with an insert or typed letters: a field that no longer reads the session drops it.
+        if awaitedReturn, !textInTransit.awaitsReturn { interactionState.settlePublicationLag() }
         switch capabilityFlickerGate.evaluate(snapshot) {
         case .apply:
             break
@@ -285,8 +287,9 @@ extension SuggestionCoordinator {
             of: event.kind, keyCode: event.keyCode, characters: event.characters,
             composingSourceActive: composingInputSourceProvider()
         )
-        if role == .ordinary, event.kind == .dismissal, isHoldingForHostMarkedText {
-            role = event.keyCode == Self.escapeKeyCode ? .cancels : .commitsLetters
+        if role == .ordinary, isHoldingForHostMarkedText {
+            if event.kind == .dismissal { role = .cancels }
+            if event.kind == .returnKey { role = .commitsLetters }
         }
         switch role {
         case .commitsLetters, .picksCandidate, .cancels:
@@ -324,6 +327,14 @@ extension SuggestionCoordinator {
         return false
     }
 
+    /// True while a Return's effect on the text has not published. Return does not dismiss a
+    /// suggestion (only Escape does), so until the field shows what Return did the ghost stays where
+    /// it was; a Tab meanwhile is meant for the new line or the emptied field, not for that ghost
+    /// (`acceptSuggestion` hands it to the host).
+    var isReturnInTransit: Bool {
+        textInTransit.awaitsReturn(livePrecedingText: focusModel.snapshot.context?.precedingText)
+    }
+
     /// What every key leaves behind before it is handled: the text it puts in transit, the typing
     /// rhythm, and a dismissed suggestion's words.
     private func noteInput(_ event: CapturedInputEvent) {
@@ -348,14 +359,7 @@ extension SuggestionCoordinator {
     /// character, Backspace or Delete (all text mutations), or Return. Shortcuts, navigation,
     /// Escape and accept keys are not (an accept that inserts text counts itself).
     nonisolated static func isTypingKeystroke(_ event: CapturedInputEvent) -> Bool {
-        switch event.kind {
-        case .textMutation:
-            return true
-        case .dismissal:
-            return [InputMethodComposition.returnKeyCode, InputMethodComposition.keypadEnterKeyCode].contains(event.keyCode)
-        default:
-            return false
-        }
+        event.kind == .textMutation || event.kind == .returnKey
     }
 
     /// Records what `event` will do to the field once the host publishes it (`TextInTransit`): a typed
@@ -373,10 +377,9 @@ extension SuggestionCoordinator {
             && ShortcutModifierMask(eventFlags: event.flags).subtracting(.shift).isEmpty
             && focusModel.snapshot.context?.selection.length == 0:
             noteInTransit(.deleteOne)
-        case .dismissal where ![InputMethodComposition.returnKeyCode, InputMethodComposition.keypadEnterKeyCode]
-            .contains(event.keyCode):
-            break
-        case .acceptance, .fullAcceptance, .other:
+        case .returnKey:
+            noteInTransit(.returnKey)
+        case .dismissal, .acceptance, .fullAcceptance, .other:
             break
         default:
             noteInTransit(.unknown)
@@ -395,8 +398,24 @@ extension SuggestionCoordinator {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ceiling)) { [weak self] in
             guard let self, self.textInTransitDeadline == deadline,
                   self.textInTransit.isInTransit(livePrecedingText: self.focusModel.snapshot.context?.precedingText) else { return }
-            self.textInTransit.forget()
+            self.giveUpOnTextInTransit()
             self.replayParkedResultIfPublished()
+        }
+    }
+
+    /// Stops waiting for what is in transit once the host had its ceiling to publish it. A Return
+    /// among it that never showed (it changed nothing the field reports, or the host is that slow)
+    /// leaves the field as it reads now as Return's answer, so the session is judged against it
+    /// with no lag excused: a session whose insert was still unpublished when Return emptied the
+    /// field otherwise read the empty field as that insert's lag, and its ghost stayed until the
+    /// field next changed.
+    func giveUpOnTextInTransit() {
+        let awaitedReturn = textInTransit.awaitsReturn
+        textInTransit.forget()
+        guard awaitedReturn else { return }
+        interactionState.settlePublicationLag()
+        if interactionState.activeSession != nil {
+            reconcileActiveSession(with: focusModel.snapshot)
         }
     }
 
@@ -462,6 +481,14 @@ extension SuggestionCoordinator {
     /// With no session left to reconcile, retire obsolete work and wait for the host's text
     /// publication before predicting. This preserves the event-tap versus AX timing boundary.
     private func schedulePredictionForInputWithoutSession(_ event: CapturedInputEvent) {
+        if event.kind == .returnKey {
+            // A request in flight was built for the text before Return, which may have added a line
+            // or sent it; its answer must not show there. The field's next text asks again.
+            cancelPredictionWork()
+            settleDeferredScreenContextChange()
+            state = .idle
+        }
+
         if event.shouldClearSuggestion {
             // Always kill pending work: a stale host-publish chain or debounce from the previous
             // keystroke must not fire a prediction this event meant to cancel.
@@ -616,7 +643,7 @@ extension SuggestionCoordinator {
         case .generateAtCeiling:
             // The host is not going to show what was still recorded in transit (a swallowed key, an
             // edit that changed nothing): a request for the field as it is must not wait for it.
-            textInTransit.forget()
+            giveUpOnTextInTransit()
             schedulePrediction(
                 consumedDelayMilliseconds: Self.elapsedMilliseconds(since: keystrokeUptimeNanoseconds)
             )
@@ -713,7 +740,9 @@ extension SuggestionCoordinator {
     func handleInputEvent(_ event: CapturedInputEvent, with session: ActiveSuggestionSession) -> Bool {
         switch event.kind {
         case .textMutation:
-            if advanceActiveSessionIfTypedCharactersMatch(event.characters, session: session) {
+            // After a Return the field has not shown yet, the letter follows a new line or a sent
+            // message, not the ghost: it never types through it.
+            if !isReturnInTransit, advanceActiveSessionIfTypedCharactersMatch(event.characters, session: session) {
                 return false
             }
 
@@ -751,6 +780,15 @@ extension SuggestionCoordinator {
                 reason: SuggestionSessionReconciler.overlayHideReason(for: event),
                 clearDiagnostics: false
             )
+            return false
+
+        case .returnKey:
+            // Only Escape dismisses: the ghost stays until the field shows what Return did. An
+            // earlier key's wait for its publish would end at its ceiling while Return's result is
+            // unknown and ask for a new suggestion over the one on screen (a Return the screenshot
+            // toolbar took changed it mid-capture); the publish of Return's result reconciles the
+            // session instead, and asks again if it no longer fits.
+            cancelHostPublishPoll()
             return false
 
         case .other, .acceptance, .fullAcceptance:

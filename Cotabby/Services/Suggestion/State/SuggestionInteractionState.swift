@@ -57,6 +57,14 @@ final class SuggestionInteractionState {
         tracked = nil
     }
 
+    /// Stops excusing a publish as the host still catching up with an insert or typed letters: the
+    /// publish that shows what Return did (a new line, a sent and emptied field) is the field's own
+    /// text, and one that no longer reads the session must drop it rather than pass for a late
+    /// insert, which it would for as long as the field kept that text.
+    func settlePublicationLag() {
+        tracked?.lag = .settled
+    }
+
     func resetAll() {
         contextBuffer.clear()
         clearSuggestion()

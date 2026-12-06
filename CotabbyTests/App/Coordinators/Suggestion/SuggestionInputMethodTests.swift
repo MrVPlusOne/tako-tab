@@ -75,7 +75,7 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
             return SuggestionResult(generation: request.generation, rawText: text, text: text, latency: 0.01, spacingIsExact: true)
         }
         typeWithoutMarking("ok", after: "我们明天讨论一下", in: rig)
-        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .returnKey, keyCode: 36))
 
         try? await Task.sleep(nanoseconds: 800_000_000)
         guard case let .visible(text, _, _) = rig.overlayController.state else { return XCTFail("A suggestion should show") }
@@ -94,7 +94,7 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         await waitUntil { rig.overlayController.shownTexts.last == "review it" }
 
         typeWithoutMarking("review", after: "我们明天", in: rig)
-        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .returnKey, keyCode: 36))
         try? await Task.sleep(nanoseconds: 600_000_000)
         guard case let .visible(text, _, _) = rig.overlayController.state else { return XCTFail("The ghost should stay") }
         XCTAssertEqual(text, " it")
@@ -204,7 +204,7 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
     /// Return reaches the coordinator (as the dismissal key it is outside an input method), then the
     /// host publishes the letters as committed text.
     private func commitWithReturn(_ committed: String, in rig: CoordinatorRig) {
-        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .returnKey, keyCode: 36))
         rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: committed))
     }
 }

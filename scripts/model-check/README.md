@@ -12,8 +12,11 @@ first: each one is named after the Swift function it models.
 
 One focused field with no text after the caret, and:
 
-- **The user:** typing a character, Backspace, and Tab (word acceptance). The event tap sees each
-  key before the host processes it.
+- **The user:** typing a character, Backspace, Tab (word acceptance), and Return outside an input
+  method's composition (`PlainReturns`), which sends the text (the field empties) or does nothing
+  (a single-line field, a key another app's UI took). The event tap sees each key before the host
+  processes it. Only Escape dismisses a suggestion, so Return leaves the ghost until the host
+  publishes what it did; until then a Tab goes to the host and a letter does not type through.
 - **The host:** it publishes its text to Accessibility later than the user sees it, version by
   version (`pend`), so the coordinator's snapshot can lag by several keys.
 - **The coordinator**, one main-actor callback per action:
@@ -51,7 +54,7 @@ acceptance, and timing beyond "this can happen before that".
 | `TabTakesShownUnit` | A Tab taken while a ghost shows inserts exactly the ghost's next unit (its leading space dropped only when the field already ends in one); Tab never inserts text that is not shown, and never reaches the host while a ghost shows. |
 | `NoShrink` | Within one suggestion, every ghost shown extends the one before it, as absolute text (what is before the ghost plus the ghost). |
 | `NoFalseDrop` | A suggestion the user is still following (the field is its anchor plus some of its text) is never dropped because a snapshot lags. A lost refill shows up here. |
-| `GhostAtCaret` | The ghost is drawn right after the text the user sees, not at a stale caret. |
+| `GhostAtCaret` | The ghost is drawn right after the text the user sees, not at a stale caret, except while a Return's result is unpublished (the ghost stays where it was until then, by design). |
 | `GhostIsOffer` | The ghost shows the session's current offer. |
 | `SettledShowsSession` | Once nothing is pending, a live suggestion is on screen with something to take, and the pipeline does not claim to be generating. |
 | `NoSettledOneUnit` | Once settled, a one-unit ghost appears only when nothing more is buffered after it, the next unit does not fit the token limit, or the first offer is deliberately a word ending. |
@@ -61,7 +64,7 @@ acceptance, and timing beyond "this can happen before that".
 ## Switches
 
 Feature switches choose what a run includes: `Speculation`, `PredictAhead`, `AnchorCache`,
-`Backspaces`, `SlideNondet` (the overlay's slide may fail and fall back), `SeamNondet` and
+`Backspaces`, `PlainReturns`, `SlideNondet` (the overlay's slide may fail and fall back), `SeamNondet` and
 `SlowHost` (the host may publish after the poll's ceiling). Design switches choose the
 restructured design: `UnitModule` (one text-unit module), `InstallRule` (one never-shrink rule),
 `SessionTail` (the session owns where its next words come from) and `ContentPlacement` (one rule
@@ -141,3 +144,13 @@ on and the restructured design modelled, 45-minute runs on a 128-core host explo
 (`MC_en`), 123M (`MC_en_L2`) and 109M (`MC_zh`) distinct states without a violation, without
 finishing. This is bounded evidence: the field holds at most 5-6 characters, and a run explores at
 most 2-3 Tabs and 2 keys.
+
+Return stopped dismissing suggestions on Dec 5 (only Escape does). Modelling it found four
+counterexamples in the first version, all fixed in the code: a Tab before the host showed what
+Return did inserted the old ghost's word after a sent message (it now goes to the host); a letter
+typed in that gap typed through the ghost (it now does not); an earlier key's publish poll reached
+its ceiling while Return was unpublished and replaced the ghost on screen (Return retires it); and
+a sent, emptied field read as the lag of a Tab insert not yet published, which kept the ghost on
+the empty field (the publish that shows Return's result, or the ceiling giving up on it, is judged
+with no lag excused). With `Backspaces` off, since the open counterexample above needs it and is
+found first, 2.5-3-minute local runs of every configuration found no violation.

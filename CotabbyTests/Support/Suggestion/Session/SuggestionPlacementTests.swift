@@ -111,6 +111,26 @@ final class SuggestionPlacementTests: XCTestCase {
         XCTAssertFalse(picked.isInTransit(livePrecedingText: "H啊 "))
     }
 
+    /// A Return is waited for like any edit with an unknown result, and the record says one is
+    /// pending until the field shows something it did not read before it, or the record is given up.
+    func testAReturnIsAwaitedUntilTheFieldShowsWhatItDid() {
+        var transit = TextInTransit()
+        transit.note(.returnKey, publishedPrecedingText: "Hi")
+        transit.note(.insert("a"), publishedPrecedingText: "Hi")
+        XCTAssertTrue(transit.awaitsReturn)
+        XCTAssertEqual(transit.target(livePrecedingText: "Hi"), .unknown)
+        XCTAssertTrue(transit.awaitsReturn(livePrecedingText: "Hi"), "the text from before Return shows nothing yet")
+        XCTAssertFalse(transit.awaitsReturn(livePrecedingText: ""), "a sent, emptied field is what Return did")
+
+        transit.observe(livePrecedingText: "Hi\n")
+        XCTAssertFalse(transit.awaitsReturn)
+        XCTAssertEqual(transit.target(livePrecedingText: "Hi\n"), .reads("Hi\na"), "the letter typed after it replays")
+
+        transit.note(.returnKey, publishedPrecedingText: "Hi\na")
+        transit.forget()
+        XCTAssertFalse(transit.awaitsReturn)
+    }
+
     /// A Tab inserts "a", then a space is typed and deleted, before the host shows any of it: the
     /// record passes through "aa" twice, and the Tab's publish ("aa") is not the end of it (model
     /// checking #25).

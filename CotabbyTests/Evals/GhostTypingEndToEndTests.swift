@@ -217,7 +217,7 @@ final class SimulatedGhostField: GhostTypingSurface {
         }
         _ = rig.coordinator.handleInputEvent(isChinese
             ? CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " ")
-            : CotabbyTestFixtures.inputEvent(kind: .dismissal, keyCode: 36))
+            : CotabbyTestFixtures.inputEvent(kind: .returnKey, keyCode: 36))
         textBeforeCaret += word
         publishSoon()
     }

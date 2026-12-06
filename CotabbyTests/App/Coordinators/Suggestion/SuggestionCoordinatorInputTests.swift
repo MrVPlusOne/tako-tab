@@ -197,6 +197,90 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
         XCTAssertTrue(rig.coordinator.overlayState.isVisible)
     }
 
+    // MARK: - Return
+
+    /// Only Escape dismisses. Return leaves the suggestion until the field shows what it did: a new
+    /// line drops it, and a Return that changed nothing (a key the screenshot toolbar took) keeps it.
+    func test_returnKeepsTheSuggestionUntilTheFieldShowsANewLine() {
+        let rig = retained(makeCoordinatorRig())
+        startVisibleSession(in: rig)
+
+        _ = rig.coordinator.handleInputEvent(returnKey)
+        XCTAssertNotNil(rig.interactionState.activeSession)
+        XCTAssertTrue(rig.coordinator.overlayState.isVisible)
+
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello\n"))
+        XCTAssertNil(rig.interactionState.activeSession)
+        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
+    }
+
+    func test_returnThatChangesNothingKeepsTheSuggestion() async {
+        let rig = retained(makeCoordinatorRig())
+        startVisibleSession(in: rig)
+
+        _ = rig.coordinator.handleInputEvent(returnKey)
+        // Past the host's publish ceiling, the unchanged field is Return's answer.
+        try? await Task.sleep(nanoseconds: UInt64(HostPublishPollSchedule.waitCeilingMilliseconds + 150) * 1_000_000)
+
+        XCTAssertNotNil(rig.interactionState.activeSession)
+        XCTAssertTrue(rig.coordinator.overlayState.isVisible)
+        XCTAssertFalse(rig.coordinator.isReturnInTransit)
+    }
+
+    /// A Tab pressed before the field shows what Return did is meant for the new line or the emptied
+    /// field: it goes to the app, and the ghost from before Return goes.
+    func test_tabBeforeTheFieldShowsReturnGoesToTheApp() {
+        let rig = retained(makeCoordinatorRig())
+        startVisibleSession(in: rig)
+
+        _ = rig.coordinator.handleInputEvent(returnKey)
+        let consumed = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48))
+
+        XCTAssertFalse(consumed)
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+        XCTAssertNil(rig.interactionState.activeSession)
+    }
+
+    func test_aLetterTypedBeforeTheFieldShowsReturnDoesNotTypeThroughTheGhost() {
+        let rig = retained(makeCoordinatorRig())
+        startVisibleSession(in: rig, fullText: " world")
+
+        _ = rig.coordinator.handleInputEvent(returnKey)
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " "))
+
+        XCTAssertNil(rig.interactionState.activeSession, "the space follows the new line, not the ghost")
+    }
+
+    /// A Tab's insert the host had not shown when Return sent the message: the emptied field is
+    /// Return's answer, not the insert's lag, so the suggestion goes.
+    func test_returnThatEmptiesTheFieldAfterAnUnpublishedTabDropsTheSession() {
+        let rig = retained(makeCoordinatorRig())
+        startVisibleSession(in: rig, fullText: " world again")
+        XCTAssertTrue(rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)))
+        XCTAssertTrue(rig.interactionState.isAwaitingPostInsertionSync)
+
+        _ = rig.coordinator.handleInputEvent(returnKey)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: ""))
+
+        XCTAssertNil(rig.interactionState.activeSession)
+        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
+    }
+
+    func test_returnWithoutASessionCancelsTheRequestBuiltBeforeIt() {
+        let rig = retained(makeCoordinatorRig())
+        rig.coordinator.schedulePrediction()
+        let workID = rig.coordinator.currentWorkID
+
+        _ = rig.coordinator.handleInputEvent(returnKey)
+
+        XCTAssertGreaterThan(rig.coordinator.currentWorkID, workID)
+        XCTAssertEqual(rig.coordinator.state, .idle)
+    }
+
+    private var returnKey: CapturedInputEvent {
+        CotabbyTestFixtures.inputEvent(kind: .returnKey, keyCode: 36)
+    }
+
     // MARK: - Typing with no session
 
     func test_typingWithoutASessionClearsStaleUIAndReschedules() async {

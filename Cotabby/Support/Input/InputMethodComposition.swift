@@ -48,10 +48,10 @@ nonisolated struct InputMethodComposition {
         }
         guard isComposing else { return .ordinary }
         switch (kind, keyCode) {
-        case (.dismissal, Self.returnKeyCode), (.dismissal, Self.keypadEnterKeyCode):
+        case (.returnKey, _):
             isComposing = false
             return .commitsLetters
-        case (.dismissal, Self.escapeKeyCode):
+        case (.dismissal, _):
             isComposing = false
             return .cancels
         case (.navigation, _), (.textMutation, Self.backspaceKeyCode):
@@ -65,8 +65,5 @@ nonisolated struct InputMethodComposition {
         }
     }
 
-    static let returnKeyCode: CGKeyCode = 36
-    static let keypadEnterKeyCode: CGKeyCode = 76
-    static let escapeKeyCode: CGKeyCode = 53
     static let backspaceKeyCode: CGKeyCode = 51
 }

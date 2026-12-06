@@ -6,7 +6,8 @@
 # field with real keystrokes. For each phrase Cotabby captures the settled ghost
 # (`GhostSnapshotRecorder`), then once more after one Tab. Pictures land in GHOST_SNAPSHOT_OUT as
 # <label>-<phrase>-<a|b>.png with a JSON summary each. The field is cleared before each
-# phrase and at the end (Command-A, Delete); Return is never pressed.
+# phrase and at the end (Command-A, Delete); Return is never pressed
+# unless GHOST_SNAPSHOT_SYSTEM_KEYS names it.
 #
 # It takes the keyboard focus while it types (about ten seconds a phrase): do not type or click
 # meanwhile (a click in another app stops it). Typing history recording is off for the run (a
@@ -19,6 +20,9 @@
 #   GHOST_SNAPSHOT_CLOSE_TITLE=<text>  close the front window at the end when its title has this text
 #   GHOST_SNAPSHOT_TRAILING=<text>     typed first and left after the caret, so each phrase is typed
 #                                      mid-line and Cotabby shows its card (the popover) instead
+#   GHOST_SNAPSHOT_SYSTEM_KEYS=<keys>  shortcuts pressed once each ghost settles, comma-separated
+#                                      (`ctrl-cmd-shift-3` puts the screen on the clipboard); the run
+#                                      log says what the ghost did meanwhile
 #   GHOST_SNAPSHOT_OUT=<dir>           default ~/tmp/cotabby-ghost-snapshots
 #   GHOST_SNAPSHOT_DEBUG=1             launch with -cotabby-debug, so ~/Library/Logs/Tako Tab/cotabby.jsonl
 #                                      records each ghost's font, size and caret (overlay-present)
@@ -65,7 +69,8 @@ open -W -n --env GHOST_E2E_TRACE="$trace" --env GHOST_SNAPSHOT_DIR="$out" --env 
     --env GHOST_SNAPSHOT_PHRASES="$phrases" --env GHOST_SNAPSHOT_LABEL="$label" \
     ${GHOST_SNAPSHOT_FIELD_HINT:+--env GHOST_SNAPSHOT_FIELD_HINT="$GHOST_SNAPSHOT_FIELD_HINT"} \
     ${GHOST_SNAPSHOT_CLOSE_TITLE:+--env GHOST_SNAPSHOT_CLOSE_TITLE="$GHOST_SNAPSHOT_CLOSE_TITLE"} \
-    ${GHOST_SNAPSHOT_TRAILING:+--env GHOST_SNAPSHOT_TRAILING="$GHOST_SNAPSHOT_TRAILING"} "$e2e_app"
+    ${GHOST_SNAPSHOT_TRAILING:+--env GHOST_SNAPSHOT_TRAILING="$GHOST_SNAPSHOT_TRAILING"} \
+    ${GHOST_SNAPSHOT_SYSTEM_KEYS:+--env GHOST_SNAPSHOT_SYSTEM_KEYS="$GHOST_SNAPSHOT_SYSTEM_KEYS"} "$e2e_app"
 
 cat "$out/$label-run.txt"
 ls "$out" | grep "^$label-.*\.png$" | wc -l | xargs echo "pictures:"

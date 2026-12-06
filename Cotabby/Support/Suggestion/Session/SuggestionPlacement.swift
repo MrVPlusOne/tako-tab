@@ -90,6 +90,12 @@ nonisolated struct TextInTransit: Equatable {
         case deleteOne
         /// An edit whose result the key does not tell.
         case unknown
+        /// Return: its result is unknown too (a new line, a sent and emptied field, or nothing), and
+        /// the suggestion on screen stays through it, so the coordinator asks whether one is pending
+        /// (`awaitsReturn`).
+        case returnKey
+
+        var isUnknown: Bool { self == .unknown || self == .returnKey }
     }
 
     /// The texts before the caret the field reads in turn as it catches up, from the last one it
@@ -109,8 +115,8 @@ nonisolated struct TextInTransit: Equatable {
             // older snapshot read again says nothing new).
             guard let published else { return forget() }
             if path.isEmpty || Self.position(of: published, in: path) == nil { path = [published] }
-            if edit == .unknown {
-                queued = [.unknown]
+            if edit.isUnknown {
+                queued = [edit]
             } else if let last = path.last, let next = Self.apply(edit, to: last) {
                 path.append(next)
             } else {
@@ -133,6 +139,17 @@ nonisolated struct TextInTransit: Equatable {
         return .reads(last)
     }
 
+    /// True while a Return recorded here has not shown in the field reading `live` (and is not
+    /// forgotten).
+    func awaitsReturn(livePrecedingText live: String?) -> Bool {
+        var caughtUp = self
+        caughtUp.observe(livePrecedingText: live)
+        return caughtUp.awaitsReturn
+    }
+
+    /// True while a Return recorded here has not shown in the last text observed.
+    var awaitsReturn: Bool { queued.contains(.returnKey) }
+
     /// True while the field reading `live` has not shown everything recorded.
     func isInTransit(livePrecedingText live: String?) -> Bool {
         target(livePrecedingText: live) != .published
@@ -147,10 +164,10 @@ nonisolated struct TextInTransit: Equatable {
             return
         }
         // Off the way to the first edit with an unknown result: the field shows that edit.
-        guard queued.first == .unknown else { return forget() }
+        guard queued.first?.isUnknown == true else { return forget() }
         queued.removeFirst()
         path = [live]
-        let known = queued.prefix { $0 != .unknown }
+        let known = queued.prefix { !$0.isUnknown }
         queued.removeFirst(known.count)
         // How many of the keys after the edit the publish already shows cannot be told for sure:
         // assume as many as its text ends with, so nothing waits for keys already shown.
@@ -170,7 +187,7 @@ nonisolated struct TextInTransit: Equatable {
         switch edit {
         case let .insert(inserted): return text + inserted
         case .deleteOne: return text.isEmpty ? nil : String(text.dropLast())
-        case .unknown: return nil
+        case .unknown, .returnKey: return nil
         }
     }
 

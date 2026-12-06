@@ -93,8 +93,10 @@ private enum ClassifiedKeyCodes {
     static let arrows: Set<CGKeyCode> = [123, 124, 125, 126]
     /// Backspace and forward delete.
     static let deletions: Set<CGKeyCode> = [51, 117]
-    /// Escape, Return, Keypad Enter.
-    static let dismissals: Set<CGKeyCode> = [53, 36, 76]
+    /// Return, Keypad Enter.
+    static let returns: Set<CGKeyCode> = [36, 76]
+    /// Escape.
+    static let escape: CGKeyCode = 53
     /// A, Z, X, V: with Command held these select-all, undo, cut, and paste, all of which change
     /// the field's text or selection.
     static let commandMutations: Set<CGKeyCode> = [0, 6, 7, 9]
@@ -720,23 +722,26 @@ final class InputMonitor {
             return CapturedInputEvent(kind: .navigation, keyCode: keyCode, characters: "", flags: flags)
         }
 
-        // Backspace and forward delete mutate field content. Return and Keypad Enter
-        // intentionally fall through to the dismissal block below alongside Escape.
-        // Enter often acts as navigation rather than text input (Find Bar next-match, single-line
-        // form submit, chat send), and even in multi-line fields the next character typed will
-        // schedule a fresh prediction anyway — regenerating on Enter itself just masks the user's
-        // post-Enter action with a stale overlay.
+        // Backspace and forward delete mutate field content.
         if ClassifiedKeyCodes.deletions.contains(keyCode) {
             return CapturedInputEvent(kind: .textMutation, keyCode: keyCode, characters: "", flags: flags)
         }
 
-        if ClassifiedKeyCodes.dismissals.contains(keyCode) {
+        if ClassifiedKeyCodes.returns.contains(keyCode) {
+            return CapturedInputEvent(kind: .returnKey, keyCode: keyCode, characters: "", flags: flags)
+        }
+
+        if keyCode == ClassifiedKeyCodes.escape {
             return CapturedInputEvent(kind: .dismissal, keyCode: keyCode, characters: "", flags: flags)
         }
 
+        // Command shortcuts other than select-all, undo, cut and paste are left to what the field
+        // then shows. A tap that only listens cannot tell what a shortcut did: one that changes the
+        // text, the caret or the focus (Cmd-Tab, Cmd-W, Cmd-F) is caught by the next focus read,
+        // and one that changes nothing there (Cmd-S, a screenshot) leaves the suggestion standing.
         if flags.contains(.maskCommand) {
             let kind: CapturedInputEvent.Kind =
-                ClassifiedKeyCodes.commandMutations.contains(keyCode) ? .shortcutMutation : .dismissal
+                ClassifiedKeyCodes.commandMutations.contains(keyCode) ? .shortcutMutation : .other
             return CapturedInputEvent(kind: kind, keyCode: keyCode, characters: "", flags: flags)
         }
 

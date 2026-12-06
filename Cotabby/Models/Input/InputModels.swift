@@ -57,7 +57,13 @@ struct CapturedInputEvent: Equatable {
         case textMutation
         case navigation
         case shortcutMutation
+        /// Escape, the one key that puts a suggestion away. Every other key leaves it to what the
+        /// field then shows: a suggestion goes when the text, caret or focus stops matching it.
         case dismissal
+        /// Return or Enter. It may add a line, send a message, submit a form, or belong to another
+        /// app's UI (the screenshot toolbar captures on Return), so its effect on the text is waited
+        /// for (`TextInTransit`) rather than assumed, and it does not dismiss the suggestion.
+        case returnKey
         case other
     }
 
@@ -97,7 +103,7 @@ struct CapturedInputEvent: Equatable {
         switch kind {
         case .textMutation, .navigation, .shortcutMutation, .dismissal:
             return true
-        case .acceptance, .fullAcceptance, .other:
+        case .acceptance, .fullAcceptance, .returnKey, .other:
             return false
         }
     }

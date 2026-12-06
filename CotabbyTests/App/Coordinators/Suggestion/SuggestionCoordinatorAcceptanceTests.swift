@@ -567,7 +567,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
             CapturedInputEvent(kind: kind, keyCode: keyCode, characters: characters, flags: [])
         }
         let keys = [event(.textMutation, 0, "a"), event(.textMutation, InputMethodComposition.backspaceKeyCode),
-                    event(.dismissal, 53), event(.navigation, 123), event(.dismissal, InputMethodComposition.returnKeyCode)]
+                    event(.dismissal, 53), event(.navigation, 123), event(.returnKey, 36)]
         let rig = retained(makeCoordinatorRig())
         keys.forEach { _ = rig.coordinator.handleInputEvent($0) }
         XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.keystrokesPressed, 3)
@@ -588,7 +588,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.textMutation, 0, "a")))
         XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.textMutation, 49, " ")))
         XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.textMutation, InputMethodComposition.backspaceKeyCode)))
-        XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.dismissal, InputMethodComposition.returnKeyCode)))
+        XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.returnKey, 36)))
         XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(event(.dismissal, 53)), "Escape")
         XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(event(.navigation, 123)))
         XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(event(.shortcutMutation, 9, "v")))
