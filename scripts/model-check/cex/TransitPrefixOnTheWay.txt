@@ -1,0 +1,13 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:) typ(a+)
+2 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a) drain(a) typ(a+)
+3 DecodeDone: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:a done) drain(a) typ(a+)
+4 ApplyResult: field=a ax=a ghost=a[a] sess=a+[|a] closed phase=ready | drain
+5 Tab: field=aa ax=a ghost=hidden sess=- phase=generating | decode(aa: stale) drain poll(a) tabWindow
+6 Backspace: field=a ax=a ghost=hidden sess=- phase=idle | drain poll(a)
+7 TypeChar(a): field=aa ax=a ghost=hidden sess=- phase=generating | decode(aa: stale) drain poll(a)
+8 Publish: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(aa: stale) drain poll(a)
+9 DecodeToken: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(aa:a stale) drain(a) poll(a)
+10 DecodeToken: field=aa ax=aa ghost=hidden sess=- phase=generating | decode(aa:a/. stale) drain(a/.) poll(a)
+11 DrainPartial: field=aa ax=aa ghost=aa[a] sess=aa+[|a.] open phase=generating | decode(aa:a/. stale) poll(a) stream=cur
+12 Publish: field=aa ax=a ghost=hidden sess=- phase=debouncing | debounce | DROPPED aaa. at ax=a

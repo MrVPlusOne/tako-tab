@@ -71,7 +71,7 @@ decides where a result fits, by its text and the keys still in transit, `Suggest
 Each `Fix…` switch is the fix for one counterexample TLC found. Turn one off and TLC finds that
 bug again. `cex/<switch>.txt` keeps the trace that found it, printed by the model version of
 that day (`InstallRule.txt` is the floor dropped by Predict Ahead's answer at a moved caret). Status as of the fork's main
-at `1bdc31e3` (the restructuring, its input-method fixes, and content-addressed placement):
+at `339ce7d8` (the restructuring, its input-method fixes, and content-addressed placement):
 
 | Switch | The bug it fixes | In the code |
 |---|---|---|
@@ -97,12 +97,12 @@ at `1bdc31e3` (the restructuring, its input-method fixes, and content-addressed 
 | `FixSpecBase` | Speculation built from a lagging snapshot paid off on an intermediate publish (a double letter). Needs the same freshness. | yes (content placement: speculation is built for the text in transit) |
 
 The configurations turn every fix on and `ContentPlacement` with it, so a run checks the code as it
-is on main. Two counterexamples against main are still open, and `MC_en.cfg` and `MC_ime.cfg` find
-them within a minute until they are fixed (`cex/TransitRepeatedText.txt`: the text in transit passes
-through the same text twice, after a Tab and a typed-then-deleted letter, and its first copy reads as
-published; `cex/TransitTwoUnknownEdits.txt`: two candidate picks before the host publishes the
-first, and only one unknown edit is tracked). `cex/ContentPlacement-*.txt` are two earlier gaps of
-content placement that the code has since fixed.
+is on main. One counterexample against main is open, and `MC_en.cfg` finds it within a minute until
+it is fixed (`cex/TransitPrefixOnTheWay.txt`: after a Tab, a Backspace and the same letter typed
+again, the host publishes the Backspace's intermediate text, which is a prefix of the final one, and
+the suggestion is reconciled against it and dropped). `cex/ContentPlacement-*.txt` and
+`cex/Transit{RepeatedText,TwoUnknownEdits}.txt` are earlier gaps of content placement that the code
+has since fixed.
 
 ## Running
 
@@ -135,8 +135,8 @@ shows the field, what the host published, the ghost drawn after its anchor, the 
 The model found 15 counterexamples in the code before the restructuring (`506ae438`), two more in
 the restructuring itself (the `FixDeliverAfterTab` and `FixRebasedExtend` rows) and five in
 input-method composition (the `FixEnterCommit`, `FixHoldBlocksPresent`, `FixReleaseAwait` and
-`FixImeSpace` rows). All of these are fixed in the code. Content-addressed placement then brought four
-more (two fixed, two open; see Switches). With every fix
+`FixImeSpace` rows). All of these are fixed in the code. Content-addressed placement then brought five
+more: four fixed, one open (see Switches). With every fix
 on and the restructured design modelled, 45-minute runs on a 128-core host explored 135M
 (`MC_en`), 123M (`MC_en_L2`) and 109M (`MC_zh`) distinct states without a violation, without
 finishing. This is bounded evidence: the field holds at most 5-6 characters, and a run explores at

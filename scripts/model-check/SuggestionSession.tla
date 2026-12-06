@@ -360,7 +360,7 @@ Init ==
          hold |-> FALSE,           \* isHoldingForHostMarkedText
          dm |-> <<>>,              \* SuggestionDismissalMemory: [pre, target] entries
          nothing |-> NoText,       \* the text whose last generation had nothing to show
-         tit |-> [path |-> <<>>, unk |-> FALSE, before |-> <<>>, after |-> <<>>],  \* TextInTransit
+         tit |-> [path |-> <<>>, queued |-> <<>>],  \* TextInTransit
          parked |-> [on |-> FALSE],  \* a result waiting for the host to publish its text
          replay |-> FALSE          \* the publish poll replays a parked result
        ]
@@ -404,48 +404,62 @@ CancelWork(k) ==
               !.parked = [on |-> FALSE]]
 
 \* TextInTransit: the texts the field will pass through as the keys and inserts the event tap
-\* saw publish (`path`, oldest first), or an edit whose result no key tells (Return, a candidate)
-\* still to show (`unk`: the texts before it, and the keys typed after it, NoText when unknown).
-NoTit == [path |-> <<>>, unk |-> FALSE, before |-> <<>>, after |-> <<>>]
+\* saw publish (`path`, the first being what it read when they began), and the edits queued
+\* behind one whose result no key tells (Return, a candidate), replayed once the field shows it.
+\* An edit is [k: "ins", t: text], [k: "del"] (a Backspace with nothing selected) or [k: "unk"].
+NoTit == [path |-> <<>>, queued |-> <<>>]
 \* Where `live` is on `path`: equal to an entry, or between it and the next. 0 when not on it.
 TitPos(live, path) ==
     LET ok == {i \in 1..Len(path) : path[i] = live
                  \/ (i < Len(path) /\ IsPrefix(path[i], live) /\ IsPrefix(live, path[i + 1])
                      /\ Len(live) < Len(path[i + 1]))}
     IN IF ok = {} THEN 0 ELSE CHOOSE i \in ok : \A j \in ok : i <= j
-TitRebase(t, pub) == IF t.path = <<>> \/ TitPos(pub, t.path) = 0 THEN [t EXCEPT !.path = <<pub>>] ELSE t
-TitNote(t, text, pub) ==
-    IF text = <<>> THEN t
-    ELSE IF t.unk THEN [t EXCEPT !.after = IF @ = NoText THEN NoText ELSE @ \o text]
-    ELSE LET t1 == TitRebase(t, pub) IN [t1 EXCEPT !.path = Append(@, @[Len(@)] \o text)]
-TitDelete(t, pub) ==
-    IF t.unk THEN [t EXCEPT !.after = NoText]
-    ELSE LET t1 == TitRebase(t, pub)
-             last == t1.path[Len(t1.path)]
-         IN IF last = <<>> THEN NoTit ELSE [t1 EXCEPT !.path = Append(@, Pre(last, Len(last) - 1))]
-TitUnknown(t, pub) ==
-    IF t.unk THEN [t EXCEPT !.after = NoText]
-    ELSE LET t1 == TitRebase(t, pub)
-         IN [path |-> <<>>, unk |-> TRUE, before |-> t1.path, after |-> <<>>]
-\* The host published `live`.
+ApplyEdit(e, t) == IF e.k = "ins" THEN t \o e.t ELSE IF e.k = "del" /\ t # <<>> THEN Pre(t, Len(t) - 1) ELSE NoText
+RECURSIVE AppendedBy(_, _)
+AppendedBy(es, acc) ==
+    IF es = <<>> THEN acc
+    ELSE AppendedBy(Tail(es), IF Head(es).k = "ins" THEN acc \o Head(es).t
+                              ELSE IF acc # <<>> THEN Pre(acc, Len(acc) - 1) ELSE acc)
+RECURSIVE ReplayEdits(_, _)
+ReplayEdits(path, es) ==
+    IF es = <<>> THEN path
+    ELSE LET nxt == ApplyEdit(Head(es), path[Len(path)])
+         IN IF nxt = NoText THEN <<>> ELSE ReplayEdits(Append(path, nxt), Tail(es))
+\* TextInTransit.note
+TitNoteEdit(t, e, pub) ==
+    IF e.k = "ins" /\ e.t = <<>> THEN t
+    ELSE IF t.queued # <<>> THEN [t EXCEPT !.queued = Append(@, e)]
+    ELSE LET p == IF t.path = <<>> \/ TitPos(pub, t.path) = 0 THEN <<pub>> ELSE t.path
+         IN IF e.k = "unk" THEN [path |-> p, queued |-> <<e>>]
+            ELSE IF ApplyEdit(e, p[Len(p)]) = NoText THEN NoTit
+            ELSE [path |-> Append(p, ApplyEdit(e, p[Len(p)])), queued |-> <<>>]
+TitNote(t, text, pub) == TitNoteEdit(t, [k |-> "ins", t |-> text], pub)
+TitDelete(t, pub) == TitNoteEdit(t, [k |-> "del", t |-> <<>>], pub)
+TitUnknown(t, pub) == TitNoteEdit(t, [k |-> "unk", t |-> <<>>], pub)
+\* TextInTransit.observe: the host published `live`.
 TitObserve(t, live) ==
-    IF t.unk
-    THEN IF TitPos(live, t.before) # 0 THEN t                 \* still on the way to the edit
-         ELSE LET a == t.after
-                  shown == IF a = NoText THEN 0
-                           ELSE CHOOSE m \in 0..Len(a) :
-                                  (Len(live) >= m /\ Drop(live, Len(live) - m) = Pre(a, m))
-                                  /\ \A j \in (m + 1)..Len(a) : ~(Len(live) >= j /\ Drop(live, Len(live) - j) = Pre(a, j))
-              IN [path |-> IF a # NoText /\ shown < Len(a) THEN <<live, live \o Drop(a, shown)>> ELSE <<live>>,
-                  unk |-> FALSE, before |-> <<>>, after |-> <<>>]
-    ELSE IF t.path = <<>> THEN t
-    ELSE LET i == TitPos(live, t.path)
-         IN IF i = 0 THEN NoTit ELSE [t EXCEPT !.path = <<live>> \o Drop(@, i)]
-\* TextInTransit.target: published, reads(the text it will read), or unknown.
+    IF t.path = <<>> THEN t
+    ELSE LET i == TitPos(live, t.path) IN
+         IF i # 0 THEN [t EXCEPT !.path = <<live>> \o Drop(@, i)]
+         ELSE IF t.queued = <<>> \/ Head(t.queued).k # "unk" THEN NoTit
+         ELSE LET rest == Tail(t.queued)
+                  n == CHOOSE m \in 0..Len(rest) : (\A j \in 1..m : rest[j].k # "unk")
+                                                  /\ (m = Len(rest) \/ rest[m + 1].k = "unk")
+                  known == SubSeq(rest, 1, n)
+                  shown == CHOOSE m \in 0..n :
+                             LET ap == AppendedBy(SubSeq(known, 1, m), <<>>)
+                             IN (Len(live) >= Len(ap) /\ Drop(live, Len(live) - Len(ap)) = ap)
+                                /\ \A j \in (m + 1)..n :
+                                     LET aj == AppendedBy(SubSeq(known, 1, j), <<>>)
+                                     IN ~(Len(live) >= Len(aj) /\ Drop(live, Len(live) - Len(aj)) = aj)
+                  np == ReplayEdits(<<live>>, SubSeq(known, shown + 1, n))
+              IN IF np = <<>> THEN NoTit ELSE [path |-> np, queued |-> Drop(rest, n)]
+\* TextInTransit.target: published (nothing left after what the field reads), reads(the text it
+\* will read), or unknown (an edit whose result no key tells is still to show).
 Target(t, live) ==
     LET t2 == TitObserve(t, live)
-    IN IF t2.unk THEN [k |-> "unknown", t |-> <<>>]
-       ELSE IF t2.path = <<>> \/ t2.path[Len(t2.path)] = live THEN [k |-> "published", t |-> <<>>]
+    IN IF t2.queued # <<>> THEN [k |-> "unknown", t |-> <<>>]
+       ELSE IF Len(t2.path) <= 1 THEN [k |-> "published", t |-> <<>>]
        ELSE [k |-> "reads", t |-> t2.path[Len(t2.path)]]
 InTransit(t, live) == Target(t, live).k # "published"
 
@@ -951,6 +965,9 @@ Publish ==
                                 ELSE Schedule([c0 EXCEPT !.hold = FALSE])   \* the release asks again
                       IN IF k1.typ.on /\ ~TypAccepts(k1.typ, pend[n])
                          THEN RestartTyp(k1, pend[n])           \* handleSupportedSnapshot
+                         ELSE IF ContentPlacement /\ Target(c0.tit, pend[n]).k = "reads"
+                                 /\ ~IsPrefix(pend[n], Target(c0.tit, pend[n]).t)
+                         THEN k1                    \* a text the field only passes through
                          ELSE ReconcileActive(k1, pend[n])
     /\ UNCHANGED <<field, hist>>
 
@@ -1272,7 +1289,7 @@ TypExpires ==
 \* noteUnknownEditInTransit's timer: an unknown edit not shown within the host's publish ceiling
 \* is forgotten, and a parked result is tried again.
 TransitCeiling ==
-    /\ ContentPlacement /\ c.tit.unk
+    /\ ContentPlacement /\ InTransit(c.tit, ax)
     /\ pend = <<>> \/ SlowHost                \* the host is given its ceiling to publish
     /\ c' = [c EXCEPT !.tit = NoTit]
     /\ UNCHANGED <<field, ax, pend, ime, hist>>
@@ -1361,7 +1378,7 @@ Pending ==
     \/ c.deb \/ c.dec.on \/ c.drainSched \/ c.rf.on \/ c.poll.on \/ c.pir \/ c.flush \/ c.replay
     \/ c.typ.on /\ c.typ.behind
     \/ c.parked.on
-    \/ c.tit.unk
+    \/ InTransit(c.tit, ax)
     \/ c.dl.on
     \/ pend # <<>>
 
