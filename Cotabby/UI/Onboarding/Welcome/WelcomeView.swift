@@ -82,12 +82,9 @@ struct WelcomeView: View {
         self.onDismiss = onDismiss
         self.onStepChange = onStepChange
         _step = State(initialValue: initialStep)
-        // Seed the engine before the first render so the template step never shows a frame of "Open
-        // Source" selected on an Apple Intelligence-capable Mac and then snaps to it. Availability
-        // is resolved well before onboarding appears, so reading it here is reliable.
-        _selectedEngine = State(
-            initialValue: foundationModelAvailabilityService.isAvailable ? .appleIntelligence : .llamaOpenSource
-        )
+        // Setup always starts on the local models, even where Apple Intelligence is available: they
+        // are Tako Tab's tuned path (Jiayi, Dec 5), and Apple Intelligence stays one tap away.
+        _selectedEngine = State(initialValue: .llamaOpenSource)
     }
 
     var body: some View {

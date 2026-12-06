@@ -67,7 +67,7 @@ Everything runs locally by default: no account, no analytics, no telemetry, and 
 
 | Engine | Runs on | Notes |
 | --- | --- | --- |
-| **Open Source** *(default)* | Your Mac (in-process `llama.cpp`) | Works on macOS 14+. **Gemma 4 E4B** *(recommended, ~5.0 GB)* for best quality; fall back to **Qwen3.5 2B** (~1.6 GB) only if Gemma is too slow on your hardware. Also includes **Qwen3.5 4B** (~3.1 GB), **Qwen3.5 0.8B** (~0.8 GB), or any local `.gguf`. |
+| **Open Source** *(default)* | Your Mac (in-process `llama.cpp`) | Works on macOS 14+. **Qwen3.5 2B** *(default, ~1.6 GB)* to get started on any Apple silicon Mac; **Gemma 4 E4B** (~5.0 GB) for the best quality on Macs with 16 GB of memory or more. Also includes **Qwen3.5 4B** (~3.1 GB), **Qwen3.5 0.8B** (~0.8 GB), or any local `.gguf`. |
 | **Apple Intelligence** | Your Mac (Apple FoundationModels) | Built into macOS 26+ on supported Macs; nothing to download. |
 | **OpenAI-compatible** *(optional)* | Your configured endpoint | Connects to Ollama, a LAN host, or an HTTPS service you choose. Credentials are stored in Keychain. |
 
@@ -84,8 +84,8 @@ The Open Source engine runs local GGUF *base* models via [llama.cpp](https://git
 
 | Model | File | Size | Notes | Source |
 | --- | --- | --- | --- | --- |
-| **Gemma 4 E4B** *(recommended)* | `gemma-4-E4B.i1-Q4_K_M.gguf` | ~5.0 GB | Best quality; start here | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E4B-i1-GGUF) |
-| Qwen3.5 2B | `Qwen3.5-2B-Base.i1-Q6_K.gguf` | ~1.6 GB | Fall back here only if Gemma 4 E4B is too slow on your Mac | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF) |
+| **Qwen3.5 2B** *(default)* | `Qwen3.5-2B-Base.i1-Q6_K.gguf` | ~1.6 GB | Quick download, runs well on any Apple silicon Mac; start here | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF) |
+| Gemma 4 E4B | `gemma-4-E4B.i1-Q4_K_M.gguf` | ~5.0 GB | Best quality, for Macs with 16 GB of memory or more | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E4B-i1-GGUF) |
 | Qwen3.5 4B | `Qwen3.5-4B-Base.i1-Q5_K_M.gguf` | ~3.1 GB | Mid-size alternative | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-4B-Base-i1-GGUF) |
 | Qwen3.5 0.8B | `Qwen3.5-0.8B-Base.i1-Q6_K.gguf` | ~0.8 GB | Older or low-memory Macs | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-0.8B-Base-i1-GGUF) |
 
@@ -108,7 +108,7 @@ Every shortcut is rebindable in Settings -> Shortcuts.
 
 1. Open `Tako-Tab.dmg` and drag **Tako Tab** into **Applications**.
 2. Because Tako Tab isn't notarized by Apple (which requires a paid developer account), macOS blocks the first open: click **Done**, then open **System Settings -> Privacy & Security -> Open Anyway**.
-3. Follow the onboarding prompts to grant **Accessibility** (required) and **Screen Recording** (recommended for screen-aware context), then download **Gemma 4 E4B** (recommended; fall back to **Qwen3.5 2B** only if Gemma feels too slow on your Mac).
+3. Follow the onboarding prompts to grant **Accessibility** (required) and **Screen Recording** (recommended for screen-aware context), then pick a model: **Qwen3.5 2B** (Everyday, the default) is a 1.6 GB download that runs well on any Apple silicon Mac, and **Gemma 4 E4B** (Powerful) gives the best suggestions on a Mac with 16 GB of memory or more. The menu bar icon shows a down arrow until the model has downloaded.
 
 The [latest release notes](https://github.com/MrVPlusOne/tako-tab/releases/latest) walk through first launch and permissions in detail.
 

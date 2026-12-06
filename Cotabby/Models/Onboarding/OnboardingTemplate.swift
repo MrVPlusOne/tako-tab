@@ -106,15 +106,18 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
     /// they have chosen that tradeoff in General.
     var enablesMultiLine: Bool { false }
 
-    /// The local GGUF this template installs when the Open Source engine is selected. Everyday, Custom
-    /// and Powerful use the default model, Gemma 4 E4B (see `RuntimeModelCatalog.downloadableModels`);
-    /// Powerful only shows longer suggestions. Quick uses the lighter fallback, Qwen3.5 2B, for Macs
-    /// where Gemma is too slow.
+    /// The local GGUF this template installs when the Open Source engine is selected. Each curated
+    /// tier has its own model. Everyday is the getting-started default, Qwen3.5 2B (see
+    /// `RuntimeModelCatalog.downloadableModels`): a quick download that runs well on any Apple
+    /// silicon Mac. Powerful is Gemma 4 E4B, the best suggestions on a Mac with the memory for it.
+    /// Custom uses the default so it works out of the box, and the user can swap it later.
     var openSourceModelFilename: String {
         switch self {
         case .quick:
+            return "Qwen3.5-0.8B-Base.i1-Q6_K.gguf"
+        case .everyday, .custom:
             return "Qwen3.5-2B-Base.i1-Q6_K.gguf"
-        case .everyday, .powerful, .custom:
+        case .powerful:
             return "gemma-4-E4B.i1-Q4_K_M.gguf"
         }
     }
@@ -137,6 +140,9 @@ struct OnboardingTemplateAvailability: Equatable, Sendable {
     let isRecommended: Bool
     let isDisabled: Bool
     let warning: String?
+    /// A positive note that this tier suits this Mac, shown when the tier is a worthwhile upgrade
+    /// over the recommended default rather than the default itself.
+    var fitNote: String?
 }
 
 /// A snapshot of the host's capability relevant to model selection.

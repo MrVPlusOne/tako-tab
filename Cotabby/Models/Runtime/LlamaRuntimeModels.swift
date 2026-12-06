@@ -117,12 +117,13 @@ enum RuntimeModelCatalog {
     }
 
     /// Canonical downloadable base GGUF models for Cotabby 2's base-model continuation path.
-    /// Qwen3.5 / Gemma base checkpoints from mradermacher's i1 GGUF repos. Gemma 4 E4B is the
-    /// default (Jiayi, Dec 5), with Qwen3.5 2B as the lighter fallback when Gemma is too slow. On 172
-    /// real failed completions from the completion log (137 English, 35 Chinese, with their screen
-    /// text) the two were within noise on next-word accuracy; Qwen3.5 2B's first word came about as
-    /// fast (26 against 28 ms at the median on an M4 Max, warm cache) but it rereads a changed prompt
-    /// faster. Qwen3.5 2B runs at 6 bits, which measured better than 4 bits for that model. `expectedSizeBytes` and
+    /// Qwen3.5 / Gemma base checkpoints from mradermacher's i1 GGUF repos. Qwen3.5 2B is the
+    /// getting-started default (Jiayi, Dec 5): a 1.6 GB download that runs on any Apple silicon Mac,
+    /// with Gemma 4 E4B offered as the best-quality choice for Macs with 16 GB of memory or more. On
+    /// 172 real failed completions from the completion log (137 English, 35 Chinese, with their
+    /// screen text) the two were within noise on next-word accuracy; their first words came about
+    /// as fast (26 against 28 ms at the median on an M4 Max, warm cache), and Qwen3.5 2B rereads a
+    /// changed prompt faster. Qwen3.5 2B runs at 6 bits, which measured better than 4 bits for that model. `expectedSizeBytes` and
     /// `sha256` stay nil pending CDN-header capture; the download manager skips size/hash
     /// validation when they are nil. Old instruct GGUFs are intentionally no longer listed.
     static let downloadableModels: [DownloadableRuntimeModel] = [
@@ -137,7 +138,7 @@ enum RuntimeModelCatalog {
             displayName: displayName(for: "Qwen3.5-2B-Base.i1-Q6_K.gguf"),
             downloadURL: hfURL("mradermacher/Qwen3.5-2B-Base-i1-GGUF", "Qwen3.5-2B-Base.i1-Q6_K.gguf"),
             approximateSizeInGigabytes: 1.6,
-            role: "Lighter fallback if Gemma 4 E4B feels slow"
+            role: "Default"
         ),
         DownloadableRuntimeModel(
             filename: "Qwen3.5-4B-Base.i1-Q5_K_M.gguf",
@@ -150,7 +151,7 @@ enum RuntimeModelCatalog {
             displayName: displayName(for: "gemma-4-E4B.i1-Q4_K_M.gguf"),
             downloadURL: hfURL("mradermacher/gemma-4-E4B-i1-GGUF", "gemma-4-E4B.i1-Q4_K_M.gguf"),
             approximateSizeInGigabytes: 5.0,
-            role: "Default"
+            role: "Best quality, for Macs with 16 GB of memory or more"
         )
     ]
 }
@@ -168,8 +169,8 @@ struct LlamaRuntimeConfiguration: Equatable, Sendable {
     static let `default` = LlamaRuntimeConfiguration(
         runtimeDirectoryPath: nil,
         preferredModelNames: [
-            "gemma-4-E4B.i1-Q4_K_M.gguf",
             "Qwen3.5-2B-Base.i1-Q6_K.gguf",
+            "gemma-4-E4B.i1-Q4_K_M.gguf",
             "Qwen3.5-4B-Base.i1-Q5_K_M.gguf",
             "Qwen3.5-0.8B-Base.i1-Q6_K.gguf"
         ],

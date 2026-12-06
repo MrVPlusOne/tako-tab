@@ -6,18 +6,17 @@ import Foundation
 /// inputs (`HardwareCapability`, Apple Intelligence availability) so the onboarding UI can stay a
 /// thin renderer and the decisions can be unit-tested without a host.
 enum OnboardingTemplateRecommender {
-    /// Below this much memory, the default model (Everyday, Custom and Powerful) leaves too little
-    /// headroom and those tiers are disabled rather than offered as a trap: only sub-8 GB Macs
-    /// (effectively pre-Apple-Silicon) are excluded. Sizes for the copy are read from the catalog,
-    /// not hardcoded here.
-    static let defaultModelDisableBelowGigabytes = 8.0
-    /// Between the disable floor and this ceiling, the default model is allowed but flagged as
-    /// potentially slow under memory pressure from other apps, and Quick's lighter fallback model
-    /// becomes the recommended tier. 16 GB and up is treated as comfortable.
-    static let defaultModelWarnBelowGigabytes = 16.0
-    /// Below this, even Quick's lighter model is flagged as potentially slow. Only relevant when Apple
-    /// Intelligence is unavailable; the Apple Intelligence path has no per-tier memory cost.
-    static let quickWarnBelowGigabytes = 8.0
+    /// Below this much memory, Powerful's model leaves too little headroom and the tier is disabled
+    /// rather than offered as a trap: only sub-8 GB Macs (effectively pre-Apple-Silicon) are
+    /// excluded. Sizes for the copy are read from the catalog, not hardcoded here.
+    static let powerfulDisableBelowGigabytes = 8.0
+    /// From here up a Mac counts as powerful enough for Powerful's model, and the card says so; below
+    /// it Powerful is allowed but flagged as potentially slow under memory pressure from other apps.
+    static let powerfulSuggestedFromGigabytes = 16.0
+    /// Below this, the default (Everyday) model is flagged as potentially slow and Quick becomes the
+    /// recommended tier. Only relevant when Apple Intelligence is unavailable; the Apple
+    /// Intelligence path has no per-tier memory cost.
+    static let everydayWarnBelowGigabytes = 8.0
 
     /// Resolves the model and behavior flags for a template under an explicitly chosen engine.
     ///
@@ -113,19 +112,24 @@ enum OnboardingTemplateRecommender {
 
         var isDisabled = false
         var warning: String?
+        var fitNote: String?
 
         if engine == .llamaOpenSource {
             switch template {
             case .quick:
-                if gigabytes < quickWarnBelowGigabytes {
+                break
+            case .everyday, .custom:
+                if gigabytes < everydayWarnBelowGigabytes {
                     warning = "Uses a \(modelSizeLabel(for: template)) model, which may run slowly on this Mac."
                 }
-            case .everyday, .custom, .powerful:
-                if gigabytes < defaultModelDisableBelowGigabytes {
+            case .powerful:
+                if gigabytes < powerfulDisableBelowGigabytes {
                     isDisabled = true
                     warning = "Needs more memory than this Mac has (uses a \(modelSizeLabel(for: template)) model)."
-                } else if gigabytes < defaultModelWarnBelowGigabytes {
+                } else if gigabytes < powerfulSuggestedFromGigabytes {
                     warning = "Uses a \(modelSizeLabel(for: template)) model; may run slowly with less than 16 GB of memory."
+                } else {
+                    fitNote = "Good fit for this Mac: the best suggestions, for Macs with 16 GB of memory or more."
                 }
             }
         }
@@ -133,14 +137,15 @@ enum OnboardingTemplateRecommender {
         return OnboardingTemplateAvailability(
             isRecommended: template == recommended,
             isDisabled: isDisabled,
-            warning: warning
+            warning: warning,
+            fitNote: fitNote
         )
     }
 
     /// The single tier to highlight as the safe default under the chosen engine. Apple Intelligence
-    /// has no size cost, so Everyday is the obvious balance; on Open Source, Macs with less than
-    /// 16 GB get Quick's lighter fallback model and everyone else gets Everyday's default model. Powerful is never the default — it is an opt-in for
-    /// users who deliberately want the big model.
+    /// has no size cost, so Everyday is the obvious balance; on Open Source we keep low-memory Macs
+    /// on Quick and everyone else on Everyday, the quick-to-download default. Powerful is never the
+    /// default: Macs that suit it get a fit note on its card instead.
     static func recommendedTemplate(
         hardware: HardwareCapability,
         engine: SuggestionEngineKind
@@ -148,7 +153,7 @@ enum OnboardingTemplateRecommender {
         if engine == .appleIntelligence {
             return .everyday
         }
-        if hardware.physicalMemoryGigabytes < defaultModelWarnBelowGigabytes {
+        if hardware.physicalMemoryGigabytes < everydayWarnBelowGigabytes {
             return .quick
         }
         return .everyday

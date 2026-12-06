@@ -53,12 +53,12 @@ final class LlamaRuntimeModelsTests: XCTestCase {
         }
     }
 
-    /// With no model selected, the runtime loads the first installed model in this order: the default
-    /// Gemma 4 E4B (Jiayi, Dec 5), then the lighter fallback Qwen3.5 2B.
-    func test_runtimeConfiguration_prefersTheDefaultModelThenTheLighterFallback() {
+    /// With no model selected, the runtime loads the first installed model in this order: the
+    /// getting-started default Qwen3.5 2B (Jiayi, Dec 5), then Gemma 4 E4B.
+    func test_runtimeConfiguration_prefersTheDefaultModelThenGemma() {
         XCTAssertEqual(
             Array(LlamaRuntimeConfiguration.default.preferredModelNames.prefix(2)),
-            ["gemma-4-E4B.i1-Q4_K_M.gguf", "Qwen3.5-2B-Base.i1-Q6_K.gguf"]
+            ["Qwen3.5-2B-Base.i1-Q6_K.gguf", "gemma-4-E4B.i1-Q4_K_M.gguf"]
         )
     }
 

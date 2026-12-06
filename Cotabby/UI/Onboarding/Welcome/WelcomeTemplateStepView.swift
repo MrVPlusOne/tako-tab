@@ -221,6 +221,14 @@ private struct TemplateCard: View {
                         .foregroundStyle(.tertiary)
                 }
 
+                if let fitNote = availability.fitNote {
+                    Label(fitNote, systemImage: "checkmark.seal.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.green)
+                        .labelStyle(.titleAndIcon)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 if let warning = availability.warning {
                     Label(warning, systemImage: "exclamationmark.triangle.fill")
                         .font(.system(size: 11))
