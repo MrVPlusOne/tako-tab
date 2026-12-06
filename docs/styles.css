@@ -139,15 +139,24 @@ h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--h
 .peek { position: absolute; top: -66px; right: 46px; width: 104px; color: var(--ink); z-index: 0; }
 .peek svg { width: 104px; height: 110px; display: block; }
 .hero-demo .window { position: relative; z-index: 1; }
-.keys { display: flex; align-items: center; gap: 14px; margin-top: 18px; min-height: 40px; }
-.key {
-  display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
-  border: 2px solid var(--ink); border-bottom-width: 5px; border-radius: 10px; background: var(--card);
-  font: 700 15px/1 var(--mono); transition: transform .07s, border-bottom-width .07s;
+/* The Tab keystroke, shown like a screen recorder's key overlay: it pops up on each press and
+   fades. Low in the window, over the composer's empty toolbar, so it never covers the reply. */
+.tab-hud {
+  position: absolute; left: 50%; bottom: 5px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 15px;
+  border-radius: 10px; background: rgba(28, 28, 30, 0.74); color: #fff;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  font: 600 15px/1 var(--body); pointer-events: none;
+  opacity: 0; transform: translateX(-50%) scale(0.94);
+  transition: opacity 0.38s ease-out, transform 0.38s ease-out;
 }
-.key svg { width: 26px; height: 15px; }
-.key.pressed { transform: translateY(3px); border-bottom-width: 2px; background: var(--paper-deep); }
-.key-log { font-size: 15px; color: var(--muted); }
+.tab-hud svg { width: 22px; height: 13px; }
+.tab-hud.show { opacity: 1; transform: translateX(-50%) scale(1); transition: none; }
+/* Over a dark window a dark pill disappears; there it is a lighter gray with a hairline edge. */
+:root[data-theme="dark"] .tab-hud { background: rgba(110, 110, 118, 0.78); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tab-hud { background: rgba(110, 110, 118, 0.78); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+}
 
 .provenance {
   max-width: 760px; margin: 18px auto 0; padding: 14px 20px; text-align: center;
@@ -259,8 +268,10 @@ h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--h
 .chart .curve { stroke: #e3a008; stroke-width: 2; fill: none; vector-effect: non-scaling-stroke; }
 .chart .spike { fill: #e5484d; }
 .mention { background: rgba(29, 155, 209, .16); color: #1d9bd1; border-radius: 4px; padding: 0 3px; }
-.slack-compose { margin: 8px 16px 14px; border: 1px solid var(--win-line); border-radius: 10px; }
-.slack-compose .field { border: none; min-height: 4.4em; background: transparent; font-size: 15px; }
+.slack-compose { position: relative; margin: 8px 16px 14px; border: 1px solid var(--win-line); border-radius: 10px; }
+/* Three lines tall and scrolled like a real composer, so the growing reply never resizes the
+   window or moves the headline beside it. */
+.slack-compose .field { border: none; height: calc(3 * 1.5em + 20px); min-height: 0; overflow: hidden; background: transparent; font-size: 15px; }
 .compose-tools { padding: 4px 12px 7px; font-size: 13px; letter-spacing: .05em; }
 
 /* OpenReview */

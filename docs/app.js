@@ -76,10 +76,11 @@
 
   /**
    * Replays a scenario's reference text through the suggestion rules. The writer takes a shown
-   * word when it is the one they meant (alternating Tab and typing it), and otherwise types their
-   * own letters. Returns one frame per visible change.
+   * word when it is the one they meant (with Tab, or alternating Tab and typing it when
+   * `typesThrough` is set, to show both), and otherwise types their own letters. Returns one frame
+   * per visible change.
    */
-  function simulate(id, condition) {
+  function simulate(id, condition, typesThrough = false) {
     const sc = data.scenarios[id];
     const ref = sc.text;
     const answers = sc[condition];
@@ -120,7 +121,7 @@
             push("through", { key: ch });
           }
         }
-        tabTurn = !tabTurn;
+        tabTurn = !typesThrough || !tabTurn;
         if (refill(session)) push("refill");
         consumed();
         continue;
@@ -219,74 +220,77 @@
     const figure = document.querySelector(".hero-demo");
     const id = figure.querySelector("[data-scenario]").dataset.scenario;
     const field = figure.querySelector("[data-field]");
-    const key = figure.querySelector("[data-key-tab]");
-    const log = figure.querySelector("[data-key-log]");
+    const hud = figure.querySelector("[data-tab-hud]");
     const sc = data.scenarios[id];
     const frames = simulate(id, "screen");
 
     // Only a new suggestion fades in as a whole; a refill fades in just the words it adds.
+    // The composer keeps one height and scrolls, like a real one, so the page never moves.
     const render = (frame, fresh, added) => {
       field.innerHTML = fieldHTML(sc.prefix, frame.typed, frame.ghost, { fresh, added, addedClass: "fresh" });
+      const caret = field.querySelector(".caret");
+      field.scrollTop = Math.max(0, caret.offsetTop - field.clientHeight + caret.offsetHeight * 2);
     };
     if (reducedMotion) {
       const still = frames.find((f) => f.action === "show" && f.typed.length > 20) || frames[frames.length - 1];
       render(still, false);
-      log.textContent = "Tab takes the underlined word";
       return;
     }
 
-    let timer = null;
-    let index = 0;
-    let visible = false;
-    let shows = 0;
+    // Real-time pacing, from Jiayi's completion log (as in the README demos): a suggestion appears
+    // its measured decode time after the last key, the first Tab follows it in 180-220 ms and
+    // further Tabs every 150-205 ms, and typing runs at a quick human pace. A suggestion the
+    // writer types straight past (a different word, mid-word) is never drawn: keys come faster
+    // than the decode, so the app would not have shown it either.
     const random = seeded(7);
-    const step = () => {
+    const between = (least, most) => least + random() * (most - least);
+    const pause = (frame, previous) => {
+      switch (frame.action) {
+        case "show":
+          return frame.ms;
+        case "refill":
+          return 16;
+        case "tab":
+          return previous && previous.action === "tab" ? between(150, 205) : between(180, 220);
+        default:
+          // Picking typing back up after taking or reading a suggestion takes a moment.
+          if (previous && previous.action !== "type" && previous.action !== "through") return between(120, 170);
+          return frame.key === " " ? between(70, 100) : between(55, 110);
+      }
+    };
+    const typedPast = (index) => frames[index].action === "show" && frames[index + 1] && frames[index + 1].action === "type";
+
+    let timer = null;
+    let hudTimer = null;
+    let index = 0;
+    let previous = null;
+    let visible = false;
+    const play = () => {
       if (!visible) { timer = null; return; }
+      while (index < frames.length && typedPast(index)) index += 1;
       if (index >= frames.length) {
-        timer = setTimeout(() => { index = 0; shows = 0; step(); }, 3200);
+        timer = setTimeout(() => { index = 0; previous = null; render({ typed: "", ghost: "" }, false); play(); }, 2600);
         return;
       }
       const frame = frames[index];
-      const next = frames[index + 1];
-      let delay;
-      field.classList.toggle("typing", frame.action === "type" || frame.action === "through");
-      switch (frame.action) {
-        case "show":
-          shows += 1;
-          render(frame, true);
-          log.textContent = shows === 1 ? "Suggested in " + Math.round(frame.ms) + " ms" : "New suggestion in " + Math.round(frame.ms) + " ms";
-          delay = 420;
-          break;
-        case "tab":
-          key.classList.add("pressed");
-          setTimeout(() => key.classList.remove("pressed"), 140);
-          render(frame, false);
-          log.textContent = "Tab took “" + frame.text.trim() + "”";
-          delay = 520;
-          break;
-        case "refill":
-          render(frame, false, frame.ghost.length - frames[index - 1].ghost.length);
-          delay = 260;
-          break;
-        case "through":
-          render(frame, false);
-          if (frame.key !== " ") log.textContent = "Typing the same letters keeps it";
-          delay = 70 + random() * 60;
-          break;
-        default:
-          render(frame, false);
-          if (frame.diverged) log.textContent = "Typed something else";
-          delay = frame.key === " " ? 90 : 55 + random() * 70;
-      }
-      // A suggestion appears after its real decode time, measured when the example was made.
-      if (next && next.action === "show") delay = Math.max(delay, next.ms);
-      index += 1;
-      timer = setTimeout(step, delay);
+      timer = setTimeout(() => {
+        field.classList.toggle("typing", frame.action === "type" || frame.action === "through");
+        if (frame.action === "tab") {
+          hud.classList.add("show");
+          clearTimeout(hudTimer);
+          hudTimer = setTimeout(() => hud.classList.remove("show"), 170);
+        }
+        if (frame.action === "refill") render(frame, false, frame.ghost.length - previous.ghost.length);
+        else render(frame, frame.action === "show");
+        previous = frame;
+        index += 1;
+        play();
+      }, pause(frame, previous));
     };
     render({ typed: "", ghost: "" }, false);
     new IntersectionObserver((entries) => {
       visible = entries[0].isIntersecting;
-      if (visible && !timer) timer = setTimeout(step, 600);
+      if (visible && !timer) timer = setTimeout(play, 600);
     }).observe(figure);
   }
 
@@ -331,7 +335,7 @@
     const list = document.querySelector("[data-filmstrip]");
     const id = list.dataset.filmstrip;
     const sc = data.scenarios[id];
-    const frames = simulate(id, "screen");
+    const frames = simulate(id, "screen", true);
     // Follow one suggestion through its life: when it appears, the first Tab, typing a word through,
     // and a refill adding a word at the end. Skip the first few words, where there is little to see.
     const picks = [];
