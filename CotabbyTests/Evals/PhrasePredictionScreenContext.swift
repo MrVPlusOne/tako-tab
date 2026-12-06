@@ -13,7 +13,8 @@ enum PhrasePredictionScreenContext {
         condition: PhrasePredictionScorer.ContextCondition,
         settings: SuggestionSettingsSnapshot,
         configuration: SuggestionConfiguration,
-        promptVariant: String = "production"
+        promptVariant: String = "production",
+        history: (any SuggestionHistoryProviding)? = nil
     ) -> SuggestionRequest {
         let context = CotabbyTestFixtures.focusedInputContext(
             applicationName: scenario.applicationName, bundleIdentifier: scenario.bundleIdentifier,
@@ -47,7 +48,8 @@ enum PhrasePredictionScreenContext {
         // OCR excerpt differs; the factory still applies its prompt budgets.
         let request = SuggestionRequestFactory.buildRequest(
             context: context, settings: settings, configuration: configuration,
-            visualContextSummary: excerpt
+            visualContextSummary: excerpt,
+            historyExamples: history?.historyExamples(for: context, engine: settings.selectedEngine) ?? []
         ).request
         guard ["compact-surface", "compact-language"].contains(promptVariant) else { return request }
         // Keep rejected prompt experiments opt-in and outside app settings. Production uses

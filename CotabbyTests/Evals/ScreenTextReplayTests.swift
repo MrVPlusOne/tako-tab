@@ -12,6 +12,10 @@ import XCTest
 /// `TEST_RUNNER_COTABBY_SCREEN_REPLAY=<input.json> TEST_RUNNER_COTABBY_SCREEN_REPLAY_OUT=<out.json>`
 /// and `-only-testing:CotabbyTests/ScreenTextReplayTests`. `TEST_RUNNER_COTABBY_SCREEN_REPLAY_LINES`
 /// also writes each capture's OCR lines with their boxes, for studying the selection offline.
+/// `TEST_RUNNER_COTABBY_SCREEN_REPLAY_LANGUAGES` names the languages the user writes in, comma
+/// separated as Settings stores them ("English,Simplified Chinese"): OCR reads only the scripts of
+/// those languages (`OCRRecognitionLanguages`), and the test host has none set, so without it
+/// Chinese on a stored capture comes back as Latin garbage.
 @MainActor
 final class ScreenTextReplayTests: XCTestCase {
     /// One stored capture: the picture, the field's text at the time, and where the field was.
@@ -28,6 +32,16 @@ final class ScreenTextReplayTests: XCTestCase {
             throw XCTSkip("Set TEST_RUNNER_COTABBY_SCREEN_REPLAY and TEST_RUNNER_COTABBY_SCREEN_REPLAY_OUT")
         }
         let captures = try JSONDecoder().decode([Capture].self, from: Data(contentsOf: URL(fileURLWithPath: input)))
+        // The argument domain is in memory only and outranks the test host's saved defaults, so
+        // the extractor reads these languages without anything being written to disk.
+        let defaults = UserDefaults.standard
+        let previousArguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(previousArguments, forName: UserDefaults.argumentDomain) }
+        if let languages = environment["COTABBY_SCREEN_REPLAY_LANGUAGES"] {
+            var replay = previousArguments
+            replay["cotabbyResponseLanguages"] = languages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            defaults.setVolatileDomain(replay, forName: UserDefaults.argumentDomain)
+        }
         let configuration = VisualContextConfiguration.local
         let extractor = ScreenTextExtractor(
             maxImageDimension: configuration.maxImageDimension,

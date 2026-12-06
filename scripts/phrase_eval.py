@@ -538,6 +538,7 @@ def run(args):
         "selection": {"split": args.split, "splitSeed": args.split_seed, "screenPerCategory": args.screen_per_category,
                       "perCategory": args.per_category, "limit": args.limit},
         "screenChars": getattr(args, "screen_chars", None),
+        "historySHA256": hashlib.sha256(args.history.read_bytes()).hexdigest() if getattr(args, "history", None) else None,
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     patch_arguments = ("diff", "HEAD", "--", "Cotabby", "CotabbyTests", "Cotabby.xcodeproj", "CotabbyInfo.plist", "Config", "project.yml", "scripts")
@@ -620,6 +621,13 @@ def run(args):
                 raise RuntimeError("Corpus changed before staging; retry with stable inputs")
             staged_corpus.write_bytes(corpus_bytes)
             environment["COTABBY_PHRASE_CORPUS"] = str(staged_corpus)
+        if getattr(args, "history", None):
+            history_bytes = args.history.read_bytes()
+            if hashlib.sha256(history_bytes).hexdigest() != manifest["historySHA256"]:
+                raise RuntimeError("History changed before staging; retry with stable inputs")
+            staged_history = host.parent / "history.json"
+            staged_history.write_bytes(history_bytes)
+            environment["COTABBY_PHRASE_HISTORY"] = str(staged_history)
         for field, value in overrides.items():
             environment["COTABBY_PHRASE_SEED" if field == "seed" else SAMPLING_FIELDS[field][1]] = str(value)
         for key, value in (("COTABBY_PHRASE_CATEGORY", args.category), ("COTABBY_PHRASE_ID", args.phrase),
@@ -792,6 +800,7 @@ def main():
     for name in ("plan", "run"):
         command = commands.add_parser(name)
         command.add_argument("--corpus", type=pathlib.Path, help="Explicit version-2 regression corpus; default is the canonical 1337 scenarios")
+        command.add_argument("--history", type=pathlib.Path, help="Typing history JSON from completion_log.py history; each phrase sees the writing before it")
         command.add_argument("--prompt-variant", choices=("production", "content-only", "compact-surface", "compact-language"), default="production", help="Test-only ablation: content-only omits surface/profile/language hints, retaining screen text")
         command.add_argument("--token-limit", type=int, choices=range(1, 33), metavar="1-32",
                              help="Tokens of each suggestion the ghost may show; omitted inherits the product default")

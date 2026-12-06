@@ -25,13 +25,21 @@ ctrl-opt-B.
 
   screen-input    The stored screen captures of completions (all saved ones, plus those behind a
                   corpus with --corpus), as input for ScreenTextReplayTests, which reruns OCR and
-                  the screen-text pipeline on them with the current code.
+                  the screen-text pipeline on them with the current code. Pass the languages the
+                  user writes in (Settings), or OCR reads only English and Chinese turns to garbage.
   rescreen        A copy of a corpus whose screen text comes from that replay, so phrase_eval can
                   compare screen-text changes on the same phrases:
       python3 scripts/completion_log.py screen-input --corpus build/completions/failures-en.json --out build/screens/input.json
       TEST_RUNNER_COTABBY_SCREEN_REPLAY=$PWD/build/screens/input.json TEST_RUNNER_COTABBY_SCREEN_REPLAY_OUT=$PWD/build/screens/new.json \
+          TEST_RUNNER_COTABBY_SCREEN_REPLAY_LANGUAGES="English,Simplified Chinese" \
           xcodebuild test ... -only-testing:CotabbyTests/ScreenTextReplayTests
       python3 scripts/completion_log.py rescreen --corpus build/completions/failures-en.json --screen build/screens/new.json --out build/screens/failures-en.json
+
+  history         Typing history for phrase_eval's --history: what the user had typed in each
+                  completion, with its time, and for each phrase of a corpus the time of its
+                  completion, so the replay gives a phrase only the writing before it:
+      python3 scripts/completion_log.py history --corpus build/completions/completions-zh.json --out build/completions/history-zh.json
+      python3 scripts/phrase_eval.py run --corpus build/completions/completions-zh.json --history build/completions/history-zh.json ...
 
   corpus and judge with --failures keep only completions that went wrong against what the user
   typed next, a few per language and failure type, spread across apps (`failure_type`), and write
@@ -49,6 +57,7 @@ import pathlib
 import re
 
 DEFAULT_LOG = pathlib.Path.home() / "Library/Application Support/Tako Tab/CompletionLog"
+E2E_BUNDLE = "com.mrvplusone.cotabby.e2e"
 CATEGORIES = ("conversation", "science", "entertainment", "work", "technology", "everyday", "travel")
 HAN = re.compile(r"[㐀-鿿]")
 WORD = re.compile(r"[^\W_]+(?:['’\-][^\W_]+)*", re.UNICODE)
@@ -247,14 +256,22 @@ def phrase(record, index, phrase_id):
         return None
     title = record.get("windowTitle") or record["applicationName"]
     screen = marked_screen(record, record["inputs"].get("screenText") or "")
-    folded = lambda value: " ".join(w.lower() for w in WORD.findall(value))
-    if folded(text) in folded(screen + " " + prefix):
+    if answer_in_context(text, screen + " " + prefix):
         return None
     return dict(
         id=phrase_id, category=CATEGORIES[index % len(CATEGORIES)], text=text,
         scenario=dict(kind="completion-log", applicationName=record["applicationName"],
                       bundleIdentifier=record["bundleIdentifier"], windowTitle=title, fieldPlaceholder="",
                       documentPrefix=prefix, screenText=screen.ljust(40, ".")))
+
+
+def answer_in_context(text, context):
+    """Whether every word of `text` appears in order in `context`, so a phrase would score
+    nothing. Words are also split at hyphens and apostrophes, as phrase_eval's Swift check does
+    when the context holds Chinese ("extra-long" on screen then contains "extra long")."""
+    folds = (lambda value: " ".join(w.lower() for w in WORD.findall(value)),
+             lambda value: " ".join(w.lower() for w in re.findall(r"[^\W_]+", value)))
+    return any(fold(text) in fold(context) for fold in folds)
 
 
 def marked_screen(record, screen):
@@ -293,7 +310,7 @@ def failure_cases(records, per_type):
 
 def evaluation_records(args):
     folders = ("recent", "kept", "saved") if args.all or args.failures else ("kept", "saved")
-    records = [r for r in load(args.log, folders) if r["outcome"].get("typedNext")]
+    records = [r for r in load(args.log, folders) if r["outcome"].get("typedNext") and not is_test_app(r)]
     if not args.failures:
         return [(None, r) for r in records]
     usable = [r for r in records if phrase(r, 0, "check") is not None]
@@ -307,11 +324,15 @@ def corpus(args):
     stem = "failures" if args.failures else "completions"
     phrases = collections.defaultdict(list)
     manifest = []
+    seen = set()
     for index, (kind, record) in enumerate(cases):
         item = phrase(record, index, f"{kind}-{record['id'][:8]}" if kind else f"completion-{record['id'][:8]}")
-        if item is None:
-            continue
         lang = language(record)
+        # Completions a few keys apart often score the same continuation; phrase_eval needs each
+        # text once.
+        if item is None or (lang, item["text"].lower()) in seen:
+            continue
+        seen.add((lang, item["text"].lower()))
         phrases[lang].append(item)
         manifest.append(dict(id=item["id"], language=lang, failure=kind, app=record["applicationName"],
                              shown=record["output"].get("shown"), typedNext=record["outcome"]["typedNext"],
@@ -326,6 +347,25 @@ def corpus(args):
         counts = collections.Counter((m["language"], m["failure"]) for m in manifest)
         print("cases:", ", ".join(f"{lang} {kind} {n}" for (lang, kind), n in sorted(counts.items())))
         print("apps:", dict(collections.Counter(m["app"] for m in manifest)))
+
+
+def is_test_app(record):
+    """Completions in the end-to-end test's own window: scripted typing, not the user's writing."""
+    return record["bundleIdentifier"] == E2E_BUNDLE
+
+
+def history(args):
+    entries = [dict(text=r["inputs"]["typedText"], bundleIdentifier=r["bundleIdentifier"], createdAt=r["createdAt"])
+               for r in load(args.log) if not is_test_app(r) and r["inputs"]["typedText"].strip()]
+    records = corpus_records(args.log, args.corpus)
+    missing = sorted(phrase_id for phrase_id, record in records.items() if record is None)
+    if missing:
+        raise SystemExit(f"No completion found for phrases {missing[:5]}")
+    cutoffs = {phrase_id: record["createdAt"] for phrase_id, record in records.items()}
+    out = pathlib.Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(dict(entries=entries, cutoffs=cutoffs), ensure_ascii=False, indent=1))
+    print(f"{out}: {len(entries)} entries, cutoffs for {len(cutoffs)} phrases")
 
 
 def corpus_records(log, corpus_path):
@@ -359,16 +399,26 @@ def rescreen(args):
     corpus_data = json.loads(corpus_path.read_text())
     screens = json.loads(pathlib.Path(args.screen).read_text())
     records = corpus_records(args.log, corpus_path)
-    replaced = 0
+    replaced, leaked = 0, 0
+    kept = []
     for item in corpus_data["phrases"]:
         record = records.get(item["id"])
         if record and record["id"] in screens:
-            item["scenario"]["screenText"] = marked_screen(record, screens[record["id"]]).ljust(40, ".")
+            screen = marked_screen(record, screens[record["id"]]).ljust(40, ".")
+            # The new reading can show what the user went on to type (their sent message on
+            # screen); a phrase whose answer is in its context scores nothing, as in `phrase`.
+            if answer_in_context(item["text"], screen + " " + item["scenario"]["documentPrefix"]):
+                leaked += 1
+                continue
+            item["scenario"]["screenText"] = screen
             replaced += 1
+        kept.append(item)
+    corpus_data["phrases"] = kept
     out = pathlib.Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(corpus_data, ensure_ascii=False, indent=1))
-    print(f"{out}: screen text replaced in {replaced} of {len(corpus_data['phrases'])} phrases")
+    print(f"{out}: screen text replaced in {replaced} of {len(kept)} phrases; "
+          f"{leaked} left out because the new screen text shows their answer")
 
 
 def judge(args):
@@ -424,6 +474,9 @@ def main():
     rescreened.add_argument("--corpus", required=True)
     rescreened.add_argument("--screen", required=True, help="ScreenTextReplayTests output")
     rescreened.add_argument("--out", required=True)
+    histories = commands.add_parser("history")
+    histories.add_argument("--corpus", required=True)
+    histories.add_argument("--out", required=True)
     args = parser.parse_args()
     if args.command == "last":
         print("\n\n".join(markdown(r) for r in load(args.log)[: args.count]))
@@ -434,7 +487,8 @@ def main():
         matches = [r for r in load(args.log) if r["id"].startswith(args.id)]
         print(markdown(matches[0]) if matches else f"No completion with id {args.id}")
     else:
-        {"corpus": corpus, "judge": judge, "screen-input": screen_input, "rescreen": rescreen}[args.command](args)
+        {"corpus": corpus, "judge": judge, "screen-input": screen_input, "rescreen": rescreen,
+         "history": history}[args.command](args)
 
 
 if __name__ == "__main__":

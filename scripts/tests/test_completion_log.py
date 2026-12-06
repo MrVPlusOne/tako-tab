@@ -149,6 +149,40 @@ class CompletionLogTests(unittest.TestCase):
                          "[Re: offsite · completion aaaa1111]\nAna: shall we meet at the station, or the office?")
         self.assertEqual(phrase["text"], json.loads(corpus.read_text())["phrases"][0]["text"])
 
+        # A new reading that shows the answer itself leaves the phrase out.
+        screens.write_text(json.dumps({"aaaa1111": "Me: See you at the station tomorrow morning. Then lunch"}))
+        self.run_script("rescreen", "--corpus", str(corpus), "--screen", str(screens), "--out", str(out))
+        self.assertEqual(json.loads(out.read_text())["phrases"], [])
+
+    def test_corpus_leaves_out_the_end_to_end_test_window(self):
+        test_app = record("eeee5555", "Scripted text in the", " test window today", saved=False)
+        test_app["bundleIdentifier"] = "com.mrvplusone.cotabby.e2e"
+        (pathlib.Path(self.log) / "kept" / "e.json").write_text(json.dumps(test_app))
+        self.run_script("corpus", "--out", self.temp.name)
+        english = json.loads((pathlib.Path(self.temp.name) / "completions-en.json").read_text())
+        self.assertEqual([p["id"] for p in english["phrases"]], ["completion-aaaa1111"])
+
+    def test_corpus_scores_a_repeated_continuation_once(self):
+        again = record("gggg7777", "See you at the", " station tomorrow morning. Then", saved=False)
+        (pathlib.Path(self.log) / "kept" / "g.json").write_text(json.dumps(again))
+        self.run_script("corpus", "--out", self.temp.name)
+        english = json.loads((pathlib.Path(self.temp.name) / "completions-en.json").read_text())
+        self.assertEqual(len(english["phrases"]), 1)
+
+    def test_history_gives_each_phrase_the_time_of_its_completion(self):
+        later = record("ffff6666", "收到，我们明天", "上午见。", saved=False)
+        later["createdAt"] = "2026-12-03T01:00:00Z"
+        (pathlib.Path(self.log) / "kept" / "f.json").write_text(json.dumps(later))
+        self.run_script("corpus", "--out", self.temp.name)
+        corpus = pathlib.Path(self.temp.name) / "completions-zh.json"
+        out = pathlib.Path(self.temp.name) / "history.json"
+        self.run_script("history", "--corpus", str(corpus), "--out", str(out))
+        history = json.loads(out.read_text())
+        self.assertEqual(history["cutoffs"], {"completion-bbbb2222": "2026-12-02T01:00:00Z",
+                                              "completion-ffff6666": "2026-12-03T01:00:00Z"})
+        self.assertIn(dict(text="收到，我们明天", bundleIdentifier="com.apple.mail", createdAt="2026-12-03T01:00:00Z"),
+                      history["entries"])
+
     def test_judge_sheet_carries_the_live_suggestion_and_comment(self):
         self.run_script("judge", "--out", self.temp.name)
         rows = {json.loads(l)["id"]: json.loads(l) for l in (pathlib.Path(self.temp.name) / "judge.jsonl").read_text().splitlines()}

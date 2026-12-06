@@ -72,6 +72,9 @@ final class PhrasePredictionEvalTests: XCTestCase {
         configurationRecord["selectionSplit"] = options.split
         configurationRecord["selectionSplitSeed"] = String(options.splitSeed)
         configurationRecord["selectionScreenPerCategory"] = String(options.screenPerCategory)
+        configurationRecord["typingHistory"] = options.history.map {
+            "\($0.entryCount) entries, each phrase sees those before it"
+        } ?? "none"
         let modelURL = try XCTUnwrap(managers.first?.loadedModelFileURL)
         guard managers.allSatisfy({ $0.loadedModelFileURL == modelURL }) else {
             throw Options.invalid("All workers must evaluate the same model")
@@ -104,6 +107,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
                         try Task.checkCancellation()
                         let phrase = selected[index]
                         let scenario = try XCTUnwrap(phrase.scenario)
+                        let history = try options.history?.provider(for: phrase.id)
                         for condition in PhrasePredictionReplayPlan.conditions(at: index, mode: options.contextMode) {
                             await engine.resetCachedGenerationContext()
                             var observations: [PhrasePredictionObservation] = []
@@ -111,7 +115,8 @@ final class PhrasePredictionEvalTests: XCTestCase {
                                 try Task.checkCancellation()
                                 observations.append(try await self.observe(
                                     checkpoint, scenario: scenario, condition: condition, engine: engine, spellChecker: spellChecker,
-                                    settings: settings, configuration: configuration, promptVariant: options.promptVariant
+                                    settings: settings, configuration: configuration, promptVariant: options.promptVariant,
+                                    history: history
                                 ))
                             }
                             let result = PhrasePredictionReport.PhraseResult(phrase: phrase, observations: observations, condition: condition)
@@ -226,7 +231,8 @@ final class PhrasePredictionEvalTests: XCTestCase {
         _ checkpoint: PhrasePredictionScorer.Checkpoint, scenario: PhrasePredictionCorpus.ScreenScenario,
         condition: PhrasePredictionScorer.ContextCondition, engine: LlamaSuggestionEngine,
         spellChecker: CurrentWordSpellChecker, settings: SuggestionSettingsSnapshot,
-        configuration: SuggestionConfiguration, promptVariant: String
+        configuration: SuggestionConfiguration, promptVariant: String,
+        history: ReplayHistory.Provider? = nil
     ) async throws -> PhrasePredictionObservation {
         guard SuggestionRequestFactory.shouldGenerateSuggestion(for: checkpoint.prefix) else {
             return .init(checkpoint: checkpoint, raw: "", shown: nil, suppression: "pre-generation-gate", latencyMilliseconds: 0, error: nil)
@@ -243,8 +249,14 @@ final class PhrasePredictionEvalTests: XCTestCase {
         }
         let request = PhrasePredictionScreenContext.request(
             checkpoint: checkpoint, scenario: scenario, condition: condition,
-            settings: settings, configuration: configuration, promptVariant: promptVariant
+            settings: settings, configuration: configuration, promptVariant: promptVariant, history: history
         )
+        // A phrase history is confident about answers instantly in the app (`TypingHistoryPhraseEngine`).
+        if let phrase = history?.phraseContinuation(for: request, engine: settings.selectedEngine),
+           InsertionSafetyGate.isSafeToInsert(phrase) {
+            return .init(checkpoint: checkpoint, raw: phrase, shown: phrase, suppression: nil, latencyMilliseconds: 0,
+                         error: nil, screenExcerpt: request.visualContextSummary, prompt: "[typing-history phrase]")
+        }
         let start = ContinuousClock.now
         func elapsed() -> Double {
             let components = start.duration(to: .now).components
@@ -319,6 +331,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         let workers: Int
         let output: URL
         let label: String
+        let history: ReplayHistory?
 
         init(_ environment: [String: String]) throws {
             if let path = environment["COTABBY_PHRASE_CORPUS"] {
@@ -377,6 +390,10 @@ final class PhrasePredictionEvalTests: XCTestCase {
             }
             output = URL(fileURLWithPath: path, isDirectory: true)
             label = environment["COTABBY_PHRASE_LABEL"] ?? "unlabeled"
+            if let path = environment["COTABBY_PHRASE_HISTORY"] {
+                guard path.hasPrefix("/") else { throw Self.invalid("History path must be absolute") }
+                history = try ReplayHistory(url: URL(fileURLWithPath: path))
+            } else { history = nil }
         }
 
         func select(_ phrases: [PhrasePredictionCorpus.Phrase]) throws -> [PhrasePredictionCorpus.Phrase] {
@@ -456,4 +473,79 @@ final class PhrasePredictionEvalTests: XCTestCase {
         static func invalid(_ message: String) -> Error { PhrasePredictionCorpus.ValidationError.invalid(message) }
     }
     #endif
+}
+
+/// Optional typing history for the replay (`phrase_eval.py run --history`). The app's history is
+/// encrypted on the user's Mac; the replay instead takes a JSON file of past writing, each entry
+/// with its time, and gives every phrase only what was written before it (`cutoffs`), so a
+/// phrase never sees its own later text. Snapshots of one message (the completion log keeps one
+/// per request) collapse to the latest before the cutoff, as the app keeps one record per field.
+@MainActor
+final class ReplayHistory {
+    private struct Entry: Decodable {
+        let text: String
+        let bundleIdentifier: String
+        let createdAt: Date
+    }
+
+    private struct File: Decodable {
+        let entries: [Entry]
+        let cutoffs: [String: Date]
+    }
+
+    private let file: File
+    var entryCount: Int { file.entries.count }
+
+    init(url: URL) throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        file = try decoder.decode(File.self, from: Data(contentsOf: url))
+    }
+
+    /// The history as the app would have held it when the phrase's completion was recorded.
+    func provider(for phraseID: String) throws -> Provider {
+        guard let cutoff = file.cutoffs[phraseID] else {
+            throw PhrasePredictionCorpus.ValidationError.invalid("History has no cutoff for \(phraseID)")
+        }
+        var kept: [Entry] = []
+        for entry in file.entries.filter({ $0.createdAt < cutoff }).sorted(by: { $0.text.count > $1.text.count }) {
+            let opening = entry.text.prefix(40)
+            if kept.contains(where: { $0.bundleIdentifier == entry.bundleIdentifier && $0.text.hasPrefix(opening) }) { continue }
+            kept.append(entry)
+        }
+        let records = kept.map {
+            TypingHistoryRecord(id: UUID(), bundleIdentifier: $0.bundleIdentifier, domain: nil,
+                                createdAt: $0.createdAt, updatedAt: $0.createdAt, text: $0.text, source: .recorded)
+        }
+        return Provider(index: TypingHistoryIndex(records: records), phrases: TypingHistoryPhrasePredictor(records: records))
+    }
+
+    /// Answers as `TypingHistoryStore` does, without its caches and stickiness across requests.
+    final class Provider: SuggestionHistoryProviding {
+        private let index: TypingHistoryIndex
+        private let phrases: TypingHistoryPhrasePredictor
+
+        init(index: TypingHistoryIndex, phrases: TypingHistoryPhrasePredictor) {
+            self.index = index
+            self.phrases = phrases
+        }
+
+        func historyExamples(for context: FocusedInputContext, engine: SuggestionEngineKind) -> [String] {
+            let stableText = TypingHistoryQuery.stableText(from: context.precedingText)
+            let query = TypingHistoryQuery(
+                text: [stableText, context.windowTitle ?? ""].joined(separator: " "),
+                bundleIdentifier: context.bundleIdentifier, domain: nil, currentFieldText: context.precedingText
+            )
+            return TypingHistoryIndex.examples(from: index.candidates(for: query), currentFieldText: context.precedingText)
+        }
+
+        func phraseContinuation(for request: SuggestionRequest, engine: SuggestionEngineKind) -> String? {
+            phrases.continuation(
+                after: request.context.precedingText,
+                limits: TypingHistoryPhrasePredictor.Limits(
+                    maxWords: request.suggestionTokenLimit.map { max(1, $0 * 3 / 4) } ?? 8, allowsNewlines: false
+                )
+            )
+        }
+    }
 }
