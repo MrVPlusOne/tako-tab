@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Build a styled release DMG for Cotabby.
 
-This script owns the DMG packaging policy so the GitHub Actions workflow can
-stay focused on orchestration. The workflow decides *when* to package, while
-this script decides *how* the installer disk image is assembled:
+This script owns the DMG packaging policy so its callers (`kickstart.sh` and
+`build_test_dmg.sh`) can stay focused on building and signing. They decide
+*when* to package, while this script decides *how* the installer disk image is
+assembled:
 
-1. Validate the archived app bundle that release CI produced.
+1. Validate the built app bundle the caller passes in.
 2. Stage a copy of the app plus the Applications shortcut source.
 3. Normalize the committed background art to the Finder window size we want.
 4. Resolve a best-effort badge icon from the built app bundle.
@@ -108,7 +109,7 @@ def run_command(command: list[str], *, allow_failure: bool = False) -> subproces
 
 
 def require_existing_path(path: Path, *, kind: str) -> Path:
-    """Fail fast when the release workflow points at a missing input."""
+    """Fail fast when the caller points at a missing input."""
 
     if not path.exists():
         raise FileNotFoundError(f"{kind} not found at {path}")

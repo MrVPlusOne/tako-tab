@@ -14,14 +14,14 @@
 #   4. Deletes preferences (via `defaults`, so cfprefsd's cache is cleared too), caches, logs,
 #      saved state, and web/HTTP storage. Application Support is cleared except downloaded models,
 #      unless --wipe-models is passed.
-#   5. Builds a Release DMG the same way .github/workflows/release.yml does (archive, Developer ID
+#   5. Builds a Release DMG the way upstream Cotabby's release pipeline did (archive, Developer ID
 #      signing with hardened runtime, nested re-sign, styled DMG, signed DMG) and opens it.
 #
 # Why Developer ID signing matters here: TCC remembers a grant by bundle id *and* code signature.
 # An ad-hoc signature changes on every build, so permissions would never "stick" and persistence
 # testing would be meaningless. Developer ID matches what users run. The one gap versus a real
-# release is notarization, which needs CI credentials; a locally built DMG is not quarantined, so
-# Gatekeeper still lets it open.
+# release is notarization, which needs upstream's notarization credentials; a locally built DMG is
+# not quarantined, so Gatekeeper still lets it open.
 #
 # Usage: bash scripts/kickstart.sh [options]
 #   --wipe-models   Also delete downloaded models (multi-GB re-download on next onboarding).
