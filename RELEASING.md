@@ -20,8 +20,12 @@ Sparkle appcast and a Homebrew cask, none of which apply to this fork, so it was
 
    ```bash
    gh release create tako-tab-<version> build/release/<version>/Tako-Tab.dmg \
-     --repo MrVPlusOne/tako-tab --target <commit> --title "Tako Tab <version>" --notes-file <notes.md>
+     --repo MrVPlusOne/tako-tab --target <full-sha> --title "Tako Tab <version>" \
+     --notes-file <notes.md> --latest
    ```
+
+   `--target` names the commit the image was built from and must be the full 40-character SHA:
+   GitHub rejects a short one ("target_commitish is invalid").
 
    The app is not notarized, so the notes should walk users through the one-time
    **System Settings > Privacy & Security > Open Anyway**, and list the checksum. Copy the previous
