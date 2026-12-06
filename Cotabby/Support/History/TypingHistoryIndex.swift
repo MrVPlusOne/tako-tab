@@ -21,11 +21,12 @@ nonisolated struct TypingHistoryQuery: Equatable, Sendable {
     /// early; after that the query moves in `laterWordsPerBlock` steps (8, 16, 24, 48, ...). Each
     /// step re-decodes the examples section and everything
     /// after it (~100 ms on a 4B-class model), so refreshing every 8 words throughout a long text
-    /// was the most frequent cache miss left while typing.
+    /// was the most frequent cache miss left while typing. Chinese counts its words too: split only
+    /// at spaces, a Chinese message was one or two "words" and never reached a block.
     static func stableText(
         from precedingText: String, wordsPerBlock: Int = 8, laterWordsPerBlock: Int = 24, maxWords: Int = 48
     ) -> String {
-        let words = precedingText.split(whereSeparator: \.isWhitespace)
+        let words = precedingText.split(whereSeparator: \.isWhitespace).flatMap(SuggestionUnits.words(inChunk:))
         let step = max(wordsPerBlock, laterWordsPerBlock)
         let completeBlocks = words.count < step
             ? (words.count / wordsPerBlock) * wordsPerBlock
@@ -50,7 +51,8 @@ nonisolated struct TypingHistoryIndex: Sendable {
         let text: String
     }
 
-    /// Documents shorter than this rarely carry enough wording to be a useful example.
+    /// Documents shorter than this (by `TypingHistoryRecord.wordingLength`) rarely carry enough
+    /// wording to be a useful example.
     private static let minimumDocumentCharacters = 40
     /// A match must share at least this much IDF weight with the query; below it, examples are
     /// coincidental and only add noise to the prompt.
@@ -69,7 +71,7 @@ nonisolated struct TypingHistoryIndex: Sendable {
         // else's writing (a quoted email thread).
         for record in records {
             let text = record.typedText
-            guard text.count >= Self.minimumDocumentCharacters else { continue }
+            guard TypingHistoryRecord.wordingLength(text) >= Self.minimumDocumentCharacters else { continue }
             let index = Int32(documents.count)
             documents.append(Document(bundleIdentifier: record.bundleIdentifier, domain: record.domain, text: text))
             for term in Set(Self.terms(in: text)) {
@@ -175,13 +177,18 @@ nonisolated struct TypingHistoryIndex: Sendable {
     will would should have has had just also very more most some any all what which who when where why how \
     there here than too up out about into over after before again only own same other such each few both \
     one get got make made like well back still even way go going know think see want need please thanks \
-    thank hi hello ok okay im dont ive ill let lets sure yeah
+    thank hi hello ok okay im dont ive ill let lets sure yeah \
+    我们 你们 他们 这个 那个 一个 一下 可以 什么 没有 就是 因为 所以 但是 如果 已经 还是 现在 不是 这样 \
+    自己 然后 应该 需要 觉得 知道 好的 谢谢
     """.split(whereSeparator: \.isWhitespace).map(String.init))
 
-    /// Lowercased words of two or more letters or digits, minus stop words.
+    /// Lowercased words of two or more letters or digits, minus stop words. Chinese splits into its
+    /// words (`SuggestionUnits.words(inChunk:)`); as one run, a whole clause was a single term that
+    /// no other text shared. Its one-character words drop out like short English ones.
     static func terms(in text: String) -> [String] {
         text.lowercased()
             .split(whereSeparator: { !($0.isLetter || $0.isNumber) })
+            .flatMap(SuggestionUnits.words(inChunk:))
             .filter { $0.count >= 2 }
             .map(String.init)
             .filter { !stopWords.contains($0) }
@@ -211,12 +218,16 @@ nonisolated struct TypingHistoryIndex: Sendable {
                 break
             }
         }
-        let passage = sentences[lower...upper].joined(separator: " ")
+        // Chinese sentences follow each other with no space; others get one.
+        let passage = sentences[lower...upper].reduce("") { joined, sentence in
+            joined.isEmpty ? sentence : joined + (joined.last?.isCJKSentenceTerminator == true ? "" : " ") + sentence
+        }
         guard passage.count > maxCharacters else { return passage }
-        // One very long sentence: keep whole words up to the cap.
+        // One very long sentence: keep whole words up to the cap, ending before the last space or
+        // after the last Chinese comma or full stop (Chinese has no spaces to cut at).
         var clipped = String(passage.prefix(maxCharacters))
-        if let lastSpace = clipped.lastIndex(of: " ") {
-            clipped = String(clipped[..<lastSpace])
+        if let cut = clipped.lastIndex(where: { $0 == " " || $0.isPhraseClauseBoundary || $0.isCJKSentenceTerminator }) {
+            clipped = String(clipped[..<(clipped[cut] == " " ? cut : clipped.index(after: cut))])
         }
         return clipped
     }
@@ -231,7 +242,7 @@ nonisolated struct TypingHistoryIndex: Sendable {
                 continue
             }
             current.append(character)
-            if ".!?".contains(character) {
+            if character.isPhraseSentenceTerminator {
                 appendTrimmed(current, to: &sentences)
                 current = ""
             }

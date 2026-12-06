@@ -45,13 +45,21 @@ nonisolated struct TypingHistoryRecord: Codable, Equatable, Sendable, Identifiab
         return String(text.prefix(typedLength))
     }
 
-    /// Texts shorter than this are fragments ("ok", "?", a search term) with nothing to learn.
+    /// Texts shorter than this (by `wordingLength`) are fragments ("ok", "?", a search term) with
+    /// nothing to learn.
     static let minimumCharacters = 20
 
     /// One threshold for live recording and import, so an imported fragment is never kept that
     /// the recorder itself would have dropped.
     static func isWorthKeeping(_ text: String) -> Bool {
-        text.trimmingCharacters(in: .whitespacesAndNewlines).count >= minimumCharacters
+        wordingLength(text.trimmingCharacters(in: .whitespacesAndNewlines)) >= minimumCharacters
+    }
+
+    /// How much writing `text` holds, in characters, where a character of a script written without
+    /// spaces (Chinese, Japanese) counts three: it carries about as much as a short English word, so
+    /// a whole Chinese sentence of a dozen characters is not taken for a fragment.
+    static func wordingLength(_ text: String) -> Int {
+        text.reduce(0) { $0 + (SuggestionUnits.isSpaceless($1) ? 3 : 1) }
     }
 }
 

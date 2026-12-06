@@ -113,4 +113,36 @@ final class TypingHistoryIndexTests: XCTestCase {
             TypingHistoryQuery.stableText(from: "a b c d e f", wordsPerBlock: 4)
         )
     }
+
+    /// Chinese past writing is found by the words it shares with the query, not as one long term.
+    func test_chineseWritingIsFoundByItsWords() {
+        let index = TypingHistoryIndex(records: [
+            record("这周的模型评测结果已经出来了，长上下文的准确率比上周高了不少。"),
+            record("周末一起去爬山吧，天气预报说周六是晴天，我们早上八点出发。")
+        ])
+
+        let examples = rankedExamples(in: index, for: query("模型评测的准确率和长上下文结果"))
+
+        XCTAssertEqual(examples.count, 1)
+        XCTAssertEqual(examples.first?.contains("评测"), true)
+    }
+
+    /// Chinese words count toward the query's blocks, so a Chinese message gets examples too.
+    func test_stableTextCountsChineseWords() {
+        XCTAssertEqual(TypingHistoryQuery.stableText(from: "我们明天上午", wordsPerBlock: 4), "")
+        XCTAssertEqual(
+            TypingHistoryQuery.stableText(from: "我们明天上午把结果发给你", wordsPerBlock: 4),
+            "我们 明天 上午 把"
+        )
+    }
+
+    /// A long Chinese passage is cut after a comma, not in the middle of a word.
+    func test_longChinesePassageEndsAtAComma() {
+        let text = "模型评测结果已经出来了，长上下文的准确率比上周高了不少，下周继续看推理速度"
+        let index = TypingHistoryIndex(records: [record(text)])
+
+        let examples = rankedExamples(in: index, for: query("模型评测结果 准确率 推理速度"), maxCharacters: 30)
+
+        XCTAssertEqual(examples, ["模型评测结果已经出来了，长上下文的准确率比上周高了不少，"])
+    }
 }

@@ -216,11 +216,18 @@ enum SuggestionRequestFactory {
         // so the text nearest the field comes last, so cuts drop its far start.
         let limit = VisualContextConfiguration.forEngine(engine).maxSummaryCharacters
         var summary = String(rawSummary.trimmingCharacters(in: .whitespacesAndNewlines).suffix(limit))
-        // CJK and code can cost far more tokens per character than English. Reserve space for
-        // Apple's instructions and caret text instead of filling its shared 4K window
-        // with screen text alone. Native llama additionally allocates the complete prompt by token.
+        // Symbols, emoji and accented text can cost far more tokens per character than English, so
+        // each non-ASCII character is charged two extra. Reserve space for Apple's instructions and
+        // caret text instead of filling its shared 4K window with screen text alone. Native llama
+        // additionally allocates the complete prompt by token. Scripts written without spaces
+        // (Chinese, Japanese, ...) are left out of the surcharge: the estimate already counts each
+        // of their characters as a token, and charging them again kept a Chinese screen to about a
+        // third of its intended text.
         if engine != .openAICompatible {
-            while TokenCountEstimator.estimate(summary) + summary.unicodeScalars.filter({ !$0.isASCII }).count * 2 > 1200 {
+            let surcharge = { (text: String) in
+                text.unicodeScalars.filter { !$0.isASCII && !SuggestionUnits.isSpaceless(Character($0)) }.count * 2
+            }
+            while TokenCountEstimator.estimate(summary) + surcharge(summary) > 1200 {
                 summary = String(summary.suffix(summary.count * 9 / 10))
             }
         }

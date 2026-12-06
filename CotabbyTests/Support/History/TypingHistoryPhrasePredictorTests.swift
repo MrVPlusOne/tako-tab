@@ -118,4 +118,28 @@ final class TypingHistoryPhrasePredictorTests: XCTestCase {
         XCTAssertNil(predictor(["hello there general kenobi"]).continuation(after: "completely new words ", limits: limits))
         XCTAssertNil(predictor([]).continuation(after: "", limits: limits))
     }
+
+    /// Chinese is written without spaces: a repeated phrase is learned word by word and inserted
+    /// without spaces, also when the caret is right after a finished word.
+    func test_chinesePhraseIsCompletedWithoutSpaces() {
+        let history = Array(repeating: "收到，我们明天上午把结果发给你。", count: 6)
+
+        XCTAssertEqual(predictor(history).continuation(after: "好的，我们明天上午", limits: limits), "把结果发给你。")
+    }
+
+    /// The last Chinese character may start a longer word; history finishes it.
+    func test_chineseWordBeingTypedIsFinished() {
+        let history = Array(repeating: "收到，我们明天上午把结果发给你。", count: 6)
+
+        XCTAssertEqual(predictor(history).continuation(after: "好的，我们明天上午把结", limits: limits), "果发给你。")
+    }
+
+    /// The user's own spacing around an English word inside Chinese is kept.
+    func test_spacingAroundEnglishInsideChineseIsKept() {
+        let joined = Array(repeating: "我们明天用Gemma跑一下结果", count: 6)
+        XCTAssertEqual(predictor(joined).continuation(after: "那我们明天用", limits: limits), "Gemma跑一下结果")
+
+        let spaced = Array(repeating: "我们明天用 Gemma 跑一下结果", count: 6)
+        XCTAssertEqual(predictor(spaced).continuation(after: "那我们明天用", limits: limits), " Gemma 跑一下结果")
+    }
 }

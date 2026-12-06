@@ -44,10 +44,21 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
         let second: Int32
     }
 
-    /// Lowercased token -> id. Ids index `displayForms`.
+    /// A word as written: its spelling and whether it followed the word before it with no space
+    /// between (Chinese "明天" after "我们", or "Gemma" in "用Gemma跑").
+    struct Token: Equatable, Sendable {
+        let text: String
+        let isJoined: Bool
+    }
+
+    /// Lowercased token -> id. Ids index `displayForms` and `isJoined`.
     private let vocabulary: [String: Int32]
     /// The spelling to insert for each token, as the user last wrote it ("Senad", "POC").
     private let displayForms: [String]
+    /// Whether the user usually writes each token right after the word before it, with no space.
+    /// It is a habit of the word, not part of its identity: a Chinese word opening a message
+    /// follows nothing, and must still match the same word inside a sentence.
+    private let isJoined: [Bool]
     /// Next-token counts for contexts seen at least `minimumCount` times.
     private let continuations: [Context: [Int32: Int32]]
     /// Two-word fallback, kept only for pairs seen at least `backoffMinimumCount` times.
@@ -56,29 +67,37 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
     init(records: [TypingHistoryRecord]) {
         var vocabulary: [String: Int32] = [:]
         var displayForms: [String] = []
+        var joinedMinusSpaced: [Int32] = []
         var sequences: [[Int32]] = []
         sequences.reserveCapacity(records.count)
         for record in records {
             var ids: [Int32] = []
             // Learn only from what the user typed, so names and phrasing in quoted replies below the
             // caret never become the user's shortcuts.
+            var followsWord = false
             for token in Self.tokens(in: record.typedText) {
-                let key = token.lowercased()
-                if let id = vocabulary[key] {
-                    displayForms[Int(id)] = token
-                    ids.append(id)
+                let key = token.text.lowercased()
+                let id: Int32
+                if let known = vocabulary[key] {
+                    id = known
+                    displayForms[Int(id)] = token.text
                 } else {
-                    let id = Int32(displayForms.count)
+                    id = Int32(displayForms.count)
                     vocabulary[key] = id
-                    displayForms.append(token)
-                    ids.append(id)
+                    displayForms.append(token.text)
+                    joinedMinusSpaced.append(0)
                 }
+                // Only a word after another word on its line says how the user spaces it.
+                if followsWord { joinedMinusSpaced[Int(id)] += token.isJoined ? 1 : -1 }
+                followsWord = token.text != Self.newlineToken
+                ids.append(id)
             }
             sequences.append(ids)
         }
 
         self.vocabulary = vocabulary
         self.displayForms = displayForms
+        isJoined = joinedMinusSpaced.map { $0 > 0 }
         continuations = Self.continuationCounts(
             in: sequences, contextLength: Self.contextLength, minimumCount: Self.minimumCount
         ) { ids, index in
@@ -123,11 +142,13 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
     ///
     /// When the caret is inside a word ("Best reg"), the typed letters filter the first word and
     /// only its untyped remainder is returned ("ards, Senad"). Otherwise the result starts with
-    /// the separating space.
+    /// the separating space, or with none where the user writes words together (Chinese). After
+    /// Chinese the caret is never known to end a word ("明" may become "明天"), so its last word
+    /// is always treated as one being typed; a finished word then matches itself whole.
     func continuation(after precedingText: String, limits: Limits) -> String? {
         let endsAtBoundary = precedingText.last.map { $0.isWhitespace } ?? true
         var tokens = Self.tokens(in: String(precedingText.suffix(400)))
-        let partial = endsAtBoundary ? nil : tokens.popLast()
+        let partial = endsAtBoundary ? nil : tokens.popLast()?.text
         guard tokens.count >= 2, var ids = contextIDs(for: tokens) else { return nil }
 
         var output = ""
@@ -138,6 +159,7 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
             let prefixFilter = isFirstStep ? partial?.lowercased() : nil
             guard let (nextID, count) = confidentNextToken(after: ids, prefix: prefixFilter) else { break }
             let token = displayForms[Int(nextID)]
+            let joinsPrevious = isJoined[Int(nextID)]
 
             if token == Self.newlineToken {
                 guard limits.allowsNewlines, !isFirstStep || partial == nil else { break }
@@ -146,16 +168,17 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
                 output += String(token.dropFirst(partial.count))
                 words += 1
             } else {
-                // A space separates words, except right after a line break or at the very start
-                // when the field already ends in whitespace the user typed.
-                let separator = output.hasSuffix("\n") || (output.isEmpty && endsAtBoundary) ? "" : " "
+                // A space separates words, except right after a line break, at the very start
+                // when the field already ends in whitespace the user typed, or before a word the
+                // user writes joined to the one before it.
+                let separator = joinsPrevious || output.hasSuffix("\n") || (output.isEmpty && endsAtBoundary) ? "" : " "
                 output += separator + token
                 words += 1
             }
             weakestCount = min(weakestCount, count)
             ids.append(nextID)
             isFirstStep = false
-            if token.last.map({ ".!?".contains($0) }) == true { break }
+            if token.last?.isPhraseSentenceTerminator == true { break }
         }
 
         let visible = output.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -168,11 +191,11 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
     ///
     /// The two words nearest the caret must be known; the third may be new (it only selects the
     /// three-word table), in which case the two-word fallback answers.
-    private func contextIDs(for tokens: [String]) -> [Int32]? {
+    private func contextIDs(for tokens: [Token]) -> [Int32]? {
         var ids: [Int32] = tokens.count >= Self.contextLength ? [] : [Self.unknownToken]
         for (offset, token) in tokens.suffix(Self.contextLength).enumerated() {
             let isNearCaret = offset >= min(tokens.count, Self.contextLength) - 2
-            if let id = vocabulary[token.lowercased()] {
+            if let id = vocabulary[token.text.lowercased()] {
                 ids.append(id)
             } else if isNearCaret {
                 return nil
@@ -222,21 +245,30 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
     }
 
     /// Splits on spaces and tabs, keeping punctuation attached ("regards,") and turning each line
-    /// break into its own token so sign-offs that span lines can be learned.
-    static func tokens(in text: String) -> [String] {
-        var tokens: [String] = []
+    /// break into its own token so sign-offs that span lines can be learned. Chinese and other
+    /// scripts without spaces split further into their words (`SuggestionUnits.words(inChunk:)`),
+    /// each after the first marked as joined to the word before it.
+    static func tokens(in text: String) -> [Token] {
+        var tokens: [Token] = []
         var current = ""
+        func flush() {
+            guard !current.isEmpty else { return }
+            for (index, word) in SuggestionUnits.words(inChunk: Substring(current)).enumerated() {
+                tokens.append(Token(text: String(word), isJoined: index > 0))
+            }
+            current = ""
+        }
         for character in text {
             if character.isNewline {
-                if !current.isEmpty { tokens.append(current); current = "" }
-                if tokens.last != newlineToken { tokens.append(newlineToken) }
+                flush()
+                if tokens.last?.text != newlineToken { tokens.append(Token(text: newlineToken, isJoined: false)) }
             } else if character.isWhitespace {
-                if !current.isEmpty { tokens.append(current); current = "" }
+                flush()
             } else {
                 current.append(character)
             }
         }
-        if !current.isEmpty { tokens.append(current) }
+        flush()
         return tokens
     }
 }

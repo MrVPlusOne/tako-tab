@@ -6,8 +6,9 @@ import Foundation
 /// next Tab, what the token-limit window adds whole, and what the completion log judges. Every rule
 /// that asks "where does a word end here" asks this file, so they cannot disagree: the Tab
 /// (`SuggestionInteractionState`), the window (`SuggestionWindow`), the underline (`NextTabUnit`),
-/// a streamed buffer's settled end, the first-word timing, the completion log, and which scripts
-/// the seam guard and the caret word leave to their own path.
+/// a streamed buffer's settled end, the first-word timing, the completion log, which scripts
+/// the seam guard and the caret word leave to their own path, and the words typing history counts
+/// and matches (`words(inChunk:)`).
 ///
 /// Scripts written without spaces between words (Chinese, Japanese, Thai, ...) split with ICU word
 /// segmentation (`String.enumerateSubstrings(.byWords)`); others at whitespace.
@@ -336,6 +337,51 @@ nonisolated enum SuggestionUnits {
             return text
         }
         return String(text.prefix(max(keep, text.count - token.count)))
+    }
+
+    /// The words of `chunk`, a run of text without whitespace, for features that count or match
+    /// words (typing-history phrases and search). A run of a script without spaces splits at ICU word
+    /// boundaries ("我们明天" is "我们", "明天"); every other run stays whole, so a chunk with no such
+    /// script comes back unchanged ("regards,", "q-3465"). Punctuation joins the word before it
+    /// ("一下。", "的，"), or the word after it when nothing precedes it ("（测试）"). Joined, the words
+    /// give back `chunk`.
+    static func words(inChunk chunk: Substring) -> [Substring] {
+        guard chunk.contains(where: isSpaceless) else { return [chunk] }
+        var pieces: [Substring] = []
+        var runStart = chunk.startIndex
+        while runStart < chunk.endIndex {
+            let spaceless = isSpaceless(chunk[runStart])
+            let runEnd = chunk[runStart...].firstIndex { isSpaceless($0) != spaceless } ?? chunk.endIndex
+            if spaceless {
+                // Each ICU word takes whatever precedes it in the run, so the pieces cover the run
+                // even where ICU leaves a character out of every word.
+                var pieceStart = runStart
+                chunk.enumerateSubstrings(in: runStart..<runEnd, options: [.byWords, .substringNotRequired]) { _, range, _, _ in
+                    pieces.append(chunk[pieceStart..<range.upperBound])
+                    pieceStart = range.upperBound
+                }
+                if pieceStart < runEnd { pieces.append(chunk[pieceStart..<runEnd]) }
+            } else {
+                pieces.append(chunk[runStart..<runEnd])
+            }
+            runStart = runEnd
+        }
+        // Attach each piece with no letter or digit (punctuation) to a neighboring word.
+        var words: [Substring] = []
+        var pendingStart: String.Index?
+        for piece in pieces {
+            let isWord = piece.contains { $0.isLetter || $0.isNumber }
+            if !isWord, let last = words.last {
+                words[words.count - 1] = chunk[last.startIndex..<piece.endIndex]
+            } else if !isWord {
+                pendingStart = pendingStart ?? piece.startIndex
+            } else {
+                words.append(chunk[(pendingStart ?? piece.startIndex)..<piece.endIndex])
+                pendingStart = nil
+            }
+        }
+        if let pendingStart { words.append(chunk[pendingStart...]) }
+        return words
     }
 
     /// Han, Kana, Hangul, Thai, Lao, Khmer and Myanmar: scripts without a space between words, which

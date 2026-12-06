@@ -57,13 +57,15 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         }
     }
 
+    /// A Chinese character costs about a token, so a dense Chinese screen keeps at most the screen
+    /// token budget's worth of characters, leaving Apple's shared window room for the rest.
     func test_denseUnicodeScreenTextLeavesRoomForLocalInstructionsAndCaret() {
         let result = SuggestionRequestFactory.buildRequest(
             context: CotabbyTestFixtures.focusedInputContext(precedingText: "今天"),
             settings: CotabbyTestFixtures.settingsSnapshot(selectedEngine: .appleIntelligence),
             configuration: .standard, visualContextSummary: String(repeating: "请在周五之前发送项目报告", count: 500)
         )
-        XCTAssertLessThan(result.request.visualContextSummary?.count ?? 0, 600)
+        XCTAssertLessThanOrEqual(result.request.visualContextSummary?.count ?? 0, 1200)
         XCTAssertTrue(result.request.prompt.hasSuffix("今天"))
     }
 
@@ -600,5 +602,22 @@ final class SuggestionRequestFactoryTests: XCTestCase {
             SuggestionRequestFactory.truncatedPromptPrefix(from: text, configuration: .standard, engine: .llamaOpenSource),
             text
         )
+    }
+
+    /// The token estimate already counts a Chinese character as a token, so a Chinese screen keeps
+    /// about 1,200 characters, not the third of that a second surcharge on top left it.
+    func test_buildRequest_chineseScreenTextIsChargedOncePerCharacter() throws {
+        let line = "模型评测结果已经出来了长上下文的准确率比上周高了不少\n"
+        let screen = String(repeating: line, count: 80)
+        let result = SuggestionRequestFactory.buildRequest(
+            context: CotabbyTestFixtures.focusedInputContext(precedingText: "好的"),
+            settings: CotabbyTestFixtures.settingsSnapshot(),
+            configuration: .standard,
+            visualContextSummary: screen
+        )
+
+        let kept = try XCTUnwrap(result.request.visualContextSummary)
+        XCTAssertLessThan(kept.count, screen.count)
+        XCTAssertGreaterThan(kept.count, 1000)
     }
 }

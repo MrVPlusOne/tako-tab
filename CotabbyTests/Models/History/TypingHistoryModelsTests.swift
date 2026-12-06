@@ -32,4 +32,11 @@ final class TypingHistoryModelsTests: XCTestCase {
         XCTAssertFalse(TypingHistoryRecord.isWorthKeeping(String(repeating: "a", count: minimum - 1)))
         XCTAssertFalse(TypingHistoryRecord.isWorthKeeping("\n " + String(repeating: "a", count: minimum - 1) + "  \n"))
     }
+
+    /// A short Chinese sentence holds a whole message; a Chinese character counts as three.
+    func test_isWorthKeeping_aShortChineseSentenceIsNotAFragment() {
+        XCTAssertTrue(TypingHistoryRecord.isWorthKeeping("明天上午把结果发给你"))
+        XCTAssertFalse(TypingHistoryRecord.isWorthKeeping("好的收到"))
+        XCTAssertEqual(TypingHistoryRecord.wordingLength("用Gemma跑"), 11)
+    }
 }

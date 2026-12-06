@@ -71,4 +71,26 @@ final class SuggestionUnitsTests: XCTestCase {
             XCTAssertFalse(SuggestionUnits.isSpaceless(character), "\(character)")
         }
     }
+
+    /// History features count and match words; Chinese splits into its words, punctuation stays
+    /// with a word, and text in other scripts comes back whole.
+    func test_wordsInChunkSplitsOnlyScriptsWithoutSpaces() {
+        let words = { (chunk: String) in SuggestionUnits.words(inChunk: Substring(chunk)).map(String.init) }
+        XCTAssertEqual(words("regards,"), ["regards,"])
+        XCTAssertEqual(words("q-3465"), ["q-3465"])
+        XCTAssertEqual(words("我们明天用Gemma跑一下。"), ["我们", "明天", "用", "Gemma", "跑", "一下。"])
+        XCTAssertEqual(words("好的，明天"), ["好", "的，", "明天"])
+        XCTAssertEqual(words("（测试）"), ["（测试）"])
+        XCTAssertEqual(words("q-3465的问题"), ["q-3465", "的", "问题"])
+        for chunk in ["我们明天用Gemma跑一下。", "（测试）", "，", "这个PR没问题！"] {
+            XCTAssertEqual(words(chunk).joined(), chunk)
+        }
+    }
+
+    /// The words are slices of the text passed in, also when it is part of a longer string.
+    func test_wordsInChunkOfASubstring() {
+        let text = "Hi 我们明天见 bye"
+        let chunk = text.split(separator: " ")[1]
+        XCTAssertEqual(SuggestionUnits.words(inChunk: chunk).map(String.init), ["我们", "明天", "见"])
+    }
 }
