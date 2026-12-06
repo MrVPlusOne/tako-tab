@@ -126,20 +126,6 @@ final class ActiveSuggestionSessionTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(session.extendingPrediction(to: "hello world")).remainingText, "hello world")
     }
 
-    func test_activeSuggestionSession_correctionsNeverExtend() {
-        // A correction commits as a whole-word replacement; streaming extra text onto it would turn
-        // the replacement into a forward continuation.
-        let correction = ActiveSuggestionSession(
-            baseContext: CotabbyTestFixtures.focusedInputContext(precedingText: "teh"),
-            fullText: "the",
-            latency: 0,
-            kind: .correction(typoWord: "teh")
-        )
-
-        XCTAssertNil(correction.extendingPrediction(to: "the end"))
-        XCTAssertEqual(correction.advancing(by: 1).kind, .correction(typoWord: "teh"))
-    }
-
     /// A refill appends to an open buffer: the half word at its end shows once the refill completes
     /// it, the words already shown stay as they were, and a closed buffer shows its last word.
     func test_activeSuggestionSession_refillRevealsTheHeldBackWordWithoutChangingShownOnes() throws {

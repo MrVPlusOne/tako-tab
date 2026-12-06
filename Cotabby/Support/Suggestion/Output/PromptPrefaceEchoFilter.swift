@@ -37,7 +37,6 @@ nonisolated enum PromptPrefaceEchoFilter {
     /// Preface openers that ordinary prose can contain mid-sentence ("a book written by her"), so
     /// they only count at the start of a line, the way the preface writes them.
     static let lineStartPhrases = [
-        "Writing style:",
         "Written by "
     ]
 

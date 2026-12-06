@@ -12,31 +12,27 @@ import XCTest
 /// model (`GhostTypingEndToEndTests`) check the same scenario against real model output and timing.
 @MainActor
 final class GhostScenarioScriptedTests: SuggestionCoordinatorRigTestCase {
-    func testEnglishWithStreamingOff() async {
-        await run(.english, phrases: 4, streaming: false, seed: 1)
-    }
-
-    func testEnglishWithAnimatedStreaming() async {
-        await run(.english, phrases: 3, streaming: true, seed: 2)
+    func testEnglish() async {
+        await run(.english, phrases: 4, seed: 1)
     }
 
     /// Typed through an input method, as Jiayi types Chinese: every offer is taken by Tab.
     func testChineseThroughInputMethod() async {
-        await run(.chinese, phrases: nil, streaming: false, seed: 3)
+        await run(.chinese, phrases: nil, seed: 3)
     }
 
     /// Chinese with English words, all typed with the input method on: English is committed with
     /// Return, which must not dismiss the suggestion or stop the next one (Jiayi, Dec 5).
     func testMixedChineseAndEnglishThroughInputMethod() async {
-        await run(.mixed, phrases: nil, streaming: false, seed: 5)
+        await run(.mixed, phrases: nil, seed: 5)
     }
 
     /// The same with a tokenizer that keeps Chinese words whole, as Gemma 4's does.
     func testChineseWithWordTokens() async {
-        await run(.chinese, phrases: nil, streaming: false, seed: 4, wordTokens: true)
+        await run(.chinese, phrases: nil, seed: 4, wordTokens: true)
     }
 
-    private func run(_ script: GhostTypingScript, phrases: Int?, streaming: Bool, seed: UInt64, wordTokens: Bool = false) async {
+    private func run(_ script: GhostTypingScript, phrases: Int?, seed: UInt64, wordTokens: Bool = false) async {
         let document = script.prefill + script.sentences.map { script.separator + $0.replacingOccurrences(of: "|", with: "") }.joined()
         let runtime = ScriptedLlamaRuntime(document: document, seed: seed, wordTokens: wordTokens)
         let rig = retained(makeCoordinatorRig(
@@ -44,8 +40,6 @@ final class GhostScenarioScriptedTests: SuggestionCoordinatorRigTestCase {
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
                 suggestionTokenLimit: 8,
                 debounceMilliseconds: 20,
-                streamSuggestionsWhileGenerating: streaming,
-                predictAheadWhileTyping: true,
                 showsNextWordOnlyWhileTyping: true
             ),
             generationEngine: LlamaSuggestionEngine(runtimeManager: runtime)

@@ -73,7 +73,7 @@ CGEvent and focus poll
   -> FocusSnapshotResolver + AXTextGeometryResolver
   -> FocusSnapshot
   -> SuggestionCoordinator
-       -> availability and native correction
+       -> availability and the typo pause
        -> debounce + current work identity
        -> SuggestionRequestFactory
             -> bounded AX / surface / visual / user context
@@ -191,22 +191,20 @@ and cohesive mutable sub-state to smaller boundaries:
   meta-responses about the prompt, a word sequence looping back to back, and text lifted verbatim from what the
   user just wrote.
 
-A native correction path runs before model generation. NSSpellChecker and bundled SymSpell indexes
-can suppress completion while a likely typo is forming, offer a green atomic replacement, or apply
-an opt-in automatic fix after Space. A word the checker can still complete ("apprec") is treated as
-in progress rather than misspelled, so the continuation finishes it.
+A typo pause runs before model generation: while a finished word looks misspelled to NSSpellChecker,
+no suggestion is shown (Hide Suggestions on Typo). A word the checker can still complete ("apprec")
+is treated as in progress rather than misspelled, so the continuation finishes it, and the bundled
+SymSpell word lists for the user's languages can finish a word the model left unfinished.
 
 Engines can stream cumulative partials. SuggestionStreamingState coalesces token-rate callbacks into
 latest-wins UI work, and a displayed partial becomes an active accept-ready session; a partial that
 would take back shown words is skipped (`SuggestionInteractionState.continuesShownText`). The coordinator still owns scheduling and presentation. The final result
 remains authoritative and can replace or suppress provisional text.
 
-Normal sessions support exact type-through, word or phrase acceptance, full-tail acceptance, CJK-aware
-segmentation, punctuation handling, optional trailing space, and speculative generation after final
-acceptance. When rapid Tab presses cross the exhausted-tail regeneration gap,
+Normal sessions support exact type-through, word acceptance, full-tail acceptance, CJK-aware
+segmentation, punctuation handling, and speculative generation after final acceptance. When rapid Tab presses cross the exhausted-tail regeneration gap,
 PostExhaustionAcceptanceState can queue at most one unseen accept and has a generation-keyed backstop
-that returns Tab ownership to the host. Corrections commit atomically rather than exposing partial
-acceptance.
+that returns Tab ownership to the host.
 
 ## Focus and Accessibility
 
@@ -269,8 +267,7 @@ Accessibility Paste menu item before synthetic Command-V and restores every past
 in order, unless newer user clipboard activity wins. The completion it pastes carries the transient and
 concealed markers so clipboard managers skip it.
 
-Replacement sessions delete their validated literal run before inserting correction, emoji, or macro
-text. Posting events is not treated as proof of success; the later AX snapshot is reconciled.
+Posting events is not treated as proof of success; the later AX snapshot is reconciled.
 
 ## Engines and Prompting
 
@@ -388,7 +385,7 @@ the host's pixels (Screen Recording) and are asynchronous:
 - Screen Recording: optional, used only for screenshot-derived context.
 
 Context sources are independently enabled and bounded: recent AX prefix/trailing text, surface
-metadata, user rules/extended context, visual OCR, language, and settings. There is no clipboard
+metadata, the user's words and names to know (extended context), visual OCR, language, and settings. There is no clipboard
 context. Screen text reaches the prompt as read (no characters are replaced, so the model never sees
 text that was not there); prompt renderers apply per-section budgets.
 
@@ -460,7 +457,7 @@ owns a reusable borderless non-activating NSPanel and SwiftUI-hosted content.
 
 Automatic presentation uses inline ghost text for exact/derived caret geometry and a mirror card for
 estimated/layout-estimated geometry, mid-line editing, or explicit user preference. The overlay can
-match host font/color, render corrections distinctly, respect right-to-left and multiline layout,
+match host font/color, respect right-to-left and multiline layout,
 show an acceptance hint, and advance a partial tail without waiting for noisy AX geometry.
 
 Inline ghost text is built to occupy the pixels the accepted text will occupy:
@@ -525,17 +522,6 @@ Inline ghost text is built to occupy the pixels the accepted text will occupy:
 [ModelStatusIndicatorController.swift](Cotabby/Services/Presentation/ModelStatusIndicatorController.swift) owns
 the optional model-status mark beside the field (thinking, or nothing to suggest), driven by the suggestion coordinator. [FocusDebugOverlayController.swift](Cotabby/Services/Presentation/FocusDebugOverlayController.swift)
 is developer-only and gated by -cotabby-debug.
-
-[InlineCommandCoordinator.swift](Cotabby/App/Coordinators/InlineFeatures/InlineCommandCoordinator.swift) arbitrates
-the single input-capture slot between:
-
-- [EmojiPickerController.swift](Cotabby/App/Coordinators/InlineFeatures/EmojiPickerController.swift): colon query,
-  lazy catalog/matcher, non-activating picker, recency/frequency ranking, and literal-run replacement.
-- [MacroController.swift](Cotabby/App/Coordinators/InlineFeatures/MacroController.swift): slash query and deterministic
-  date, random, unit, currency, and arithmetic evaluation through MacroEngine.
-
-Both use pure trigger state machines, stay pinned to one supported focus sequence, and cancel on
-focus change or incompatible input. They do not call a language model.
 
 [SettingsCoordinator.swift](Cotabby/App/Coordinators/SettingsCoordinator.swift) and
 [WelcomeCoordinator.swift](Cotabby/App/Coordinators/WelcomeCoordinator.swift) own app-lifetime AppKit
@@ -625,7 +611,6 @@ policies, prompt utilities, normalization, and layout logic should receive focus
 | Acceptance key passes through or is stolen | InputMonitor, acceptance validation |
 | Wrong or repeated inserted text | SuggestionInserter, InputSuppressionController, reconciler |
 | Screenshot context is stale/noisy | VisualContextCoordinator, OCRTextHygiene |
-| Emoji or macro conflicts with suggestions | InlineCommandCoordinator, feature trigger machine |
 | Permission loop or lost grant | PermissionManager, PermissionGuidanceController, app identity |
 | Settings/onboarding window issue | SettingsCoordinator, WelcomeCoordinator |
 | Settings persistence or domain mismatch | SuggestionSettingsModel, SuggestionSettingsData, SuggestionSettingsStore |

@@ -72,7 +72,7 @@ nonisolated enum SuggestionUnits {
         // because `wordEndTrimmingTrailingPunctuation` returns nil when there is no word character
         // to trim back to, so the chunk is never empty.
         if let wordEnd = wordEndTrimmingTrailingPunctuation(in: remainingText, from: tokenStart, to: index),
-           !remainingText[wordEnd..<index].allSatisfy(\.isPhraseClosingPunctuation) {
+           !remainingText[wordEnd..<index].allSatisfy(\.isClosingPunctuation) {
             index = wordEnd
         }
 
@@ -121,7 +121,7 @@ nonisolated enum SuggestionUnits {
     /// stay with the word they close.
     private static func endOfClosingRun(in text: String, from start: String.Index, notPast limit: String.Index) -> String.Index {
         var cursor = start
-        while cursor < limit, text[cursor].isPhraseClosingPunctuation {
+        while cursor < limit, text[cursor].isClosingPunctuation {
             cursor = text.index(after: cursor)
         }
         return cursor
@@ -168,108 +168,6 @@ nonisolated enum SuggestionUnits {
             cursor = text.index(after: cursor)
         }
         return cursor
-    }
-
-    /// Accepts a full phrase up to the next phrase boundary or the end of the buffered suggestion
-    /// tail. Boundaries are sentence terminators (`.`, `!`, `?`, their CJK forms `。！？｡`, `\n`)
-    /// and the CJK clause commas (`、，`), so Japanese/Chinese phrase accepts advance clause by
-    /// clause instead of swallowing a whole space-less sentence in one Tab. Composes over
-    /// `next(in:)` so word-boundary, internal-punctuation, and leading-whitespace policy
-    /// stay identical across the seams of a multi-word accept.
-    ///
-    /// Newlines need an extra rule: `next(in:)` returns leading whitespace as part of
-    /// the next chunk, so a tail like `Hello\nworld` would surface `\n` as the leading character
-    /// of the second chunk rather than the trailing character of the first. The in-chunk newline
-    /// scan below catches that — without it, phrase mode would silently cross paragraph breaks.
-    ///
-    /// Sentence-terminating `.!?` are detected via the tail's end after walking
-    /// past any closing-punctuation run. This catches both the plain case (`done.`) and the
-    /// quoted-prose case (`"done." Next` → stop after the closing quote). Without the walk-back,
-    /// the chunk's last character would be `"` rather than `.` and phrase mode would over-accept
-    /// the next sentence. Token-interior punctuation like the dots in `U.S.A` does NOT trigger
-    /// an early break because the chunk's tail (after walking) is `A`, not `.`. Periods are further
-    /// disambiguated by `SentenceBoundaryClassifier`, so decimals ("1.2"), list numbers ("1."),
-    /// single-letter initials, and common abbreviations ("e.g.", "U.S.") do not end a phrase. Truly
-    /// ambiguous cases (a real sentence ending in an abbreviation) lean toward continuing, which is
-    /// the safe default for phrase acceptance.
-    ///
-    /// Like a word chunk, a phrase never ends with punctuation: the punctuation that ends it leads
-    /// the next phrase. Chunks carry punctuation at their start (`you` then `? Yes`), so the walker
-    /// stops before a chunk whose leading punctuation would end the phrase.
-    static func nextPhrase(in remainingText: String) -> String {
-        guard !remainingText.isEmpty else {
-            return ""
-        }
-
-        var accumulated = ""
-        var working = remainingText
-
-        while !working.isEmpty {
-            let chunk = next(in: working)
-            guard !chunk.isEmpty else {
-                break
-            }
-
-            let leadingPunctuation = chunk.drop(while: \.isWhitespace)
-                .prefix(while: { !$0.isAcceptanceWordCharacter && !$0.isWhitespace })
-            if !accumulated.isEmpty, !leadingPunctuation.isEmpty,
-               endsAtPhraseBoundary(accumulated + leadingPunctuation) {
-                return accumulated
-            }
-
-            if let newlineIndex = chunk.firstIndex(of: "\n") {
-                accumulated += chunk[...newlineIndex]
-                return accumulated
-            }
-
-            accumulated += chunk
-            working = String(working.dropFirst(chunk.count))
-
-            if endsAtPhraseBoundary(accumulated) {
-                return accumulated
-            }
-        }
-
-        return accumulated
-    }
-
-    /// Tail-end check for phrase boundaries that survives closing quotes and brackets, so
-    /// `"done."`, `(yes!)`, and `終わり。」` are recognized as phrase ends even though their final
-    /// character is a closer rather than the terminator itself. Walks back past any run of closing
-    /// punctuation, then checks whether the character immediately before that run ends a sentence or
-    /// a CJK clause.
-    private static func endsAtPhraseBoundary(_ text: String) -> Bool {
-        var index = text.endIndex
-        while index > text.startIndex {
-            let prev = text.index(before: index)
-            if text[prev].isPhraseClosingPunctuation {
-                index = prev
-            } else {
-                break
-            }
-        }
-        guard index > text.startIndex else {
-            return false
-        }
-        let prev = text.index(before: index)
-        // The ideographic / fullwidth comma marks a clause boundary in CJK prose. Space-less scripts
-        // have no whitespace rhythm, so without this stop a Japanese phrase accept swallows an entire
-        // sentence in one Tab; with it, Tab advances clause by clause. ASCII "," is deliberately NOT
-        // a boundary, so English phrase cadence is unchanged.
-        if text[prev].isPhraseClauseBoundary {
-            return true
-        }
-        guard text[prev].isPhraseSentenceTerminator else {
-            return false
-        }
-        // `!`/`?` and the CJK terminators always end a sentence. An ASCII period is ambiguous:
-        // decimals, list/ordinal numbers, single-letter initials, and common abbreviations are not
-        // sentence ends, so consult the classifier rather than treating every "." as terminal. The
-        // ideographic `。` has no such ambiguity (it never marks decimals or abbreviations).
-        if text[prev] == "." {
-            return SentenceBoundaryClassifier.isTerminalPeriod(in: text, at: prev)
-        }
-        return true
     }
 
     /// Returns the index just past a word token's final alphanumeric character when that token has
@@ -404,9 +302,7 @@ nonisolated enum SuggestionUnits {
     }
 }
 
-/// The CJK punctuation primitives, the single source of truth shared by the unit rules above and
-/// `SentenceBoundaryClassifier`'s sentence-end detection. Adding a codepoint here updates phrase
-/// boundaries, unit binding, and the generation stop in one edit.
+/// The CJK punctuation primitives the unit rules above bind by, in one place.
 nonisolated extension Character {
     /// The CJK sentence terminators: ideographic full stop `。`, fullwidth `！` `？`, and the halfwidth
     /// ideographic stop `｡`. Unlike the ASCII period these are unambiguous (they never mark decimals,
@@ -443,29 +339,22 @@ nonisolated extension Character {
             || self == "\u{3010}" || self == "\u{3008}" || self == "\u{300A}" || self == "\u{FF62}"
     }
 
-    /// Sentence-ending punctuation for phrase mode, in both ASCII and CJK forms: `.` `!` `?` plus the
-    /// ideographic full stop `。`, fullwidth `！` `？`, and the halfwidth ideographic stop `｡`. `\n` is
-    /// handled separately because it can appear inside a leading-whitespace prefix of a composed chunk
-    /// rather than at the chunk's tail end.
-    var isPhraseSentenceTerminator: Bool {
+    /// Sentence-ending punctuation in ASCII and CJK forms: `.` `!` `?` and `。！？｡`.
+    var isSentenceTerminator: Bool {
         self == "." || self == "!" || self == "?" || isCJKSentenceTerminator
     }
 
-    /// Clause-boundary punctuation for phrase mode: the ideographic comma `、` (and its halfwidth
-    /// form `､`) and the fullwidth comma `，`. CJK prose marks its natural pause points with these
-    /// rather than whitespace, so phrase acceptance treats them as boundaries to advance clause by
-    /// clause instead of swallowing a whole sentence per Tab. All three codepoints occur only in CJK
-    /// text, and ASCII "," is deliberately excluded, so space-delimited scripts never stop at a comma.
-    var isPhraseClauseBoundary: Bool {
+    /// The CJK clause commas: the ideographic comma `、` (and its halfwidth form `､`) and the
+    /// fullwidth comma `，`. All three codepoints occur only in CJK text; ASCII "," is excluded.
+    var isCJKClauseComma: Bool {
         self == "\u{3001}" || self == "\u{FF0C}" || self == "\u{FF64}"
     }
 
     /// Closing punctuation that may follow a sentence terminator in prose: straight + curly
     /// quotes, parentheses, square brackets, and braces, plus the CJK closers (corner brackets,
-    /// fullwidth parenthesis, lenticular and angle brackets). The phrase scanner walks back past a
-    /// run of these to find the real sentence terminator underneath, so `"done."` and `終わり。」`
-    /// stop as complete sentences even though their final character is the closer.
-    var isPhraseClosingPunctuation: Bool {
+    /// fullwidth parenthesis, lenticular and angle brackets). A word chunk keeps a run of these
+    /// with the word they close.
+    var isClosingPunctuation: Bool {
         self == "\"" || self == "'" || self == ")" || self == "]" || self == "}"
             || self == "\u{201D}" || self == "\u{2019}" || isCJKClosingPunctuation
     }
@@ -477,6 +366,6 @@ nonisolated extension Character {
     /// set is CJK-only (ASCII punctuation is never a member), so this can never affect space-delimited
     /// text.
     var bindsToPrecedingSpacelessWord: Bool {
-        isPhraseClauseBoundary || isCJKSentenceTerminator || isCJKClosingPunctuation
+        isCJKClauseComma || isCJKSentenceTerminator || isCJKClosingPunctuation
     }
 }

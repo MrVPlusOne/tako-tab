@@ -122,6 +122,9 @@ final class OverlayController: SuggestionOverlayControlling {
 
     private lazy var panel = NonActivatingPanel.makeDisplayOnly()
 
+    /// How long a new suggestion takes to fade in (the system Reduce Motion setting turns it off).
+    static let fadeInDuration: TimeInterval = 0.10
+
     /// Sizes and positions the overlay using the render mode the policy picks for this geometry.
     /// An inline pick that cannot be laid out honestly (the text needs a second row but the host
     /// exposed no line pitch, or it would paint over text after the caret) falls back to the card.
@@ -154,7 +157,6 @@ final class OverlayController: SuggestionOverlayControlling {
         // Decide on the fade using the state *before* this presentation is applied below, so
         // the animation plays only on a genuine appearance, never on a reposition or streamed update.
         let fadesIn = SuggestionFadeInPolicy.shouldFadeIn(
-            isEnabled: suggestionSettings.fadeInSuggestions,
             overlayWasVisible: state.isVisible,
             reduceMotionEnabled: reduceMotionEnabled
         )
@@ -267,10 +269,10 @@ final class OverlayController: SuggestionOverlayControlling {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
-    /// Ramps the panel from fully transparent to opaque over the user's configured fade duration.
+    /// Ramps the panel from fully transparent to opaque over `fadeInDuration`.
     private func fadeInPanel() {
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = suggestionSettings.fadeInDurationSeconds
+            context.duration = Self.fadeInDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = 1
         }
@@ -715,10 +717,9 @@ final class OverlayController: SuggestionOverlayControlling {
     }
 
     func celebrateAccept(of acceptedText: String) {
-        // Inline left-to-right ghosts only: the word box is measured from the drawn rows, and a
-        // correction is not a suggestion being taken.
+        // Inline left-to-right ghosts only: the word box is measured from the drawn rows.
         guard suggestionSettings.showsTabAcceptSparks, let session = lifecycle.inlineSession,
-              !session.geometry.isRightToLeft, !session.geometry.isCorrection
+              !session.geometry.isRightToLeft
         else {
             return
         }
@@ -775,25 +776,14 @@ final class OverlayController: SuggestionOverlayControlling {
         baselineOffsetFromTop: CGFloat
     ) -> GhostTextLayout? {
         // swiftlint:enable function_parameter_count
-        let acceptanceHintLabel = suggestionSettings.acceptanceHintLabel(
-            forBundleIdentifier: geometry.bundleIdentifier
-        )
+        let acceptanceHintLabel = suggestionSettings.acceptanceHintLabel
         let keycapWidth = acceptanceHintLabel.map(GhostTextPanelView.keycapWidth(for:)) ?? 0
-        // The user's bold/italic style is applied to the drawing face only. The plain host face
-        // still measures what the host will render (the accepted prefix), so a styled ghost keeps
-        // starting at the host's real caret after every accept.
         let hostFont = fontResolution.font
-        let drawingFont = GhostFontStyler.styled(
-            hostFont,
-            bold: suggestionSettings.isGhostTextBold,
-            italic: suggestionSettings.isGhostTextItalic
-        )
         return GhostTextLayout.make(
             GhostTextLayout.Input(
                 fullText: fullText,
                 consumedUTF16: consumedUTF16,
-                font: drawingFont,
-                measuringFont: drawingFont == hostFont ? nil : hostFont,
+                font: hostFont,
                 anchorTopLeft: CGPoint(x: anchorCaretRect.minX, y: anchorCaretRect.maxY),
                 boxHeight: anchorCaretRect.height,
                 baselineOffsetFromTop: baselineOffsetFromTop,
@@ -861,29 +851,23 @@ final class OverlayController: SuggestionOverlayControlling {
             return
         }
 
-        let acceptanceHintLabel = suggestionSettings.acceptanceHintLabel(
-            forBundleIdentifier: session.geometry.bundleIdentifier
-        )
+        let acceptanceHintLabel = suggestionSettings.acceptanceHintLabel
         contentView.content = GhostTextPanelView.Content(
             layout: layout,
             textColor: ghostTextColor(for: session.geometry),
             keycapLabel: acceptanceHintLabel,
             panelOrigin: frame.origin,
             isDarkAppearance: isDarkAppearance,
-            nextUnitRange: session.geometry.isCorrection
-                ? nil : NextTabUnit.range(in: session.fullText, consumedUTF16: session.consumedUTF16)
+            nextUnitRange: NextTabUnit.range(in: session.fullText, consumedUTF16: session.consumedUTF16)
         )
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
         logInlinePresentation(session, panelFrame: frame)
     }
 
-    /// Priority: correction green, explicit user color, host field color, then an adaptive gray.
+    /// Priority: explicit user color, host field color, then an adaptive gray.
     private func ghostTextColor(for geometry: SuggestionOverlayGeometry) -> NSColor {
         let opacity = CGFloat(suggestionSettings.ghostTextOpacity)
-        if geometry.isCorrection {
-            return GhostTextPalette.correction(dark: isDarkAppearance).withAlphaComponent(opacity)
-        }
         let base = SuggestionTextColorCodec.nsColor(fromHex: suggestionSettings.customSuggestionTextColorHex)
             ?? fieldGhostColor(from: geometry.resolvedFieldStyle)
             ?? GhostTextPalette.automaticText(dark: isDarkAppearance)
@@ -903,9 +887,7 @@ final class OverlayController: SuggestionOverlayControlling {
         geometry: SuggestionOverlayGeometry,
         reason: CompletionRenderMode.MirrorReason
     ) {
-        let acceptanceHintLabel = suggestionSettings.acceptanceHintLabel(
-            forBundleIdentifier: geometry.bundleIdentifier
-        )
+        let acceptanceHintLabel = suggestionSettings.acceptanceHintLabel
         let visibleFrame = targetScreenVisibleFrame(for: geometry.caretRect)
         let layout = MirrorOverlayLayout.make(
             suggestion: text,
@@ -914,8 +896,6 @@ final class OverlayController: SuggestionOverlayControlling {
             showsAcceptanceHint: acceptanceHintLabel != nil,
             hostFontSize: typefaces.mirrorHostFontSize(for: geometry),
             hostFont: cardHostFont(for: geometry),
-            isBold: suggestionSettings.isGhostTextBold,
-            isItalic: suggestionSettings.isGhostTextItalic,
             reason: reason
         )
         let customGhostColor = SuggestionTextColorCodec.color(
@@ -925,8 +905,7 @@ final class OverlayController: SuggestionOverlayControlling {
             layout: layout,
             customColor: customGhostColor,
             keycapLabel: acceptanceHintLabel,
-            opacity: suggestionSettings.ghostTextOpacity,
-            isCorrection: geometry.isCorrection
+            opacity: suggestionSettings.ghostTextOpacity
         )
 
         let contentView: NSHostingView<MirrorOverlayView>

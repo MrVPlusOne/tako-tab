@@ -19,8 +19,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case includeAppContext
     case allowMultiLine
     case suggestWithinWords
-    case predictAheadWhileTyping
-    case inlineMacros
+    case hideSuggestionsOnTypo
     case onboarding
     case resetAllSettings
     #if DEBUG
@@ -28,31 +27,17 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     #endif
     // Appearance
     case suggestionDisplay
-    case streamWhileGenerating
     case nextWordOnlyWhileTyping
-    case fadeInSuggestions
     case showFieldIndicator
     case showMenuBarIcon
     case showKeyHint
     case ghostTextColor
-    case ghostTextStyle
     case tabAcceptSparks
     case ghostTextOpacity
-    // Emoji
-    case emojiPicker
-    case emojiSkinTone
-    case emojiPeopleStyle
-    case emojiHistory
     // Writing
     case length
-    case addSpaceAfterAccept
     case name
     case languages
-    case customRules
-    case hideSuggestionsOnTypo
-    case offerTypoCorrections
-    case spellingDictionaries
-    case automaticallyFixTypos
     // Context
     case extendedContext
     case typingHistory
@@ -66,9 +51,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case modelStatus
     case selectedModel
     case lowPowerModeAutoDisable
-    case powerBasedModelSwitching
-    case batteryModel
-    case pluggedInModel
     case downloadModels
     case huggingFaceBrowser
     case modelsFolder
@@ -79,7 +61,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case endpointStatus
     case endpointModel
     // Shortcuts
-    case acceptanceMode
     case acceptWord
     case acceptEntireSuggestion
     case tabLeavesSingleLineFields
@@ -96,8 +77,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case resourceUsage
     case recentRequests
     // About
-    case checkForUpdates
-    case support
+    case basedOnCotabby
     case githubRepository
     case wiki
     case acknowledgements
@@ -112,39 +92,25 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .openAtLogin: return "Open at Login"
         case .includeAppContext: return "Include App Context"
         case .allowMultiLine: return "Allow Multi-line Suggestions"
-        case .predictAheadWhileTyping: return "Predict Ahead While Typing"
         case .suggestWithinWords: return "Suggest while typing a word"
-        case .addSpaceAfterAccept: return "Add Space After Accepting"
-        case .inlineMacros: return "Inline Macros"
+        case .hideSuggestionsOnTypo: return "Hide Suggestions on Typo"
         case .onboarding: return "Onboarding"
         case .resetAllSettings: return "Reset All Settings"
         #if DEBUG
         case .developmentDebugOverlays: return "Show Development Debug Overlays"
         #endif
         case .suggestionDisplay: return "Suggestion Display"
-        case .streamWhileGenerating: return "Stream Suggestions While Generating"
         case .nextWordOnlyWhileTyping: return "Only Show the Next Word While Typing Fast"
-        case .fadeInSuggestions: return "Fade In Suggestions"
         case .showFieldIndicator: return "Show Model Status"
         case .showMenuBarIcon: return "Show Tako Tab in Menu Bar"
         case .showKeyHint: return "Show Accept-Key Hint"
         case .ghostTextColor: return "Ghost Text Color"
-        case .ghostTextStyle: return "Ghost Text Style"
         case .tabAcceptSparks: return "Sparks on Tab"
         case .ghostTextOpacity: return "Ghost Text Opacity"
-        case .emojiPicker: return "Inline Emoji Picker"
-        case .emojiSkinTone: return "Skin Tone"
-        case .emojiPeopleStyle: return "People Emoji Style"
-        case .emojiHistory: return "Emoji History"
         case .length: return "Length"
         case .name: return "Name"
         case .languages: return "Languages"
-        case .customRules: return "Custom Rules"
-        case .hideSuggestionsOnTypo: return "Hide Suggestions on Typo"
-        case .offerTypoCorrections: return "Offer Corrections on Typo"
-        case .spellingDictionaries: return "Spelling Dictionaries"
-        case .automaticallyFixTypos: return "Automatically Fix Typos"
-        case .extendedContext: return "Extended Context"
+        case .extendedContext: return "Words and Names to Know"
         case .typingHistory: return "Typing History"
         case .contextLivePreview: return "Live Preview"
         case .engine: return "Engine"
@@ -155,9 +121,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .modelStatus: return "Model Status"
         case .selectedModel: return "Selected Model"
         case .lowPowerModeAutoDisable: return "Pause in Low Power Mode"
-        case .powerBasedModelSwitching: return "Switch Based on Power Source"
-        case .batteryModel: return "On Battery"
-        case .pluggedInModel: return "Plugged In"
         case .downloadModels: return "Download Models"
         case .huggingFaceBrowser: return "Hugging Face Model Browser"
         case .modelsFolder: return "Models Folder"
@@ -167,7 +130,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .endpointAPIKey: return "Endpoint API Key"
         case .endpointStatus: return "Endpoint Status"
         case .endpointModel: return "Endpoint Model"
-        case .acceptanceMode: return "Acceptance Mode"
         case .acceptWord: return "Accept Word"
         case .acceptEntireSuggestion: return "Accept Entire Suggestion"
         case .tabLeavesSingleLineFields: return "Tab Moves to Next Field"
@@ -177,11 +139,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .accessibility: return "Accessibility"
         case .screenRecording: return "Screen Recording"
         case .debugRecording: return "Debug Recording"
-        case .suggestionQualityStats: return "Suggestion Quality"
+        case .suggestionQualityStats: return "Typing Saved"
         case .resourceUsage: return "Live Resource Usage"
         case .recentRequests: return "Recent Requests"
-        case .checkForUpdates: return "Check for Updates"
-        case .support: return "Contribute to Cotabby"
+        case .basedOnCotabby: return "Based on Cotabby"
         case .githubRepository: return "GitHub Repository"
         case .wiki: return "Contributor Guide"
         case .acknowledgements: return "Acknowledgements"
@@ -196,38 +157,24 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .openAtLogin: return "arrow.right.circle"
         case .includeAppContext: return "macwindow"
         case .allowMultiLine: return "text.alignleft"
-        case .predictAheadWhileTyping: return "bolt.horizontal.circle"
         case .suggestWithinWords: return "text.cursor"
-        case .addSpaceAfterAccept: return "space"
-        case .inlineMacros: return "slash.circle"
+        case .hideSuggestionsOnTypo: return "eye.slash"
         case .onboarding: return "graduationcap"
         case .resetAllSettings: return "arrow.counterclockwise"
         #if DEBUG
         case .developmentDebugOverlays: return "ladybug"
         #endif
         case .suggestionDisplay: return "text.cursor"
-        case .streamWhileGenerating: return "text.append"
         case .nextWordOnlyWhileTyping: return "hare"
-        case .fadeInSuggestions: return "sparkles"
         case .showFieldIndicator: return "dot.viewfinder"
         case .showMenuBarIcon: return "menubar.rectangle"
         case .showKeyHint: return "keyboard"
         case .ghostTextColor: return "paintpalette"
-        case .ghostTextStyle: return "bold.italic.underline"
         case .tabAcceptSparks: return "flame"
         case .ghostTextOpacity: return "circle.lefthalf.filled"
-        case .emojiPicker: return "face.smiling"
-        case .emojiSkinTone: return "hand.raised.fingers.spread"
-        case .emojiPeopleStyle: return "person.2"
-        case .emojiHistory: return "clock.arrow.circlepath"
         case .length: return "ruler"
         case .name: return "person"
         case .languages: return "globe"
-        case .customRules: return "list.bullet.rectangle"
-        case .hideSuggestionsOnTypo: return "eye.slash"
-        case .offerTypoCorrections: return "checkmark.bubble"
-        case .spellingDictionaries: return "character.book.closed"
-        case .automaticallyFixTypos: return "checkmark.circle"
         case .extendedContext: return "doc.text"
         case .typingHistory: return "clock.arrow.circlepath"
         case .contextLivePreview: return "text.cursor"
@@ -239,9 +186,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .modelStatus: return "info.circle"
         case .selectedModel: return "shippingbox"
         case .lowPowerModeAutoDisable: return "bolt.slash.circle"
-        case .powerBasedModelSwitching: return "battery.100.bolt"
-        case .batteryModel: return "battery.25"
-        case .pluggedInModel: return "powerplug"
         case .downloadModels: return "arrow.down.circle"
         case .huggingFaceBrowser: return "magnifyingglass"
         case .modelsFolder: return "folder"
@@ -251,7 +195,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .endpointAPIKey: return "key"
         case .endpointStatus: return "info.circle"
         case .endpointModel: return "shippingbox"
-        case .acceptanceMode: return "textformat.abc"
         case .acceptWord: return "arrow.right.to.line"
         case .acceptEntireSuggestion: return "text.insert"
         case .tabLeavesSingleLineFields: return "arrow.right.to.line.compact"
@@ -264,8 +207,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .suggestionQualityStats: return "checkmark.seal"
         case .resourceUsage: return "chart.line.uptrend.xyaxis"
         case .recentRequests: return "list.bullet.clipboard"
-        case .checkForUpdates: return "arrow.triangle.2.circlepath"
-        case .support: return "heart.fill"
+        case .basedOnCotabby: return "heart"
         case .githubRepository: return "chevron.left.forwardslash.chevron.right"
         case .wiki: return "book"
         case .acknowledgements: return "doc.text"
@@ -276,38 +218,33 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     var category: SettingsCategory {
         switch self {
         #if DEBUG
-        case .developmentDebugOverlays: return .general
+        case .developmentDebugOverlays: return .debug
         #endif
-        case .enableGlobally, .useScreenContext, .openAtLogin, .includeAppContext,
-             .allowMultiLine, .suggestWithinWords, .predictAheadWhileTyping,
-             .inlineMacros, .onboarding, .resetAllSettings:
+        case .enableGlobally, .openAtLogin, .showMenuBarIcon, .onboarding, .resetAllSettings:
             return .general
-        case .suggestionDisplay, .streamWhileGenerating, .nextWordOnlyWhileTyping, .fadeInSuggestions, .showFieldIndicator,
-             .showMenuBarIcon, .showKeyHint, .ghostTextColor, .ghostTextStyle, .tabAcceptSparks,
+        case .length, .nextWordOnlyWhileTyping, .suggestWithinWords, .allowMultiLine, .hideSuggestionsOnTypo, .languages:
+            return .suggestions
+        case .suggestionDisplay, .showFieldIndicator, .showKeyHint, .ghostTextColor, .tabAcceptSparks,
              .ghostTextOpacity:
             return .appearance
-        case .emojiPicker, .emojiSkinTone, .emojiPeopleStyle, .emojiHistory:
-            return .emoji
-        case .length, .addSpaceAfterAccept, .name, .languages, .customRules,
-             .hideSuggestionsOnTypo, .offerTypoCorrections, .spellingDictionaries, .automaticallyFixTypos:
-            return .writing
-        case .extendedContext, .contextLivePreview, .typingHistory:
+        case .useScreenContext, .includeAppContext, .name, .extendedContext, .contextLivePreview, .typingHistory:
             return .context
         case .engine, .appleIntelligenceAvailability, .appleLanguageFallback, .keepFallbackModelLoaded,
              .appleLanguageFallbackModel, .modelStatus, .selectedModel, .lowPowerModeAutoDisable,
-             .powerBasedModelSwitching, .batteryModel, .pluggedInModel,
              .downloadModels, .huggingFaceBrowser, .modelsFolder, .lmStudio,
              .endpointBaseURL, .endpointAPIMode, .endpointAPIKey, .endpointStatus, .endpointModel:
             return .engineAndModel
-        case .acceptanceMode, .acceptWord, .acceptEntireSuggestion, .tabLeavesSingleLineFields, .toggleTabby:
+        case .acceptWord, .acceptEntireSuggestion, .tabLeavesSingleLineFields, .toggleTabby:
             return .shortcuts
         case .disabledApps, .suggestInIntegratedTerminals:
             return .apps
         case .accessibility, .screenRecording:
             return .permissions
-        case .debugRecording, .suggestionQualityStats, .resourceUsage, .recentRequests:
-            return .performance
-        case .checkForUpdates, .support, .githubRepository, .wiki,
+        case .suggestionQualityStats:
+            return .statistics
+        case .debugRecording, .resourceUsage, .recentRequests:
+            return .debug
+        case .basedOnCotabby, .githubRepository, .wiki,
              .acknowledgements, .uninstall:
             return .about
         }
@@ -322,39 +259,25 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .openAtLogin: return "Start Tako Tab automatically when you log in."
         case .includeAppContext: return "Tell the model which app and window you are typing in."
         case .allowMultiLine: return "Allow continuations that span more than one line."
-        case .predictAheadWhileTyping: return "Keep on-device predictions ready through matching typing for a faster pause."
         case .suggestWithinWords: return "Show new suggestions inside a word, or wait for a space or punctuation."
-        case .addSpaceAfterAccept: return "Add a space when an accept finishes a word."
-        case .inlineMacros: return "Type / for dates, math, units, currency, and randoms."
+        case .hideSuggestionsOnTypo: return "Pause completions while a word looks misspelled."
         case .onboarding: return "Replay the first-run setup walkthrough."
         case .resetAllSettings: return "Restore every Tako Tab setting to its original default."
         #if DEBUG
         case .developmentDebugOverlays: return "Show caret, field, focus polling, and screen-context debug panels."
         #endif
         case .suggestionDisplay: return "Inline ghost text, popup card, or automatic per app."
-        case .streamWhileGenerating: return "Reveal ghost text token by token as the model writes."
         case .nextWordOnlyWhileTyping: return "Show just the next word while you type quickly; the rest appears when you pause."
-        case .fadeInSuggestions: return "Fade new suggestions in smoothly instead of all at once."
         case .showFieldIndicator: return "Show whether Tako Tab is thinking or has nothing to suggest."
         case .showMenuBarIcon: return "Hide menu bar clutter while Tako Tab keeps running."
         case .showKeyHint: return "Show the accept-key badge beside the ghost text."
         case .ghostTextColor: return "Pick the color of the inline suggestion."
-        case .ghostTextStyle: return "Draw suggestions bold, italic, or both."
         case .tabAcceptSparks: return "Throw a few sparks off each word Tab accepts."
         case .ghostTextOpacity: return "How faint the suggestion looks before you accept it."
-        case .emojiPicker: return "Type :name to search and insert emoji inline."
-        case .emojiSkinTone: return "Prefer a skin tone in emoji suggestions."
-        case .emojiPeopleStyle: return "Person, man, or woman variants when available."
-        case .emojiHistory: return "Clear recently and frequently used emoji."
         case .length: return "How many tokens of a suggestion to show, in whole words."
         case .name: return "What Tako Tab should call you."
         case .languages: return "Languages suggestions should be written in."
-        case .customRules: return "Your own style rules passed to the model."
-        case .hideSuggestionsOnTypo: return "Pause completions while a word looks misspelled."
-        case .offerTypoCorrections: return "Offer a green replacement for the misspelled word."
-        case .spellingDictionaries: return "Dictionaries used to detect typos."
-        case .automaticallyFixTypos: return "Replace a misspelled word right after you press Space."
-        case .extendedContext: return "A glossary or notes sent with every suggestion."
+        case .extendedContext: return "Names, terms and spellings the model should know."
         case .typingHistory: return "Learn from what you type, and import Cotypist history."
         case .contextLivePreview: return "A real field that exercises the full pipeline."
         case .engine: return "Apple Intelligence, bundled Open Source, or a local endpoint."
@@ -365,9 +288,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .modelStatus: return "Whether the local model is loaded and ready."
         case .selectedModel: return "Which downloaded model generates suggestions."
         case .lowPowerModeAutoDisable: return "Pause suggestions while Low Power Mode is active."
-        case .powerBasedModelSwitching: return "Use a different engine or model by power source."
-        case .batteryModel: return "Engine and model used while on battery."
-        case .pluggedInModel: return "Engine and model used while plugged in."
         case .downloadModels: return "Curated models you can download and run."
         case .huggingFaceBrowser: return "Search Hugging Face for GGUF models."
         case .modelsFolder: return "Where downloaded model files live on this Mac."
@@ -377,7 +297,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .endpointAPIKey: return "Optional bearer token stored securely in Keychain."
         case .endpointStatus: return "Whether Tako Tab can reach the server and list its models."
         case .endpointModel: return "The model identifier sent to the configured endpoint."
-        case .acceptanceMode: return "Whether the accept key takes a word or a phrase."
         case .acceptWord: return "The key that inserts the next word."
         case .acceptEntireSuggestion: return "The key, or the Accept Word key pressed twice, that inserts the whole suggestion."
         case .tabLeavesSingleLineFields: return "Let Tab move between form fields instead of accepting in one-line fields."
@@ -387,11 +306,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .accessibility: return "Required to read the focused field, typing, and the accept key."
         case .screenRecording: return "Optional visual context from the focused window."
         case .debugRecording: return "Keep request timings and recent completions for debugging."
-        case .suggestionQualityStats: return "Keystrokes Tab saved, Tab presses kept, and shown and withheld counters."
+        case .suggestionQualityStats: return "Keystrokes Tab saved and Tab presses kept, by day and app, with insights."
         case .resourceUsage: return "Live CPU, memory, and GPU graphs for the app."
         case .recentRequests: return "Latency log of the most recent generations."
-        case .checkForUpdates: return "See if a newer Cotabby is available."
-        case .support: return "Report bugs, suggest features, or contribute code."
+        case .basedOnCotabby: return "Tako Tab is a fork of Cotabby by Jacob Fu."
         case .githubRepository: return "Browse the source code and issues."
         case .wiki: return "Documentation and the contributor guide."
         case .acknowledgements: return "Third-party packages Tako Tab ships with."
@@ -420,21 +338,14 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .includeAppContext:
             return ["app", "window", "title", "surface", "domain", "site", "context",
                     "privacy", "metadata", "application"]
+        case .hideSuggestionsOnTypo:
+            return ["typo", "misspell", "spelling", "hide", "suppress", "error", "mistake"]
         case .allowMultiLine:
             return ["multiline", "multi-line", "line", "newline", "wrap", "paragraph",
                     "long", "multiple lines", "line break"]
-        case .predictAheadWhileTyping:
-            return ["predict", "predictive", "ahead", "background", "typing", "latency", "faster", "pause",
-                    "speculative", "reuse", "local", "on device", "power"]
         case .suggestWithinWords:
             return ["typing", "mid word", "midword", "unfinished", "word boundary", "space", "pause",
                     "wait", "complete word", "word ending", "autocomplete"]
-        case .addSpaceAfterAccept:
-            return ["space", "spacebar", "trailing space", "auto space", "add space",
-                    "accept", "after accept", "whitespace", "gap", "separator"]
-        case .inlineMacros:
-            return ["macro", "macros", "math", "convert", "currency", "date", "random",
-                    "expansion", "slash", "snippet", "shortcut", "formula", "calculator"]
         case .onboarding:
             return ["welcome", "guide", "tutorial", "intro", "help", "getting started",
                     "first run", "walkthrough"]
@@ -448,15 +359,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .nextWordOnlyWhileTyping:
             return ["next word", "one word", "typing fast", "fast", "pause", "debounce", "distracting",
                     "flicker", "calm", "while typing", "reveal", "rest of the suggestion"]
-        case .streamWhileGenerating:
-            return ["stream", "streaming", "live", "typewriter", "token", "incremental",
-                    "progressive", "word by word", "character by character", "reveal",
-                    "while generating", "as it types", "decode", "partial", "all at once"]
-        case .fadeInSuggestions:
-            return ["fade", "fade in", "animation", "animate", "opacity", "transition", "smooth",
-                    "appear", "instant", "instantly", "motion", "ease", "reveal", "gradual",
-                    "reduce motion", "effect", "fade speed", "speed", "duration", "faster", "slower",
-                    "quick", "ramp"]
         case .showFieldIndicator:
             return ["indicator", "icon", "field", "ready", "dot", "marker", "badge",
                     "show", "hide", "status", "thinking", "working", "busy", "no suggestion"]
@@ -469,26 +371,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .ghostTextColor:
             return ["color", "ghost", "theme", "dark", "light", "tint", "appearance",
                     "highlight", "shade", "white"]
-        case .ghostTextStyle:
-            return ["bold", "italic", "style", "font", "weight", "slant", "emphasis",
-                    "ghost", "appearance"]
         case .tabAcceptSparks:
             return ["sparks", "effect", "animation", "celebration", "accept", "tab", "fun",
                     "particles", "typing effect"]
         case .ghostTextOpacity:
             return ["opacity", "transparency", "fade", "alpha", "translucent", "dim",
                     "brightness", "visibility"]
-        case .emojiPicker:
-            return ["emoji", "smile", "picker", "inline", "colon", "emoticon", "face",
-                    "symbol"]
-        case .emojiSkinTone:
-            return ["skin", "tone", "color", "skin tone", "complexion", "fitzpatrick"]
-        case .emojiPeopleStyle:
-            return ["gender", "person", "man", "woman", "people", "neutral", "default",
-                    "people style"]
-        case .emojiHistory:
-            return ["history", "recent", "clear", "reset", "recents", "clear history",
-                    "emoji history", "frequently used"]
         case .length:
             return ["length", "words", "short", "long", "count", "verbose", "brief",
                     "tokens", "size", "concise", "min", "max", "range", "custom"]
@@ -498,25 +386,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .languages:
             return ["language", "locale", "translate", "multilingual", "english", "spanish",
                     "french", "german", "japanese", "chinese", "lang", "bilingual"]
-        case .customRules:
-            return ["rules", "custom rules", "style", "guidelines", "constraints",
-                    "instructions", "directives", "writing rules"]
-        case .hideSuggestionsOnTypo:
-            return ["typo", "misspell", "spelling", "hide", "suppress", "correction",
-                    "error", "mistake"]
-        case .offerTypoCorrections:
-            return ["typo", "correct", "correction", "fix", "spelling", "autocorrect",
-                    "spell check", "mistake", "rewrite"]
-        case .spellingDictionaries:
-            return ["dictionary", "dictionaries", "spelling", "language", "multilingual",
-                    "english", "german", "spanish", "french", "hebrew", "italian",
-                    "russian", "symspell", "autocorrect"]
-        case .automaticallyFixTypos:
-            return ["typo", "automatic", "automatically", "autocorrect", "fix", "spelling",
-                    "replace", "space", "instant", "without accepting"]
         case .extendedContext:
-            return ["context", "glossary", "reference", "notes", "jargon", "instructions",
-                    "memory", "background", "system prompt", "vocabulary"]
+            return ["extended context", "context", "glossary", "reference", "notes", "jargon", "names",
+                    "spelling", "acronym", "terms", "memory", "background", "vocabulary"]
         case .typingHistory:
             return ["history", "typing history", "personalize", "personalization", "learn", "record",
                     "cotypist", "import", "phrases", "my writing", "privacy", "delete"]
@@ -547,16 +419,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "current model", "default model"]
         case .lowPowerModeAutoDisable:
             return ["low power mode", "battery saver", "pause", "power", "automatic", "auto disable"]
-        case .powerBasedModelSwitching:
-            return ["power", "battery", "plugged", "energy", "ac", "charger",
-                    "switch model", "power source", "auto switch", "adaptive",
-                    "battery model", "plugged in"]
-        case .batteryModel:
-            return ["battery", "unplugged", "low power", "energy saver", "on battery",
-                    "model", "power"]
-        case .pluggedInModel:
-            return ["plugged", "plugged in", "ac", "charger", "wall power", "wired",
-                    "model", "power", "performance model"]
         case .downloadModels:
             return ["download", "models", "catalog", "fetch", "install model",
                     "get model", "downloadable", "library"]
@@ -580,9 +442,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return ["connect", "connection", "server", "status", "refresh", "health", "models"]
         case .endpointModel:
             return ["model", "identifier", "ollama", "lm studio", "vllm", "endpoint"]
-        case .acceptanceMode:
-            return ["acceptance", "word", "phrase", "mode", "tap", "hold", "behavior",
-                    "how to accept"]
         case .acceptWord:
             return ["accept", "word", "tab", "key", "shortcut", "keybind", "binding",
                     "hotkey", "accept word", "next word"]
@@ -621,11 +480,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .recentRequests:
             return ["recent", "requests", "history", "log", "completions", "latency",
                     "clear", "list", "past"]
-        case .checkForUpdates:
-            return ["update", "version", "upgrade", "sparkle", "release", "new version",
-                    "check updates", "auto update"]
-        case .support:
-            return ["support", "contribute", "bugs", "features", "feedback", "help"]
+        case .basedOnCotabby:
+            return ["cotabby", "credit", "upstream", "fork", "original", "jacob fu", "support"]
         case .githubRepository:
             return ["github", "repo", "repository", "source code", "code", "git",
                     "contribute", "issues", "open source"]

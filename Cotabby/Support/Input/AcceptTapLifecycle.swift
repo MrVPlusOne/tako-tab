@@ -13,14 +13,13 @@ import Foundation
 /// host (PR #385). The user's own keystrokes are exposed the same way: toggling the tap around
 /// every keystroke of a burst dropped about one typed character in a hundred in live TextEdit runs.
 nonisolated struct AcceptTapLifecycle: Equatable {
-    /// The independent reasons to keep the tap intercepting. A visible suggestion needs to consume
-    /// the accept key; an in-progress emoji capture needs to consume navigation and commit keys.
-    /// Tracking them separately means neither feature releases the tap while the other needs it.
+    /// The reasons to keep the tap intercepting. Today a visible suggestion, which needs to consume
+    /// the accept key, is the only one; a set keeps any later feature from releasing the tap while
+    /// another still needs it.
     nonisolated struct Reasons: OptionSet, Equatable {
         let rawValue: Int
 
         static let suggestion = Reasons(rawValue: 1 << 0)
-        static let emojiCapture = Reasons(rawValue: 1 << 1)
     }
 
     nonisolated enum Phase: Equatable {
@@ -67,10 +66,8 @@ nonisolated struct AcceptTapLifecycle: Equatable {
     /// disabled again) cannot cut a newer idle period short.
     private var generation: UInt64 = 0
 
-    /// Whether the consuming tap owns accept-key semantics. Only a visible suggestion claims the
-    /// accept key: when the tap exists solely for emoji capture, the observer must keep routing the
-    /// accept key to the coordinator so the emoji controller, not the suggestion accept path, acts
-    /// on it. False the moment the tap stops being wanted, so the observer resumes passing keys
+    /// Whether the consuming tap owns accept-key semantics: a visible suggestion claims the accept
+    /// key. False the moment the tap stops being wanted, so the observer resumes passing keys
     /// through immediately.
     var ownsAcceptKeys: Bool {
         phase == .intercepting && reasons.contains(.suggestion)

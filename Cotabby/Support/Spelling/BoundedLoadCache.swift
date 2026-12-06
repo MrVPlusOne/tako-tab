@@ -5,7 +5,7 @@ import Foundation
 ///
 /// Each key is absent, loading, or ready, held as one slot so a key cannot be both loading and
 /// ready and a finished or failed load cannot forget to clear its loading mark. The type is a
-/// plain value with no locking or I/O: the owner (`SymSpellCorrector`) serializes access and runs
+/// plain value with no locking or I/O: the owner (`WordListStore`) serializes access and runs
 /// the loads this reports as needed.
 nonisolated struct BoundedLoadCache<Key: Hashable, Value> {
     nonisolated private enum Slot {

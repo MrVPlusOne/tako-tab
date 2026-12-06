@@ -2,11 +2,9 @@ import Foundation
 
 /// Lowercases a bundled frequency dictionary's entries in its own language before indexing.
 ///
-/// Every lookup lowercases the typed word first (`SymSpellCorrector`, `WordPrefixIndex`), and
-/// `TypoCaseTransfer` puts the user's capitalization back on the result, so entries must be stored
+/// Every lookup lowercases the typed prefix first (`WordPrefixIndex`), so entries must be stored
 /// lowercase too. Most bundled lists are; the Turkish one keeps its source capitalization
-/// (`İstanbul`), which made those entries unreachable from a lowercased query and cost a correction
-/// one of its two edits on the case alone. Normalizing at load keeps the bundled file byte-identical
+/// (`İstanbul`), which made those entries unreachable from a lowercased query. Normalizing at load keeps the bundled file byte-identical
 /// to the reproducible build its NOTICE hashes describe. Entries that collapse into one spelling sum
 /// their counts: they are the same word counted under two capitalizations.
 nonisolated enum SpellingDictionaryCaseNormalizer {

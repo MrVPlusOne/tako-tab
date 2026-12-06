@@ -2,8 +2,9 @@ import Charts
 import SwiftUI
 
 /// File overview:
-/// "Performance" detail pane. Combines two things a debugging
-/// session wants side by side: an opt-in, persisted log of per-request latencies (the table, plus a
+/// "Debug" detail pane (called Performance until Dec 5, 2026, when its usage numbers moved to the
+/// Statistics pane). Holds the debug recording switch and combines two things a debugging session
+/// wants side by side: an opt-in, persisted log of per-request latencies (the table, plus a
 /// trend graph) and an always-live view of the app's own CPU, memory, and GPU use. The live graphs
 /// only sample while this pane is on screen — `onAppear`/`onDisappear` drive `SystemMetricsStore` so
 /// there is zero background cost when the pane is closed. The latency table stays inert until the
@@ -11,14 +12,11 @@ import SwiftUI
 struct PerformancePaneView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
     @ObservedObject var performanceMetricsStore: PerformanceMetricsStore
-    @ObservedObject var qualityMetricsStore: SuggestionQualityMetricsStore
     @ObservedObject var systemMetricsStore: SystemMetricsStore
 
     var body: some View {
         SettingsPaneScaffold {
             liveResourceSection
-
-            suggestionQualitySection
 
             Section("Tracking") {
                 // The same switch as the menu bar's: one setting for everything kept for debugging.
@@ -33,6 +31,20 @@ struct PerformancePaneView: View {
                 }
                 .settingsItem(.debugRecording)
             }
+
+            #if DEBUG
+            Section("Development") {
+                Toggle(isOn: suggestionSettings.binding(\.showDevelopmentDebugOverlays) { $0.setShowDevelopmentDebugOverlays($1) }) {
+                    SettingsRowLabel(
+                        title: "Show Development Debug Overlays",
+                        description: "Show caret and field outlines, focus polling, and screen-context status. " +
+                            "Changes apply immediately.",
+                        systemImage: "ladybug"
+                    )
+                }
+                .settingsItem(.developmentDebugOverlays)
+            }
+            #endif
 
             Section {
                 // Both branches carry the anchor; only one exists at a time, so the scroll target
@@ -66,84 +78,6 @@ struct PerformancePaneView: View {
         // sidebar switch, so these fire reliably as the user navigates in and out of Performance.
         .onAppear { systemMetricsStore.beginSampling() }
         .onDisappear { systemMetricsStore.endSampling() }
-    }
-
-    // MARK: - Suggestion quality counters
-
-    /// Lifetime counters: how much typing Tab saved (the main number), how often its text was kept,
-    /// how often suggestions appear, and why withheld ones were withheld. Always on (counters carry
-    /// no content), unlike the per-request latency log below, which records timestamps and stays
-    /// opt-in.
-    private var suggestionQualitySection: some View {
-        Section {
-            qualityCounterRow(label: "Keystrokes saved", value: savedLabel)
-                .settingsItem(.suggestionQualityStats)
-                .help("Characters Tab inserted that you kept (spaces and punctuation too), minus one keystroke per " +
-                    "Tab press, as a share of the keystrokes typing everything yourself would have taken. Judged " +
-                    "once you have written past each suggestion, so text deleted right after its Tab saves nothing.")
-            qualityCounterRow(label: "Tab presses kept", value: tabKeptLabel)
-                .help("Of the Tab presses that inserted text, how many you kept (trailing spaces aside). A Tab that " +
-                    "finishes a word counts the same as one that inserts a long word, so this shows how often a " +
-                    "Tab was right, not how much it saved.")
-            qualityCounterRow(label: "Suggestions shown", value: "\(qualityMetricsStore.counters.shown)")
-            qualityCounterRow(label: "Generations", value: "\(qualityMetricsStore.counters.generated)")
-            if !topSuppressionReasons.isEmpty {
-                qualityCounterRow(
-                    label: "Withheld (\(qualityMetricsStore.counters.suppressedTotal))",
-                    value: topSuppressionReasons
-                )
-            }
-        } header: {
-            HStack {
-                Text(qualityHeaderLabel)
-                Spacer()
-                if qualityMetricsStore.counters != SuggestionQualityMetricsStore.Counters() {
-                    Button("Reset") {
-                        qualityMetricsStore.reset()
-                    }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                }
-            }
-        }
-    }
-
-    private func qualityCounterRow(label: String, value: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label)
-            Spacer()
-            Text(value)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
-        }
-    }
-
-    private var savedLabel: String {
-        let counters = qualityMetricsStore.counters
-        guard counters.tabPressesJudged > 0, let share = counters.savedShare else { return "not known yet" }
-        return "\(counters.keystrokesSaved.formatted()) (\(Int((share * 100).rounded()))% of typing)"
-    }
-
-    private var tabKeptLabel: String {
-        let counters = qualityMetricsStore.counters
-        guard let rate = counters.tabKeptRate else { return "not known yet" }
-        return "\(counters.tabPressesKept) of \(counters.tabPressesJudged) (\(Int((rate * 100).rounded()))%)"
-    }
-
-    private var topSuppressionReasons: String {
-        qualityMetricsStore.counters.suppressedByReason
-            .sorted { lhs, rhs in lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value }
-            .prefix(4)
-            .map { "\($0.key) \($0.value)" }
-            .joined(separator: ", ")
-    }
-
-    private var qualityHeaderLabel: String {
-        guard let since = qualityMetricsStore.counters.firstRecordedAt else {
-            return "Suggestion Quality"
-        }
-        let formatted = since.formatted(date: .abbreviated, time: .omitted)
-        return "Suggestion Quality (since \(formatted))"
     }
 
     // MARK: - Live resource graphs

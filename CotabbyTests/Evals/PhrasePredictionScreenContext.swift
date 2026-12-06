@@ -58,7 +58,7 @@ enum PhrasePredictionScreenContext {
         let compactLanguage = languages.isEmpty ? nil : "Usual language: " + languages.joined(separator: ", ") + "."
         let prompt = BaseCompletionPromptRenderer.prompt(
             prefixText: request.prefixText, userName: request.userName, trailingText: context.trailingText,
-            maxSuffixCharacters: request.maxSuffixCharacters, customRules: request.customRules,
+            maxSuffixCharacters: request.maxSuffixCharacters,
             extendedContext: request.extendedContext,
             languageInstruction: promptVariant == "compact-language" ? compactLanguage : request.languageInstruction,
             visualContextSummary: request.visualContextSummary,
@@ -74,8 +74,7 @@ enum PhrasePredictionScreenContext {
             temperature: request.temperature, topK: request.topK, topP: request.topP,
             minP: request.minP, repetitionPenalty: request.repetitionPenalty, randomSeed: request.randomSeed,
             maxSuffixCharacters: request.maxSuffixCharacters,
-            completionLengthInstruction: request.completionLengthInstruction, userName: request.userName,
-            customRules: request.customRules, extendedContext: request.extendedContext,
+            completionLengthInstruction: request.completionLengthInstruction, userName: request.userName, extendedContext: request.extendedContext,
             languageInstruction: request.languageInstruction,
             visualContextSummary: request.visualContextSummary, surfaceContext: request.surfaceContext,
             isMultiLineEnabled: request.isMultiLineEnabled, requestID: request.requestID

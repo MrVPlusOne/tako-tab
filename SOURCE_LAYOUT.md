@@ -27,13 +27,11 @@ Cotabby/
 ├── App/
 │   ├── Core/                         process entry, composition root, lifecycle
 │   └── Coordinators/
-│       ├── InlineFeatures/           emoji/macro capture arbitration
 │       ├── Suggestion/               autocomplete interaction state machine
 │       ├── SettingsCoordinator.swift
 │       └── WelcomeCoordinator.swift
 ├── Models/
 │   ├── Context/                      bounded context and visual-context values
-│   ├── Emoji/                        picker values and the persisted usage store
 │   ├── Focus/                        focus snapshots and tracking state
 │   ├── History/                      typing-history records, archive, and preferences
 │   ├── Input/                        keyboard event values
@@ -57,7 +55,7 @@ Cotabby/
 │   ├── ModelManagement/              model discovery, download, and validation
 │   ├── Permission/
 │   │   └── Guidance/                 permission overlay and System Settings guidance
-│   ├── Power/                        power-source observation
+│   ├── Power/                        Low Power Mode observation
 │   ├── Presentation/                 process-level AppKit panels and indicators
 │   ├── Runtime/
 │   │   ├── AppleIntelligence/        Foundation Models availability and engine
@@ -71,19 +69,12 @@ Cotabby/
 ├── Support/
 │   ├── Accessibility/                pure AX and secure-surface policies
 │   ├── Context/                      screen capture regions and OCR hygiene
-│   ├── Emoji/
-│   │   ├── Catalog/                  searchable catalog and synonyms
-│   │   ├── Interaction/              query, trigger, picker, and variant rules
-│   │   └── Ranking/                  recency and popularity rules
 │   ├── Focus/
 │   │   ├── Applications/             app, browser, domain, and terminal classification
 │   │   └── Capability/               supported-field capability resolution
 │   ├── History/                      history retrieval, phrase prediction, scrubbing, import
-│   ├── InlineCommands/               key and focus rules shared by emoji and macro capture
 │   ├── Input/                        composition, key-label, and selection helpers
 │   ├── Logging/                      debug options, request IDs, JSONL handlers, and the ghost trace
-│   ├── Macros/
-│   │   └── Evaluators/               deterministic arithmetic/date/unit evaluators
 │   ├── Onboarding/                   flow steps, recommendation rules, inline-prediction nudge
 │   ├── Presentation/
 │   │   ├── Geometry/                 caret, anchor, direction, and overlay layout
@@ -99,7 +90,7 @@ Cotabby/
 │   │   ├── TokenHealingPlan.swift    bounded word-fragment retokenization at the caret
 │   │   └── TokenHealingBuffer.swift  exact byte replay and lossless streamed UTF-8
 │   ├── Settings/                     persistence and settings policies
-│   ├── Spelling/                     extraction, language, SymSpell, and typo rules
+│   ├── Spelling/                     extraction, language, SymSpell word lists, and the typo pause
 │   ├── Suggestion/
 │   │   ├── Acceptance/               insertion safety and strategy
 │   │   ├── Output/                   normalization, confidence, and seam cleanup
@@ -109,7 +100,6 @@ Cotabby/
 │   └── Utilities/                    small cross-subsystem value helpers
 └── UI/
     ├── Components/                   application-wide reusable views
-    ├── InlineFeatures/               emoji picker and macro reference surfaces
     ├── MenuBar/                      menu-bar status and popover content
     ├── Onboarding/
     │   └── Welcome/                  composed welcome flow and step views
@@ -188,8 +178,7 @@ remain under `CotabbyTests/Evals`, and shared fixtures remain under `CotabbyTest
 - `Support/Suggestion/Streaming/TypingPredictionCandidate.swift` tracks matching typed characters
   against one on-device request and validates their exact Accessibility publication before rebasing
   the remaining text. `SuggestionCoordinator+TypingPrediction.swift` owns that candidate and its
-  expiry timer. The default-on `predictAheadWhileTyping` setting controls retention independently
-  of streaming display; disabling it cancels retained work through the settings snapshot lifecycle.
+  expiry timer. It runs for every on-device request; endpoint requests never keep a candidate.
 - `Support/Suggestion/Session/SuggestionPlacement.swift` decides whether a result or streamed
   partial still belongs at the caret: by the text its request was built for, rebased past letters
   typed into it, and held while `TextInTransit` records keys or inserts the host has not published.

@@ -83,25 +83,6 @@ protocol SuggestionInputMonitoring: AnyObject {
     func setAcceptInterceptionActive(_ active: Bool)
 }
 
-/// The inline-command features' (emoji picker and macro preview) slice of the input monitor. Kept
-/// separate from `SuggestionInputMonitoring` so the suggestion coordinator stays unaware of inline
-/// command concerns and vice versa, even though one `InputMonitor` satisfies both.
-@MainActor
-protocol InlineCommandInputIntercepting: AnyObject {
-    /// Per-key consume decision consulted by the active tap while an inline capture is open. The
-    /// owning controller computes the decision during the observer pass and this closure returns
-    /// it. A single slot: `InlineCommandCoordinator` installs it and routes between features.
-    var inlineCommandKeyDecider: (@MainActor (InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision)? { get set }
-
-    /// Keeps the active tap installed while an inline capture is open (parallel to the suggestion
-    /// overlay's `setAcceptInterceptionActive`).
-    func setCaptureInterceptionActive(_ active: Bool)
-
-    /// True when the key matches the user's configured word-accept binding. Inline captures commit
-    /// on this key so their commit stays consistent with accepting a suggestion word.
-    func isWordAcceptKey(_ keyEvent: InputMonitorKeyEvent) -> Bool
-}
-
 /// Read-only access to the user's typing history for the suggestion pipeline.
 ///
 /// Both answers are empty for the endpoint engine: history stays on this Mac, so it may only shape
@@ -198,30 +179,6 @@ protocol SuggestionInserting: AnyObject {
     var lastErrorMessage: String? { get }
 
     func insert(_ suggestion: String) -> Bool
-
-    /// Deletes `deletingUTF16Count` already-typed units and types `text` in one suppressed synthetic
-    /// burst. The correction-acceptance path uses this to swap a typo'd word for the corrected word.
-    /// `SuggestionInserter` already implements it (the emoji picker shares the same primitive).
-    func replace(deletingUTF16Count: Int, with text: String) -> Bool
-}
-
-/// The inline-command features' slice of the inserter: replace a run of already-typed characters
-/// (the literal `:query` or `/query`) with the chosen text in one suppressed synthetic burst.
-@MainActor
-protocol InlineCommandTextInserting: AnyObject {
-    func replace(deletingUTF16Count: Int, with text: String) -> Bool
-}
-
-/// The emoji picker's slice of its floating panel: present/move/hide the match list. Behind a
-/// protocol so `EmojiPickerController` can be unit-tested without constructing a real `NSPanel`.
-@MainActor
-protocol EmojiPickerPanelPresenting: AnyObject {
-    var onSelectIndex: ((Int) -> Void)? { get set }
-    var onClickOutside: (() -> Void)? { get set }
-
-    func show(query: String, matches: [EmojiMatch], selectedIndex: Int, caretRect: CGRect)
-    func setSelectedIndex(_ index: Int)
-    func hide()
 }
 
 @MainActor

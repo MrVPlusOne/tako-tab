@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// File overview:
-/// "Appearance" detail pane: everything about how suggestions are presented. Two sections: Display
-/// (where and how the suggestion shows) and Appearance (the ghost text's color, style, opacity, and
-/// size). The `Suggestion Display` label matches the menu-bar quick control so users can connect
+/// "Appearance" detail pane: how suggestions are presented. Two sections: Display (inline ghost or
+/// popup card, the status mark and the key hint) and Ghost Text (its color, opacity and the sparks
+/// on Tab). The `Suggestion Display` label matches the menu-bar quick control so users can connect
 /// the two.
 struct AppearancePaneView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
@@ -28,73 +28,6 @@ struct AppearancePaneView: View {
                 .pickerStyle(.menu)
                 .settingsItem(.suggestionDisplay)
 
-                Toggle(
-                    isOn: suggestionSettings.binding(\.streamSuggestionsWhileGenerating) {
-                        $0.setStreamSuggestionsWhileGenerating($1)
-                    }
-                ) {
-                    SettingsRowLabel(
-                        title: "Stream Suggestions While Generating",
-                        description: "Reveal ghost text token-by-token as the model writes it, half-written " +
-                            "words included. Off shows each word once it's finished.",
-                        systemImage: "text.append"
-                    )
-                }
-                .settingsItem(.streamWhileGenerating)
-
-                Toggle(
-                    isOn: suggestionSettings.binding(\.showsNextWordOnlyWhileTyping) {
-                        $0.setShowsNextWordOnlyWhileTyping($1)
-                    }
-                ) {
-                    SettingsRowLabel(
-                        title: "Only Show the Next Word While Typing Fast",
-                        description: "While you type quickly, show just the next word. The rest of the " +
-                            "suggestion appears when you pause or accept a word with Tab.",
-                        systemImage: "hare"
-                    )
-                }
-                .settingsItem(.nextWordOnlyWhileTyping)
-
-                Toggle(isOn: suggestionSettings.binding(\.fadeInSuggestions) { $0.setFadeInSuggestions($1) }) {
-                    SettingsRowLabel(
-                        title: "Fade In Suggestions",
-                        description: "Let a new suggestion fade in smoothly instead of appearing all at once. " +
-                            "Follows the system Reduce Motion setting.",
-                        systemImage: "sparkles"
-                    )
-                }
-                .settingsItem(.fadeInSuggestions)
-
-                // Revealed only while the fade is on, mirroring how the custom word-count range
-                // exposes its fields under its own toggle. The slider runs Slow -> Fast; the binding
-                // reflects that onto the stored duration, so dragging right shortens the ramp.
-                if suggestionSettings.fadeInSuggestions {
-                    LabeledContent {
-                        HStack(spacing: 8) {
-                            Text("Slow")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            TickMarkSlider(
-                                value: fadeSpeedBinding,
-                                range: SuggestionSettingsStore.minimumFadeInDuration
-                                    ... SuggestionSettingsStore.maximumFadeInDuration,
-                                step: SuggestionSettingsStore.fadeInDurationStep
-                            )
-                            .frame(width: 150)
-                            Text("Fast")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } label: {
-                        SettingsRowLabel(
-                            title: "Fade Speed",
-                            description: "Drag toward Fast to make a new suggestion fade in more quickly.",
-                            systemImage: "speedometer"
-                        )
-                    }
-                }
-
                 Toggle(isOn: suggestionSettings.binding(\.showIndicator) { $0.setShowIndicator($1) }) {
                     SettingsRowLabel(
                         title: "Show Model Status",
@@ -103,15 +36,6 @@ struct AppearancePaneView: View {
                     )
                 }
                 .settingsItem(.showFieldIndicator)
-
-                Toggle(isOn: suggestionSettings.binding(\.isMenuBarIconVisible) { $0.setMenuBarIconVisible($1) }) {
-                    SettingsRowLabel(
-                        title: "Show Tako Tab in Menu Bar",
-                        description: "Keep Tako Tab's icon in the menu bar. If hidden, open Tako Tab again to show Settings.",
-                        systemImage: "menubar.rectangle"
-                    )
-                }
-                .settingsItem(.showMenuBarIcon)
 
                 Toggle(isOn: suggestionSettings.binding(\.showAcceptanceHint) { $0.setShowAcceptanceHint($1) }) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -142,13 +66,11 @@ struct AppearancePaneView: View {
                 .settingsItem(.showKeyHint)
             }
 
-            Section("Appearance") {
+            Section("Ghost Text") {
                 GhostTextPreview(
                     ghostColor: resolvedGhostTextColor,
                     opacity: suggestionSettings.ghostTextOpacity,
-                    fontSize: GhostTextPreview.baseFontSize,
-                    isBold: suggestionSettings.isGhostTextBold,
-                    isItalic: suggestionSettings.isGhostTextItalic
+                    fontSize: GhostTextPreview.baseFontSize
                 )
 
                 LabeledContent {
@@ -166,21 +88,6 @@ struct AppearancePaneView: View {
                     )
                 }
                 .settingsItem(.ghostTextColor)
-
-                LabeledContent {
-                    HStack(spacing: 12) {
-                        Toggle("Bold", isOn: suggestionSettings.binding(\.isGhostTextBold) { $0.setGhostTextBold($1) })
-                        Toggle("Italic", isOn: suggestionSettings.binding(\.isGhostTextItalic) { $0.setGhostTextItalic($1) })
-                    }
-                    .toggleStyle(.checkbox)
-                } label: {
-                    SettingsRowLabel(
-                        title: "Ghost Text Style",
-                        description: "Draw suggestions bold, italic, or both. Accepted text keeps the field's own style.",
-                        systemImage: "bold.italic.underline"
-                    )
-                }
-                .settingsItem(.ghostTextStyle)
 
                 Toggle(isOn: suggestionSettings.binding(\.showsTabAcceptSparks) { $0.setTabAcceptSparks($1) }) {
                     SettingsRowLabel(
@@ -231,20 +138,6 @@ struct AppearancePaneView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 42, alignment: .trailing)
         }
-    }
-
-    // MARK: - Bindings
-
-    /// The slider reads left-to-right as Slow -> Fast, but the stored value is a *duration*, which
-    /// runs the other way (a faster fade is a shorter duration). Reflecting the duration across the
-    /// midpoint of its range lets the plain `TickMarkSlider` — whose ticks and snapping assume an
-    /// increasing value — present a speed axis with no custom AppKit work: the knob moves right as the
-    /// duration shrinks. `FadeSpeedAxis.reflected` is an involution, so the same map serves get and set.
-    private var fadeSpeedBinding: Binding<Double> {
-        Binding(
-            get: { FadeSpeedAxis.reflected(suggestionSettings.fadeInDurationSeconds) },
-            set: { suggestionSettings.setFadeInDurationSeconds(FadeSpeedAxis.reflected($0)) }
-        )
     }
 
     // MARK: - Ghost color swatch helpers

@@ -1,10 +1,7 @@
 import Foundation
 
-/// A bundled SymSpell frequency dictionary that Cotabby can use for ranked typo correction.
-///
-/// The raw value is the ISO 639-1 language code persisted in `UserDefaults`. Keeping the durable
-/// representation as a standard language code makes future migrations straightforward and avoids
-/// coupling stored preferences to display labels or resource filenames.
+/// A bundled SymSpell frequency dictionary, the word list that finishes a word the model left
+/// unfinished. The raw value is the ISO 639-1 language code.
 nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case english = "en"
     case german = "de"
@@ -18,7 +15,7 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
 
     var id: String { rawValue }
 
-    /// English name used in logs, documentation, and accessibility descriptions.
+    /// English name, as the user's languages are stored (`LanguageCatalog`).
     var displayName: String {
         switch self {
         case .english: return "English"
@@ -30,21 +27,6 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
         case .russian: return "Russian"
         case .turkish: return "Turkish"
         case .macedonian: return "Macedonian"
-        }
-    }
-
-    /// Native-script label shown in Settings so speakers can identify their language quickly.
-    var settingsLabel: String {
-        switch self {
-        case .english: return "English"
-        case .german: return "Deutsch (German)"
-        case .spanish: return "Español (Spanish)"
-        case .french: return "Français (French)"
-        case .hebrew: return "עברית (Hebrew)"
-        case .italian: return "Italiano (Italian)"
-        case .russian: return "Русский (Russian)"
-        case .turkish: return "Türkçe (Turkish)"
-        case .macedonian: return "Македонски (Macedonian)"
         }
     }
 
@@ -75,29 +57,12 @@ nonisolated enum SpellingDictionaryLanguage: String, CaseIterable, Codable, Hash
     }
 }
 
-/// Pure catalog rules for the spelling-dictionary setting.
-///
-/// This is intentionally separate from `LanguageCatalog`: response languages steer model output,
-/// while spelling dictionaries decide which deterministic correction indexes may be queried. A
-/// multilingual writer may reasonably enable several response languages but keep autocorrection
-/// limited to one conservative dictionary.
+/// Which bundled word lists apply to the user: the ones for the languages they write in (Settings >
+/// Suggestions > Languages), matched by English name. A language with no bundled list (Chinese, say)
+/// adds none, so a user who writes only in such languages has no list and words are left to the model.
 nonisolated enum SpellingDictionaryCatalog {
-    static let defaultEnabledCodes = [SpellingDictionaryLanguage.english.rawValue]
-
-    /// Drops unknown and duplicate codes, then returns the result in stable catalog order.
-    ///
-    /// Stable ordering keeps persisted values, snapshots, tests, and Settings rendering
-    /// deterministic even when callers build the input from a `Set`.
-    static func normalize(_ codes: [String]) -> [String] {
-        let requested = Set(codes.map {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        })
-        return SpellingDictionaryLanguage.allCases
-            .filter { requested.contains($0.rawValue) }
-            .map(\.rawValue)
-    }
-
-    static func languages(for codes: [String]) -> [SpellingDictionaryLanguage] {
-        normalize(codes).compactMap(SpellingDictionaryLanguage.init(rawValue:))
+    static func languages(forResponseLanguages names: [String]) -> [SpellingDictionaryLanguage] {
+        let requested = Set(names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        return SpellingDictionaryLanguage.allCases.filter { requested.contains($0.displayName.lowercased()) }
     }
 }

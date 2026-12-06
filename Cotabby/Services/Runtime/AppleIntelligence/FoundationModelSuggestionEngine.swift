@@ -230,7 +230,7 @@ final class FoundationModelSuggestionEngine {
     /// unconditional reuse runs into:
     ///
     /// - `cached.instructions == instructions`: the cached session was built with this exact
-    ///   instruction string. Any settings edit (custom rules, language override) that re-renders
+    ///   instruction string. Any settings edit (a language override, say) that re-renders
     ///   instructions forces a rebuild.
     /// - `!cached.session.isResponding`: Apple's `LanguageModelSession` rejects a second concurrent
     ///   `respond` / `streamResponse` with `.concurrentRequests`. Swift task cancellation is

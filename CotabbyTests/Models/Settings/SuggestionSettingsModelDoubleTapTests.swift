@@ -155,44 +155,4 @@ final class SuggestionSettingsModelDoubleTapTests: XCTestCase {
 
         XCTAssertEqual(model.fullAcceptanceDisplayLabel, "Return Return")
     }
-
-    func test_inheritedLabelUsesTheAppsOwnAcceptWordKey() {
-        let model = makeModel()
-        model.setDoubleTapFullAcceptance()
-        model.setPerAppAcceptKey(bundleIdentifier: "com.apple.Terminal", displayName: "Terminal",
-                                 keyCode: 36, modifiers: [], label: "Return")
-
-        XCTAssertEqual(model.inheritedFullAcceptanceDisplayLabel(forBundleIdentifier: "com.apple.mail"), "Tab Tab")
-        XCTAssertEqual(model.inheritedFullAcceptanceDisplayLabel(forBundleIdentifier: "com.apple.Terminal"), "Return Return")
-    }
-
-    func test_inheritedLabelHasNoDoubleTapWhereAcceptWordIsDisabled() {
-        let model = makeModel()
-        model.setDoubleTapFullAcceptance()
-        model.setPerAppAcceptKey(bundleIdentifier: "com.apple.Terminal", displayName: "Terminal",
-                                 keyCode: SuggestionSettingsStore.disabledKeyCode, modifiers: [], label: "None")
-
-        XCTAssertEqual(model.inheritedFullAcceptanceDisplayLabel(forBundleIdentifier: "com.apple.Terminal"),
-                       SuggestionSettingsStore.disabledKeyLabel)
-    }
-
-    func test_appsWithTheirOwnFullAcceptBindingKeepItOverTheDoubleTap() {
-        let model = makeModel()
-        model.setDoubleTapFullAcceptance()
-        // Disable is an explicit per-app binding too: "no key accepts everything here".
-        model.setPerAppFullAcceptKey(bundleIdentifier: "com.apple.Terminal", displayName: "Terminal",
-                                     keyCode: SuggestionSettingsStore.disabledKeyCode, modifiers: [], label: "None")
-        model.setPerAppAcceptKey(bundleIdentifier: "com.apple.mail", displayName: "Mail",
-                                 keyCode: 36, modifiers: [], label: "Return")
-
-        let snapshot = model.snapshot
-        XCTAssertFalse(snapshot.isDoubleTapFullAcceptanceActive(forBundleIdentifier: "com.apple.Terminal"))
-        // Overriding only Accept Word keeps the inherited slot; the double tap moves to that key.
-        XCTAssertTrue(snapshot.isDoubleTapFullAcceptanceActive(forBundleIdentifier: "com.apple.mail"))
-        XCTAssertTrue(snapshot.isDoubleTapFullAcceptanceActive(forBundleIdentifier: "com.apple.TextEdit"))
-        XCTAssertTrue(snapshot.isDoubleTapFullAcceptanceActive(forBundleIdentifier: nil))
-
-        model.clearPerAppFullAcceptKey(bundleIdentifier: "com.apple.Terminal")
-        XCTAssertTrue(model.snapshot.isDoubleTapFullAcceptanceActive(forBundleIdentifier: "com.apple.Terminal"))
-    }
 }

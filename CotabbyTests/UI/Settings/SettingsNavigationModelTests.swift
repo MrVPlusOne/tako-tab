@@ -30,15 +30,15 @@ final class SettingsNavigationModelTests: XCTestCase {
     func test_revealSelectsTheItemsPaneAndHighlightsIt() {
         let model = makeModel()
 
-        model.reveal(.batteryModel)
+        model.reveal(.lowPowerModeAutoDisable)
 
         XCTAssertEqual(model.selection, .engineAndModel)
-        XCTAssertEqual(model.highlightedItem, .batteryModel)
+        XCTAssertEqual(model.highlightedItem, .lowPowerModeAutoDisable)
     }
 
     func test_secondRevealReplacesTheHighlightAndPane() {
         let model = makeModel()
-        model.reveal(.batteryModel)
+        model.reveal(.lowPowerModeAutoDisable)
 
         model.reveal(.ghostTextOpacity)
 
@@ -48,7 +48,7 @@ final class SettingsNavigationModelTests: XCTestCase {
 
     func test_openingAPaneCancelsAnActiveHighlight() {
         let model = makeModel()
-        model.reveal(.batteryModel)
+        model.reveal(.lowPowerModeAutoDisable)
 
         model.open(.about)
 
@@ -58,7 +58,7 @@ final class SettingsNavigationModelTests: XCTestCase {
 
     func test_searchFocusRequestFromAnotherPaneGoesHomeAndClearsHighlight() {
         let model = makeModel()
-        model.reveal(.batteryModel)
+        model.reveal(.lowPowerModeAutoDisable)
 
         model.requestSearchFocus()
 

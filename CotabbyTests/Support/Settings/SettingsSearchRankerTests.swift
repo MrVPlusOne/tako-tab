@@ -10,16 +10,15 @@ final class SettingsSearchRankerTests: XCTestCase {
         let results = SettingsSearchRanker.rank("languages", in: SettingsItem.allCases)
         XCTAssertEqual(results.first, .languages,
                        "a query that IS a row's title should put that row first")
-        XCTAssertTrue(results.contains(.spellingDictionaries),
-                      "keyword matches should still appear below the direct hit")
+        XCTAssertGreaterThan(results.count, 1, "keyword matches should still appear below the direct hit")
     }
 
     func test_titlePrefixOutranksKeywordOnlyMatches() {
         let results = SettingsSearchRanker.rank("ghost", in: SettingsItem.allCases)
-        let topThree = Array(results.prefix(3))
+        let topThree = Array(results.prefix(2))
         XCTAssertEqual(
-            Set(topThree),
-            Set([.ghostTextColor, .ghostTextStyle, .ghostTextOpacity]),
+            Set(topThree.prefix(2)),
+            Set([.ghostTextColor, .ghostTextOpacity]),
             "rows titled Ghost Text … should outrank rows that only mention ghost in keywords"
         )
     }
@@ -30,8 +29,8 @@ final class SettingsSearchRankerTests: XCTestCase {
             .ghostTextOpacity
         )
         XCTAssertEqual(
-            SettingsSearchRanker.rank("emoji history", in: SettingsItem.allCases).first,
-            .emojiHistory
+            SettingsSearchRanker.rank("typing history", in: SettingsItem.allCases).first,
+            .typingHistory
         )
     }
 
@@ -43,22 +42,22 @@ final class SettingsSearchRankerTests: XCTestCase {
 
     func test_subsequenceMatchingCatchesNearMissTypos() {
         XCTAssertTrue(
-            SettingsSearchRanker.rank("batery", in: SettingsItem.allCases).contains(.batteryModel),
+            SettingsSearchRanker.rank("scren", in: SettingsItem.allCases).contains(.useScreenContext),
             "a dropped letter should still find the row via subsequence matching"
         )
     }
 
     func test_paneLabelQuerySurfacesThePanesItems() {
-        let results = SettingsSearchRanker.rank("emoji", in: SettingsItem.allCases)
-        for item in [SettingsItem.emojiPicker, .emojiSkinTone, .emojiPeopleStyle, .emojiHistory] {
+        let results = SettingsSearchRanker.rank("statistics", in: SettingsItem.allCases)
+        for item in [SettingsItem.suggestionQualityStats] {
             XCTAssertTrue(results.contains(item), "pane-name query should include \(item)")
         }
     }
 
     func test_summaryTextIsSearchable() {
         XCTAssertTrue(
-            SettingsSearchRanker.rank("misspelled", in: SettingsItem.allCases)
-                .contains(.hideSuggestionsOnTypo),
+            SettingsSearchRanker.rank("screenshots", in: SettingsItem.allCases)
+                .contains(.useScreenContext),
             "summary phrasing should be matchable even when title and keywords miss"
         )
     }
@@ -81,7 +80,7 @@ final class SettingsSearchRankerTests: XCTestCase {
 
     func test_diacriticsFoldIntoPlainLetters() {
         XCTAssertTrue(
-            SettingsSearchRanker.rank("émoji", in: SettingsItem.allCases).contains(.emojiPicker),
+            SettingsSearchRanker.rank("lángüages", in: SettingsItem.allCases).contains(.languages),
             "accented input should match unaccented catalog text"
         )
     }

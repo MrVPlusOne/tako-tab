@@ -22,16 +22,6 @@ final class SuggestionEngineModelsTests: XCTestCase {
         XCTAssertFalse(SuggestionEngineKind.openAICompatible.supportsLocalModelManagement)
     }
 
-    func test_powerProfile_engineBridgesEachProfileToItsEngineKind() {
-        XCTAssertEqual(PowerProfile.appleIntelligence.engine, .appleIntelligence)
-        XCTAssertEqual(PowerProfile.llama(filename: "tabby.gguf").engine, .llamaOpenSource)
-        XCTAssertEqual(PowerProfile.openAICompatible(modelName: "gemma4").engine, .openAICompatible)
-    }
-
-    func test_acceptanceGranularity_rawValuesArePersistedIdentifiers() {
-        XCTAssertEqual(AcceptanceGranularity.allCases.map(\.rawValue), ["word", "phrase"])
-    }
-
     func test_disabledApplicationRule_decodesThePersistedKeyShapeAndUsesBundleAsIdentity() throws {
         // `cotabbyDisabledAppRules` stores a JSON array of these rows. Decoding a literal pins the
         // key names, so renaming a property cannot silently drop every user's blocklist.

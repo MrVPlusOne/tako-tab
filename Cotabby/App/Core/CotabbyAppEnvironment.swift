@@ -27,7 +27,6 @@ final class CotabbyAppEnvironment {
     let suggestionSettings: SuggestionSettingsModel
     private let openAICompatibleConnectionModel: OpenAICompatibleConnectionModel
     let foundationModelAvailabilityService: FoundationModelAvailabilityService
-    let powerSourceMonitor: PowerSourceMonitor
     /// Process-lifetime Low Power Mode observer shared with suggestion orchestration.
     private let lowPowerModeMonitor: LowPowerModeMonitor
     /// Detects when a composing input method (Japanese kana, Chinese pinyin, Korean hangul, ...) is
@@ -35,10 +34,6 @@ final class CotabbyAppEnvironment {
     /// synthetic keystroke the input method would swallow. See `KeyboardInputSourceMonitor`.
     private let keyboardInputSourceMonitor: KeyboardInputSourceMonitor
     let suggestionCoordinator: SuggestionCoordinator
-    private let emojiPickerController: EmojiPickerController
-    private let macroController: MacroController
-    let inlineCommandCoordinator: InlineCommandCoordinator
-    private let emojiUsageStore: EmojiUsageStore
     let welcomeCoordinator: WelcomeCoordinator
     private let huggingFaceSearchService: HuggingFaceSearchService
     private let performanceMetricsStore: PerformanceMetricsStore
@@ -79,7 +74,6 @@ final class CotabbyAppEnvironment {
             client: openAICompatibleClient
         )
         let foundationModelAvailabilityService = FoundationModelAvailabilityService()
-        let powerSourceMonitor = PowerSourceMonitor()
         let lowPowerModeMonitor = LowPowerModeMonitor()
         let keyboardInputSourceMonitor = KeyboardInputSourceMonitor()
         let suppressionController = InputSuppressionController()
@@ -140,18 +134,13 @@ final class CotabbyAppEnvironment {
             }
             return true
         }
-        // Resolve against the latest focus snapshot so each keystroke uses that app's binding.
-        // The snapshot can briefly lag a fast switch, matching the evaluator race above.
-        inputMonitor.acceptanceBindingProvider = { [weak focusModel] in
-            let binding = suggestionSettings.resolvedAcceptBinding(
-                forBundleIdentifier: focusModel?.snapshot.bundleIdentifier
-            )
+        // Read at event time, so a rebound key takes effect on the next press.
+        inputMonitor.acceptanceBindingProvider = {
+            let binding = suggestionSettings.acceptanceBinding
             return (binding.keyCode, binding.modifiers)
         }
-        inputMonitor.fullAcceptanceBindingProvider = { [weak focusModel] in
-            let binding = suggestionSettings.resolvedFullAcceptBinding(
-                forBundleIdentifier: focusModel?.snapshot.bundleIdentifier
-            )
+        inputMonitor.fullAcceptanceBindingProvider = {
+            let binding = suggestionSettings.fullAcceptanceShortcut.keyBinding
             return (binding.keyCode, binding.modifiers)
         }
         let appUpdateManager = AppUpdateManager()
@@ -238,7 +227,7 @@ final class CotabbyAppEnvironment {
         // never opens the real archive or Keychain item, so tests cannot read or overwrite it.
         let typingHistoryStore = TypingHistoryStore(loadsArchive: !Self.isRunningUnderXCTest)
         // Phrase shortcuts answer from history before the router runs. The live engine kind is
-        // read per request so a power-source switch to the endpoint stops shortcuts immediately.
+        // read per request so a switch to the endpoint stops shortcuts immediately.
         let historyAwareEngine = TypingHistoryPhraseEngine(
             wrapping: routedEngine,
             history: typingHistoryStore,
@@ -250,12 +239,7 @@ final class CotabbyAppEnvironment {
             ? DebugForcedSuggestionEngine(wrapping: historyAwareEngine)
             : historyAwareEngine
 
-        // Per-user emoji recents/frequency. Built before the settings coordinator so the
-        // "Clear History" control can reach it, and before the picker which reads and writes it.
-        let emojiUsageStore = EmojiUsageStore()
-
         let settingsCoordinator = SettingsCoordinator(
-            appUpdateManager: appUpdateManager,
             permissionManager: permissionManager,
             permissionGuidanceController: permissionGuidanceController,
             suggestionSettings: suggestionSettings,
@@ -270,7 +254,6 @@ final class CotabbyAppEnvironment {
             onShowWelcome: { [weak welcomeCoordinator] in
                 welcomeCoordinator?.showWelcome()
             },
-            clearEmojiHistory: { emojiUsageStore.clear() },
             typingHistoryStore: typingHistoryStore
         )
 
@@ -279,15 +262,9 @@ final class CotabbyAppEnvironment {
         // Constructed once at app scope so the underlying `NSSpellChecker` document tag survives
         // across coordinator state transitions instead of churning per keystroke.
         let spellChecker = CurrentWordSpellChecker()
-        // No launch-time preload: a fully built index costs tens of MB resident for a feature that
-        // is only consulted once the typo gate actually finds a misspelling, and the first
-        // consultation triggers the same background build (`cachedIndexOrRequestLoad`) with the
-        // designed NSSpellChecker fallback ranking corrections until it lands. The only cost of
-        // staying cold is that the first correction or two after launch rank via the system
-        // checker instead of corpus frequency.
-        let symSpellCorrector = SymSpellCorrector(
-            preloadLanguage: nil
-        )
+        // No launch-time preload: a list is only consulted when the model leaves a word unfinished,
+        // and that first ask starts its background load.
+        let wordLists = WordListStore(preloadLanguage: nil)
         let completionLogRecorder = CompletionLogRecorder(
             store: CompletionLogStore(directory: CompletionLogStore.defaultDirectory()),
             focusPublisher: focusModel.snapshotPublisher,
@@ -295,8 +272,8 @@ final class CotabbyAppEnvironment {
         )
         // Tab presses are judged after the fact, against the text the user kept, so text deleted
         // right after its Tab saves no keystrokes in the quality counters.
-        completionLogRecorder.onTabsJudged = { [weak qualityMetricsStore] savings in
-            qualityMetricsStore?.recordJudgedTabs(savings)
+        completionLogRecorder.onTabsJudged = { [weak qualityMetricsStore] savings, app in
+            qualityMetricsStore?.recordJudgedTabs(savings, in: app)
         }
         let suggestionCoordinator = SuggestionCoordinator(
             permissionManager: permissionManager,
@@ -312,7 +289,7 @@ final class CotabbyAppEnvironment {
             workController: workController,
             configuration: configuration,
             spellChecker: spellChecker,
-            symSpellCorrector: symSpellCorrector,
+            wordLists: wordLists,
             spellingLanguageResolver: SpellingLanguageResolver(),
             qualityMetricsStore: qualityMetricsStore,
             historyProvider: typingHistoryStore,
@@ -320,45 +297,6 @@ final class CotabbyAppEnvironment {
             completionLog: completionLogRecorder
         )
 
-        // The emoji picker is a sibling to the suggestion coordinator. It reuses the input monitor,
-        // focus model, and inserter, but owns its own trigger state machine and floating panel.
-        let emojiPickerController = EmojiPickerController(
-            // Deferred: decoding and indexing the bundled emoji catalog costs a few MB of resident
-            // strings that most sessions never use; the picker builds it on first `:` capture.
-            matcherProvider: { EmojiMatcher(catalog: EmojiCatalog.bundled()) },
-            panel: EmojiPickerPanelController(),
-            focusModel: focusModel,
-            inputMonitor: inputMonitor,
-            inserter: suggestionInserter,
-            isEnabled: { suggestionSettings.isEmojiPickerEnabled },
-            emojiPreferences: { suggestionSettings.emojiVariantPreferences },
-            emojiUsage: { emojiUsageStore.snapshot() },
-            recordEmojiUsage: { emojiUsageStore.record(alias: $0) }
-        )
-        // The macro preview is a second inline-command provider, on the `/` sigil. It reuses the same
-        // input monitor, focus model, and inserter as the emoji picker, and renders a single-row
-        // preview near the caret.
-        let macroController = MacroController(
-            engine: MacroEngine.standard(),
-            panel: InlinePreviewPanelController(),
-            focusModel: focusModel,
-            inputMonitor: inputMonitor,
-            inserter: suggestionInserter,
-            isEnabled: { suggestionSettings.isMacroExpansionEnabled },
-            acceptKeyLabel: {
-                suggestionSettings.emojiPickerAcceptKeyLabel(
-                    forBundleIdentifier: focusModel.snapshot.bundleIdentifier
-                )
-            }
-        )
-        // One coordinator fans every keystroke out to both inline-command controllers and owns the
-        // input monitor's single capture decider and interception flag, which the `:` and `/` features
-        // share. It is given first look at every keystroke the suggestion coordinator receives.
-        let inlineCommandCoordinator = InlineCommandCoordinator(
-            emoji: emojiPickerController,
-            macro: macroController,
-            inputMonitor: inputMonitor
-        )
         // The keys that end an input method's composition are told apart while one is selected. The
         // ghost end-to-end test types through a simulated input method in its own window, which accepts
         // Roman sources only, so it launches the app with COTABBY_ASSUME_COMPOSING_INPUT_SOURCE set; that
@@ -367,9 +305,6 @@ final class CotabbyAppEnvironment {
             ProcessInfo.processInfo.environment["COTABBY_ASSUME_COMPOSING_INPUT_SOURCE"] == "1"
         suggestionCoordinator.composingInputSourceProvider = { [weak keyboardInputSourceMonitor] in
             assumesComposingInputSource || (keyboardInputSourceMonitor?.isComposingIMEActive ?? false)
-        }
-        suggestionCoordinator.inlineCommandObserver = { [weak inlineCommandCoordinator] event in
-            inlineCommandCoordinator?.observe(event) ?? false
         }
 
         self.permissionManager = permissionManager
@@ -384,14 +319,9 @@ final class CotabbyAppEnvironment {
         self.suggestionSettings = suggestionSettings
         self.openAICompatibleConnectionModel = openAICompatibleConnectionModel
         self.foundationModelAvailabilityService = foundationModelAvailabilityService
-        self.powerSourceMonitor = powerSourceMonitor
         self.lowPowerModeMonitor = lowPowerModeMonitor
         self.keyboardInputSourceMonitor = keyboardInputSourceMonitor
         self.suggestionCoordinator = suggestionCoordinator
-        self.emojiPickerController = emojiPickerController
-        self.macroController = macroController
-        self.inlineCommandCoordinator = inlineCommandCoordinator
-        self.emojiUsageStore = emojiUsageStore
         self.welcomeCoordinator = welcomeCoordinator
         self.huggingFaceSearchService = huggingFaceSearchService
         self.performanceMetricsStore = performanceMetricsStore
@@ -452,87 +382,7 @@ final class CotabbyAppEnvironment {
             }
             .store(in: &cancellables)
 
-        observePowerSourceProfileSwitching()
         observeOpenAICompatibleSelection()
-    }
-
-    /// Applies the user's per-power-source profile (engine + model) whenever anything that could
-    /// change the right answer changes: the power source, the feature toggle, either profile, or the
-    /// installed-model list (so a profile referencing a still-loading model is honored once it
-    /// appears). The apply step is idempotent (`selectEngine`/`selectModel` no-op when already
-    /// current), so the redundant values `@Published` replays on subscription are harmless.
-    /// Extracted from `init` to keep the initializer's complexity bounded.
-    private func observePowerSourceProfileSwitching() {
-        let triggers: [AnyPublisher<Void, Never>] = [
-            powerSourceMonitor.$isPluggedIn.map { _ in () }.eraseToAnyPublisher(),
-            suggestionSettings.$isPowerBasedModelSwitchingEnabled.map { _ in () }.eraseToAnyPublisher(),
-            suggestionSettings.$batteryEngine.map { _ in () }.eraseToAnyPublisher(),
-            suggestionSettings.$batteryModelFilename.map { _ in () }.eraseToAnyPublisher(),
-            suggestionSettings.$batteryEndpointModelName.map { _ in () }.eraseToAnyPublisher(),
-            suggestionSettings.$pluggedInEngine.map { _ in () }.eraseToAnyPublisher(),
-            suggestionSettings.$pluggedInModelFilename.map { _ in () }.eraseToAnyPublisher(),
-            suggestionSettings.$pluggedInEndpointModelName.map { _ in () }.eraseToAnyPublisher(),
-            runtimeModel.$availableModels.map { _ in () }.eraseToAnyPublisher()
-        ]
-
-        Publishers.MergeMany(triggers)
-            .sink { [weak self] _ in
-                guard let self else {
-                    return
-                }
-
-                Self.applyPowerProfile(
-                    isPluggedIn: self.powerSourceMonitor.isPluggedIn,
-                    runtimeModel: self.runtimeModel,
-                    suggestionSettings: self.suggestionSettings,
-                    availability: self.foundationModelAvailabilityService
-                )
-            }
-            .store(in: &cancellables)
-    }
-
-    /// Switches the active engine (and, for Open Source, the model) to the profile configured for the
-    /// current power source. Does nothing when the feature is off. Apple Intelligence is applied only
-    /// when actually available, so a configured-but-unavailable profile never strands the user on a
-    /// dead engine; the Open Source branch reloads the model only when it is installed and not already
-    /// selected, so the sole side effect is a deliberate reload on a real change.
-    private static func applyPowerProfile(
-        isPluggedIn: Bool,
-        runtimeModel: RuntimeBootstrapModel,
-        suggestionSettings: SuggestionSettingsModel,
-        availability: FoundationModelAvailabilityService
-    ) {
-        guard suggestionSettings.isPowerBasedModelSwitchingEnabled else {
-            return
-        }
-
-        let profile = suggestionSettings.powerProfile(for: PowerSource(isPluggedIn: isPluggedIn))
-
-        switch profile {
-        case .appleIntelligence:
-            guard availability.isAvailable else {
-                return
-            }
-
-            suggestionSettings.selectEngine(.appleIntelligence)
-
-        case .llama(let filename):
-            suggestionSettings.selectEngine(.llamaOpenSource)
-
-            guard !filename.isEmpty,
-                  runtimeModel.availableModels.contains(where: { $0.filename == filename }),
-                  runtimeModel.selectedModelFilename != filename else {
-                return
-            }
-
-            Task {
-                await runtimeModel.selectModel(filename)
-            }
-        case .openAICompatible(let modelName):
-            guard !modelName.isEmpty else { return }
-            suggestionSettings.setOpenAICompatibleModelName(modelName)
-            suggestionSettings.selectEngine(.openAICompatible)
-        }
     }
 
     /// Connect once when the endpoint engine becomes active. Only server identity and credentials

@@ -3,25 +3,6 @@ import Foundation
 /// Immutable request values shared across Apple Intelligence, llama.cpp, and endpoint backends.
 /// Engines receive this snapshot instead of consulting mutable settings or live editor state.
 
-/// Distinguishes a normal forward continuation from a typo-correction reply.
-///
-/// `.correction(typoWord:)` carries the exact word the correction was offered for, so the acceptance
-/// path can confirm the live field still ends with that word before deleting it (guarding against a
-/// keystroke that slipped in between), then replace it with the corrected word. This lets a
-/// correction reuse the same session/overlay machinery as a plain continuation while committing as a
-/// whole-word replacement.
-enum SuggestionKind: Equatable, Sendable {
-    case continuation
-    case correction(typoWord: String)
-
-    var isCorrection: Bool {
-        if case .correction = self {
-            return true
-        }
-        return false
-    }
-}
-
 /// One generation request sent from the coordinator into the suggestion engine.
 struct SuggestionRequest: Equatable, Sendable {
     let context: FocusedInputContext
@@ -50,9 +31,6 @@ struct SuggestionRequest: Equatable, Sendable {
     /// Optional user-provided profile context. We keep this separate from base product behavior so
     /// future settings/personalization work can evolve independently from prompt safety rules.
     let userName: String?
-    /// User-authored style rules rendered as additional prompt directives, subordinate to the base
-    /// autocomplete/safety rules. Empty when the user has none.
-    let customRules: [String]
     /// User-authored free-form context (glossary, jargon, style notes) injected verbatim into the
     /// prompt. Already trimmed and length-capped upstream so renderers can treat it as a ready-to-use
     /// string. `nil` when the user has not set it, distinguishing it from an empty-but-set value so
@@ -100,7 +78,6 @@ struct SuggestionRequest: Equatable, Sendable {
         maxSuffixCharacters: Int,
         completionLengthInstruction: String,
         userName: String?,
-        customRules: [String],
         extendedContext: String? = nil,
         languageInstruction: String?,
         visualContextSummary: String?,
@@ -124,7 +101,6 @@ struct SuggestionRequest: Equatable, Sendable {
         self.maxSuffixCharacters = maxSuffixCharacters
         self.completionLengthInstruction = completionLengthInstruction
         self.userName = userName
-        self.customRules = customRules
         self.extendedContext = extendedContext
         self.languageInstruction = languageInstruction
         self.visualContextSummary = visualContextSummary

@@ -1,12 +1,10 @@
 import SwiftUI
 
 /// File overview:
-/// The onboarding personalization step: name, languages and, when custom rules are user-facing
-/// (`CustomRulesCatalog.isUserFacingEnabled`), writing style share one screen. Keeping the gated
-/// editor on this screen instead of its own step means the flow is four counted steps either way.
+/// The onboarding personalization step: name and languages share one screen.
 ///
-/// The editors are the real settings components (`LanguageTagsEditor`, `CustomRulesEditor`)
-/// writing through `SuggestionSettingsModel`; this view only supplies onboarding's card framing.
+/// The language editor is the real settings component (`LanguageTagsEditor`) writing through
+/// `SuggestionSettingsModel`; this view only supplies onboarding's card framing.
 struct WelcomePersonalizeStepView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
 
@@ -31,12 +29,6 @@ struct WelcomePersonalizeStepView: View {
 
                 personalizeCard(icon: "globe", title: "Languages", index: 2) {
                     LanguageTagsEditor(suggestionSettings: suggestionSettings, showsTitleHeader: false)
-                }
-
-                if CustomRulesCatalog.isUserFacingEnabled {
-                    personalizeCard(icon: "character.cursor.ibeam", title: "Writing style", index: 3) {
-                        CustomRulesEditor(suggestionSettings: suggestionSettings, showsTitleHeader: false)
-                    }
                 }
             }
         }

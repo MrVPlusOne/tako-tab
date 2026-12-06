@@ -5,7 +5,7 @@ import SwiftUI
 /// the active-engine selector and the in-pane switcher: picking Apple Intelligence shows the
 /// availability section; picking Open Source shows the local-runtime stack (model picker,
 /// downloads, Hugging Face browser, folder controls, installed models); picking Local Endpoint
-/// shows the server connection and model controls. The Power section applies to every engine. One
+/// shows the server connection and model controls. One
 /// pane keeps the settings sidebar flat and gives users a single place to manage everything
 /// model-related.
 struct EngineAndModelPaneView: View {
@@ -57,8 +57,6 @@ struct EngineAndModelPaneView: View {
                 .settingsItem(.engine)
             }
 
-            powerSection
-
             switch suggestionSettings.selectedEngine {
             case .appleIntelligence:
                 appleIntelligenceSections
@@ -70,12 +68,6 @@ struct EngineAndModelPaneView: View {
         }
         .onAppear {
             foundationModelAvailabilityService.refresh()
-
-            suggestionSettings.initializePowerProfiles(
-                currentEngine: suggestionSettings.selectedEngine,
-                currentModelFilename: runtimeModel.selectedModelFilename,
-                currentEndpointModelName: suggestionSettings.openAICompatibleModelName
-            )
 
             lmStudioModelsURL = BundledRuntimeLocator.lmStudioModelsDirectoryIfAvailable()
 

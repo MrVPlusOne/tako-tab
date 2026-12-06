@@ -39,10 +39,6 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
     /// self-growing inputs. It DOES change when the user focuses a genuinely different field.
     /// Defaults to 0 for tests that do not exercise session-scoped behavior.
     let focusedInputIdentityKey: UInt64
-    /// When `true`, the overlay is rendering a typo correction rather than a forward continuation.
-    /// `OverlayController` switches to a green tint on this signal so the user can tell at a glance
-    /// that pressing the accept key will replace their last word, not extend it.
-    let isCorrection: Bool
     /// The host field's own text font/color, so the overlay can render ghost text that matches the
     /// field instead of always using the system font and a fixed gray. Nil falls back to defaults.
     let resolvedFieldStyle: ResolvedFieldStyle?
@@ -103,7 +99,6 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
         isRightToLeft: Bool,
         focusChangeSequence: UInt64 = 0,
         focusedInputIdentityKey: UInt64 = 0,
-        isCorrection: Bool = false,
         resolvedFieldStyle: ResolvedFieldStyle? = nil,
         hostTextMetrics: HostTextMetrics? = nil,
         isWebContentField: Bool = false,
@@ -128,7 +123,6 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
         self.isRightToLeft = isRightToLeft
         self.focusChangeSequence = focusChangeSequence
         self.focusedInputIdentityKey = focusedInputIdentityKey
-        self.isCorrection = isCorrection
         self.resolvedFieldStyle = resolvedFieldStyle
         self.hostTextMetrics = hostTextMetrics
         self.isWebContentField = isWebContentField
@@ -158,7 +152,6 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
             isRightToLeft: isRightToLeft,
             focusChangeSequence: focusChangeSequence,
             focusedInputIdentityKey: focusedInputIdentityKey,
-            isCorrection: isCorrection,
             resolvedFieldStyle: resolvedFieldStyle,
             hostTextMetrics: hostTextMetrics,
             isWebContentField: isWebContentField,
@@ -190,7 +183,6 @@ struct SuggestionOverlayGeometry: Equatable, Sendable {
             isRightToLeft: isRightToLeft,
             focusChangeSequence: focusChangeSequence,
             focusedInputIdentityKey: focusedInputIdentityKey,
-            isCorrection: isCorrection,
             resolvedFieldStyle: resolvedFieldStyle,
             hostTextMetrics: HostTextMetrics(
                 sampleText: hostTextMetrics?.sampleText,

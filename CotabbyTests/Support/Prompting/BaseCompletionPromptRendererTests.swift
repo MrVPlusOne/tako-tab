@@ -31,7 +31,6 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             prefixText: "A new thought ",
             userName: "  \n",
             trailingText: "  \n\t",
-            customRules: ["", "   "],
             extendedContext: " ",
             languageInstruction: "\n",
             visualContextSummary: "  "
@@ -62,7 +61,6 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             prefixText: "the meeting is at ",
             userName: " Jacob ",
             trailingText: " on Friday.",
-            customRules: ["  terse ", "", "warm"],
             extendedContext: "Project Matcha ships in June.",
             languageInstruction: "Write in English.",
             visualContextSummary: "Calendar: Q3 planning 3pm",
@@ -75,7 +73,6 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             prompt,
             [
                 "Format: email; App: Mail; Title: Re: Q3.",
-                "Writing style: terse, warm.",
                 "Write in English.",
                 "Notes the writer keeps in mind: Project Matcha ships in June.",
                 "Nearby on screen: Calendar: Q3 planning 3pm",
@@ -301,16 +298,14 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
         XCTAssertEqual(prompt, "Write in English.\n\n" + prefix)
     }
 
-    func test_styleAndLanguageConditionWithoutNamingTheWriterAtAnOpening() {
+    func test_languageConditionsWithoutNamingTheWriterAtAnOpening() {
         let prompt = BaseCompletionPromptRenderer.prompt(
             prefixText: "Hi team,",
             userName: "Jacob",
-            customRules: ["friendly", "professional"],
             languageInstruction: "Write in English."
         )
         // Measured live: a name in the preface at an opening made the model write "Hi, I'm Jacob".
         XCTAssertFalse(prompt.contains("Jacob"))
-        XCTAssertTrue(prompt.contains("friendly, professional"))
         XCTAssertTrue(prompt.contains("Write in English."))
         XCTAssertTrue(prompt.hasSuffix("Hi team,"))
     }

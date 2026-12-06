@@ -226,7 +226,7 @@ nonisolated struct TypingHistoryIndex: Sendable {
         // One very long sentence: keep whole words up to the cap, ending before the last space or
         // after the last Chinese comma or full stop (Chinese has no spaces to cut at).
         var clipped = String(passage.prefix(maxCharacters))
-        if let cut = clipped.lastIndex(where: { $0 == " " || $0.isPhraseClauseBoundary || $0.isCJKSentenceTerminator }) {
+        if let cut = clipped.lastIndex(where: { $0 == " " || $0.isCJKClauseComma || $0.isCJKSentenceTerminator }) {
             clipped = String(clipped[..<(clipped[cut] == " " ? cut : clipped.index(after: cut))])
         }
         return clipped
@@ -242,7 +242,7 @@ nonisolated struct TypingHistoryIndex: Sendable {
                 continue
             }
             current.append(character)
-            if character.isPhraseSentenceTerminator {
+            if character.isSentenceTerminator {
                 appendTrimmed(current, to: &sentences)
                 current = ""
             }

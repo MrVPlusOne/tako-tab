@@ -1,8 +1,8 @@
 import Foundation
 
 /// File overview:
-/// The animation model behind the self-playing onboarding demos (ghost text, autocorrect, emoji
-/// picker, welcome hero). Every one of them tells the same three-beat story: text types itself in,
+/// The animation model behind the self-playing onboarding demos (ghost text, autocorrect,
+/// welcome hero). Every one of them tells the same three-beat story: text types itself in,
 /// Cotabby offers something, the offer is accepted. Modelling that as one phase value means a demo
 /// cannot draw a combination that never happens in the product, such as an accepted suggestion
 /// that was never offered.

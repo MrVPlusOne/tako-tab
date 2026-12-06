@@ -89,32 +89,9 @@ final class SuggestionCoordinatorDoubleTapTests: SuggestionCoordinatorRigTestCas
         XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again", " tomorrow"])
     }
 
-    func testAppWithItsOwnFullAcceptBindingKeepsWordByWordAcceptance() async {
-        // An app's own Accept Entire Suggestion binding (a key, or Disable) replaces the global
-        // slot that holds the double tap, so in that app the pair stays two single-word accepts.
-        let rig = await makeReadyRig(doubleTapEnabled: true, fullAcceptanceOverrides: [appBundleIdentifier])
-
-        XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-        clock.now += 0.1
-        XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again"])
-    }
-
-    func testOtherAppsFullAcceptBindingsLeaveThisAppsDoubleTapAlone() async {
-        let rig = await makeReadyRig(doubleTapEnabled: true, fullAcceptanceOverrides: ["com.apple.Terminal"])
-
-        XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-        clock.now += 0.1
-        XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again tomorrow"])
-    }
-
     private func makeReadyRig(
         doubleTapEnabled: Bool,
-        completion: String = "world again tomorrow",
-        fullAcceptanceOverrides: Set<String> = []
+        completion: String = "world again tomorrow"
     ) async -> CoordinatorRig {
         let clock = clock
         return await makeRigWithPredictedSession(
@@ -124,8 +101,7 @@ final class SuggestionCoordinatorDoubleTapTests: SuggestionCoordinatorRigTestCas
             ),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
                 debounceMilliseconds: 1,
-                doubleTapAcceptsEntireSuggestion: doubleTapEnabled,
-                fullAcceptanceOverrideBundleIdentifiers: fullAcceptanceOverrides
+                doubleTapAcceptsEntireSuggestion: doubleTapEnabled
             ),
             completion: completion,
             configure: { rig in rig.coordinator.doubleTapUptimeProvider = { clock.now } }

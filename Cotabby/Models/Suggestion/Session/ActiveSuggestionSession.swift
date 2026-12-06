@@ -39,10 +39,6 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     /// over (Jiayi, Dec 5). Set and cleared by `SuggestionInteractionState`; what is already shown
     /// stays (`shownCharacterCount`).
     let showsNextWordOnly: Bool
-    /// `.continuation` for normal forward suggestions; `.correction(typoWord:)` when the session
-    /// represents a typo fix. The acceptance path branches on this so corrections always commit the
-    /// whole word and replace the typo rather than appending forward text.
-    let kind: SuggestionKind
 
     init(
         baseContext: FocusedInputContext,
@@ -55,8 +51,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         shownCharacterCount: Int? = nil,
         latency: TimeInterval,
         tail: SuggestionTail = .ended,
-        showsNextWordOnly: Bool = false,
-        kind: SuggestionKind = .continuation
+        showsNextWordOnly: Bool = false
     ) {
         self.baseContext = baseContext
         self.fullText = fullText
@@ -69,7 +64,6 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         self.latency = latency
         self.tail = tail
         self.showsNextWordOnly = showsNextWordOnly
-        self.kind = kind
     }
 
     /// The full buffered tail is used to reconcile user-authored text and decide exhaustion. It
@@ -105,7 +99,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         var window = SuggestionWindow.visibleText(
             in: availableText, from: consumedCharacterCount, tokens: tokens, length: length, isOpen: isOpen
         )
-        if showsNextWordOnly, !kind.isCorrection { window = SuggestionUnits.next(in: window) }
+        if showsNextWordOnly { window = SuggestionUnits.next(in: window) }
         guard let shownCharacterCount, shownCharacterCount > consumedCharacterCount + window.count else { return window }
         return String(fullText.leadingCharacters(shownCharacterCount).dropFirst(consumedCharacterCount))
     }
@@ -154,8 +148,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             shownCharacterCount: max(shownCharacterCount ?? 0, count),
             latency: latency,
             tail: tail,
-            showsNextWordOnly: showsNextWordOnly,
-            kind: kind
+            showsNextWordOnly: showsNextWordOnly
         )
     }
 
@@ -175,8 +168,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             shownCharacterCount: shownCharacterCount,
             latency: latency,
             tail: tail,
-            showsNextWordOnly: nextWordOnly,
-            kind: kind
+            showsNextWordOnly: nextWordOnly
         )
     }
 
@@ -200,8 +192,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             shownCharacterCount: shownEnd,
             latency: latency,
             tail: tail,
-            showsNextWordOnly: showsNextWordOnly,
-            kind: kind
+            showsNextWordOnly: showsNextWordOnly
         )
     }
 
@@ -213,7 +204,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     func extendingPrediction(
         to extendedText: String, addedTokens: [SuggestionToken]? = nil, isOpen: Bool? = nil, tail: SuggestionTail? = nil
     ) -> ActiveSuggestionSession? {
-        guard !kind.isCorrection, extendedText.hasPrefix(fullText) else { return nil }
+        guard extendedText.hasPrefix(fullText) else { return nil }
         let added = String(extendedText.dropFirst(fullText.count))
         return ActiveSuggestionSession(
             baseContext: baseContext,
@@ -226,8 +217,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             shownCharacterCount: shownEnd,
             latency: latency,
             tail: tail ?? self.tail,
-            showsNextWordOnly: showsNextWordOnly,
-            kind: kind
+            showsNextWordOnly: showsNextWordOnly
         )
     }
 }

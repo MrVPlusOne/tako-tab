@@ -20,6 +20,12 @@ final class SettingsCategoryRestorationTests: XCTestCase {
         XCTAssertEqual(SettingsCategory.restored(fromStoredRawValue: "advanced"), .context)
     }
 
+    func test_panesRenamedOrRemovedOnDec5RestoreToTheirSuccessors() {
+        XCTAssertEqual(SettingsCategory.restored(fromStoredRawValue: "writing"), .suggestions)
+        XCTAssertEqual(SettingsCategory.restored(fromStoredRawValue: "performance"), .debug)
+        XCTAssertEqual(SettingsCategory.restored(fromStoredRawValue: "emoji"), .general)
+    }
+
     func test_unknownRawValueFallsBackToGeneral() {
         XCTAssertEqual(SettingsCategory.restored(fromStoredRawValue: "noSuchPane"), .general)
         XCTAssertEqual(SettingsCategory.restored(fromStoredRawValue: ""), .general)

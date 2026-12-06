@@ -327,48 +327,6 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         )
     }
 
-    func test_typoGate_offersACorrectionSessionInsteadOfGenerating() async {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I typed recieve "),
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                debounceMilliseconds: 1,
-                suppressCompletionsOnTypo: true,
-                offerTypoCorrections: true
-            )
-        ))
-
-        rig.coordinator.schedulePrediction()
-        await waitUntil("Correction was never offered") {
-            rig.interactionState.activeSession?.kind.isCorrection == true
-        }
-
-        XCTAssertTrue(rig.engine.requests.allSatisfy { $0.prefixText == "I typed receive " },
-            "The native correction stays visible while its next words are prepared from corrected text.")
-        guard case .ready = rig.coordinator.state else {
-            return XCTFail("A correction offer should present as ready, got \(rig.coordinator.state)")
-        }
-        XCTAssertTrue(rig.coordinator.overlayState.isVisible)
-    }
-
-    func test_typoGate_automaticallyFixesACompletedWordAfterSpace() async {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I typed recieve "),
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                debounceMilliseconds: 1,
-                suppressCompletionsOnTypo: true,
-                offerTypoCorrections: true,
-                automaticallyFixTypos: true
-            )
-        ))
-
-        rig.coordinator.schedulePrediction()
-        await waitUntil("Automatic correction never ran") { !rig.inserter.replacements.isEmpty }
-
-        XCTAssertEqual(rig.inserter.replacements.count, 1)
-        XCTAssertEqual(rig.coordinator.state, .idle)
-        XCTAssertTrue(rig.engine.requests.allSatisfy { $0.prefixText == "I typed receive " })
-    }
-
     // MARK: - Environment reconciliation
 
     func test_reconcileWithCurrentEnvironment_reenablesOnceTheBlockerClears() {
@@ -441,30 +399,6 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
 
         XCTAssertEqual(rig.coordinator.state, .ready)
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "rld")
-    }
-
-    func test_reconcileActiveSession_correctionSurvivesUnchangedFieldAndDropsOnEdit() {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I typed recieve ")
-        ))
-        let context = FocusedInputContext(snapshot: rig.focusProvider.snapshot.context!, generation: 1)
-        _ = rig.interactionState.startSession(
-            fullText: "receive",
-            liveContext: context,
-            latency: 0,
-            kind: .correction(typoWord: "recieve")
-        )
-        rig.overlayController.showSuggestion("receive", geometry: CotabbyTestFixtures.overlayGeometry())
-
-        // Unchanged field: the offer stays.
-        rig.coordinator.reconcileActiveSession(with: rig.focusProvider.snapshot)
-        XCTAssertEqual(rig.interactionState.activeSession?.kind, .correction(typoWord: "recieve"))
-
-        // Any edit to the trailing word drops the offer; the next prediction re-runs the gate.
-        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I typed recievex"))
-        rig.coordinator.reconcileActiveSession(with: rig.focusProvider.snapshot)
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
     }
 
     // MARK: - Post-insertion stillness

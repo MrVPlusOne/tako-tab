@@ -94,29 +94,9 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
 
     // MARK: - Word acceptance and auto-space
 
-    func test_acceptCurrentSuggestion_withAddSpaceAfterAccept_insertsTrailingSpaceOnNonFinalWord() {
-        // With the setting ON and a multi-word suggestion, accepting the first word inserts the word
-        // plus the suggestion's own following space (so the toggle fires per word, not only when the
-        // suggestion is exhausted), while the tail keeps the rest.
+    func test_acceptCurrentSuggestion_insertsWordWithoutTrailingSpace() {
         let rig = retained(makeCoordinatorRig(
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(debounceMilliseconds: 1, addSpaceAfterAccept: true)
-        ))
-        startVisibleSession(in: rig, fullText: " world how")
-
-        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-
-        XCTAssertEqual(rig.inserter.insertedChunks, [" world "])
-        XCTAssertEqual(rig.coordinator.state, .ready)
-        XCTAssertEqual(
-            rig.interactionState.activeSession?.remainingText,
-            "how",
-            "The consumed following space should not lead the tail."
-        )
-    }
-
-    func test_acceptCurrentSuggestion_withoutAddSpaceAfterAccept_insertsWordWithoutTrailingSpace() {
-        let rig = retained(makeCoordinatorRig(
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(debounceMilliseconds: 1, addSpaceAfterAccept: false)
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(debounceMilliseconds: 1)
         ))
         startVisibleSession(in: rig, fullText: " world how")
 
@@ -375,41 +355,6 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
 
     // MARK: - Correction acceptance
 
-    func test_correctionPassesThroughWhenTheLiveWordNoLongerMatchesTheOffer() {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve ")
-        ))
-        startCorrectionSession(in: rig)
-        // A keystroke slipped in between the offer and this Tab. Deleting the offered word's length
-        // now would eat the wrong characters, so the key must pass through untouched.
-        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve i"))
-
-        XCTAssertFalse(rig.coordinator.acceptCurrentSuggestion())
-
-        XCTAssertTrue(rig.inserter.replacements.isEmpty)
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertEqual(
-            rig.overlayController.hideReasons.last,
-            "Key passed through because the word to correct changed."
-        )
-    }
-
-    func test_failedCorrectionReplacementReturnsTheKeyAndClearsTheOffer() {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve ")
-        ))
-        startCorrectionSession(in: rig)
-        rig.inserter.shouldInsert = false
-
-        XCTAssertFalse(rig.coordinator.acceptCurrentSuggestion())
-
-        XCTAssertEqual(rig.inserter.replacements.count, 1, "The replacement was attempted exactly once")
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertEqual(rig.coordinator.state, .idle)
-        XCTAssertFalse(rig.coordinator.postExhaustionAcceptanceState.isArmed, "A failed fix must not hold Tab")
-        XCTAssertEqual(rig.overlayController.hideReasons.last, "Overlay hidden because correction insertion failed.")
-    }
-
     // MARK: - Final chunk and the post-exhaustion window
 
     func test_acceptingFinalChunkDefersRegenerationAndRecordsAcceptedTail() {
@@ -557,7 +502,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world"))
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         XCTAssertEqual(rig.inserter.insertedChunks, [" world", " again"])
-        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.keystrokesPressed, 2)
+        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.total.keystrokesPressed, 2)
     }
 
     /// Keys reaching the coordinator in a field where suggestions are on count when typing the
@@ -570,13 +515,13 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
                     event(.dismissal, 53), event(.navigation, 123), event(.returnKey, 36)]
         let rig = retained(makeCoordinatorRig())
         keys.forEach { _ = rig.coordinator.handleInputEvent($0) }
-        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.keystrokesPressed, 3)
+        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.total.keystrokesPressed, 3)
 
         let disabled = retained(makeCoordinatorRig(settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
             disabledAppBundleIdentifiers: ["com.example.TestApp"]
         )))
         keys.forEach { _ = disabled.coordinator.handleInputEvent($0) }
-        XCTAssertEqual(disabled.coordinator.qualityMetricsStore.counters.keystrokesPressed, 0)
+        XCTAssertEqual(disabled.coordinator.qualityMetricsStore.counters.total.keystrokesPressed, 0)
     }
 
     /// The keys typing the text takes count toward the keystrokes the user pressed; shortcuts,
@@ -693,14 +638,6 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
 
     private var speculativeResult: SuggestionResult {
         SuggestionResult(generation: 999, rawText: "from here on", text: "from here on", latency: 0.1)
-    }
-
-    private func startCorrectionSession(in rig: CoordinatorRig) {
-        let context = rig.interactionState.materializeContext(from: rig.focusProvider.snapshot.context!)
-        _ = rig.interactionState.startSession(
-            fullText: "receive", liveContext: context, latency: 0, kind: .correction(typoWord: "recieve")
-        )
-        rig.overlayController.showSuggestion("receive", geometry: CotabbyTestFixtures.overlayGeometry())
     }
 
     private func recordCachedSuggestion(

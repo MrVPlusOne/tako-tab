@@ -93,10 +93,7 @@ extension SuggestionCoordinator {
 
         // Typo gate: only a delimiter commits a word for NSSpellChecker. A pause inside a
         // word always reaches normal completion with the writer's letters intact. A committed typo
-        // either suppresses the continuation (so completions never
-        // pile onto a broken word), presents a green correction, or automatically fixes a completed
-        // word after Space. Native correction is instant and needs no model generation, so it is
-        // handled synchronously and returns before any request runs.
+        // suppresses the continuation, so completions never pile onto a broken word.
         if handleTypoGate(rawContext: rawContext, workID: workID) {
             return
         }
@@ -235,7 +232,7 @@ extension SuggestionCoordinator {
     /// fresh one, and replacing it even with its own cached text dropped the words being prepared or
     /// attached behind it (a history phrase ran dry, Dec 4).
     private func keepsSuggestionOnScreen(at context: FocusedInputContext) -> Bool {
-        guard let active = interactionState.activeSession, !active.kind.isCorrection, !active.isExhausted,
+        guard let active = interactionState.activeSession, !active.isExhausted,
               active.baseContext.suggestionSessionIdentityKey == context.suggestionSessionIdentityKey,
               context.precedingText == active.precedingTextAtCaret else { return false }
         state = .ready
@@ -310,7 +307,7 @@ extension SuggestionCoordinator {
         // Same pre-generation gates the ordinary cycle applies, minus their UI side effects: a
         // speculative request must not spend a decode on text the normal path would refuse (too
         // little text) or suppress (typo gate). The post-publish regeneration still runs the full
-        // gate with its correction semantics; declining here only skips the speculation.
+        // gate; declining here only skips the speculation.
         guard SuggestionRequestFactory.shouldGenerateSuggestion(
             for: optimistic.precedingText, trailingText: optimistic.trailingText,
             suggestWithinWords: settingsSnapshot.suggestWithinWords
@@ -362,7 +359,6 @@ extension SuggestionCoordinator {
     /// suggestion. `clearSuggestion` cancels it, which frees the engine for the next request.
     func refillIfRunningLow(_ session: ActiveSuggestionSession) {
         guard refillTask == nil, let continuation = session.tail.continuation, let length = session.length,
-              case .continuation = session.kind,
               session.isExhausted || session.tokensAheadOfCaret < length.decodeTokens,
               !userDefaults.bool(forKey: Self.refillDisabledDefaultsKey) else { return }
         let suggestionEngine = suggestionEngine
@@ -468,7 +464,7 @@ extension SuggestionCoordinator {
     /// After an extension landed (or failed): a session that now has words shows them and takes a
     /// press queued meanwhile; one still used up ends unless more is still on its way.
     func finishWaitingForExtension() {
-        guard let session = interactionState.activeSession, !session.kind.isCorrection else { return }
+        guard let session = interactionState.activeSession else { return }
         guard session.isExhausted else {
             if state == .generating {
                 state = .ready
@@ -513,9 +509,8 @@ extension SuggestionCoordinator {
         // window. That holds for every local request, including the speculative ones most typing
         // starts, which keep no typing candidate. On-device lookahead also uses partials to know
         // whether a newly typed character still agrees with the request being decoded. Endpoint
-        // requests stream only when animated streaming asks for it.
-        let collectsPartials = settingsSnapshot.streamSuggestionsWhileGenerating || typingPrediction != nil
-            || settingsSnapshot.selectedEngine == .llamaOpenSource
+        // requests do not stream.
+        let collectsPartials = typingPrediction != nil || settingsSnapshot.selectedEngine == .llamaOpenSource
         workController.replaceGenerationWork(for: workID) { [weak self] in
             guard let self else {
                 return
@@ -638,17 +633,12 @@ extension SuggestionCoordinator {
     }
 
     /// Shows a session's visible tail at the caret of the context it was just validated against.
-    private func presentSessionOverlay(
-        _ session: ActiveSuggestionSession,
-        context: FocusedInputContext,
-        isCorrection: Bool = false
-    ) {
+    private func presentSessionOverlay(_ session: ActiveSuggestionSession, context: FocusedInputContext) {
         presentOverlay(
             text: session.remainingText,
             at: context.caretRect,
             context: context,
-            isRightToLeft: TextDirectionDetector.isRightToLeft(context.precedingText),
-            isCorrection: isCorrection
+            isRightToLeft: TextDirectionDetector.isRightToLeft(context.precedingText)
         )
     }
 
@@ -802,76 +792,21 @@ extension SuggestionCoordinator {
         return current
     }
 
-    /// Runs the typo gate for the current word. Returns `true` when it handled the cycle by suppressing,
-    /// offering, or applying a correction; `false` proceeds with a normal continuation.
+    /// Runs the typo gate for the current word. Returns `true` when it suppressed the cycle; `false`
+    /// proceeds with a normal continuation.
     private func handleTypoGate(rawContext: FocusedInputSnapshot, workID: UInt64) -> Bool {
-        switch TypoGate.resolve(
+        guard TypoGate.suppresses(
             precedingText: rawContext.precedingText,
-            settings: TypoGate.Settings(
-                suppressCompletionsOnTypo: settingsSnapshot.suppressCompletionsOnTypo,
-                offerTypoCorrections: settingsSnapshot.offerTypoCorrections,
-                automaticallyFixTypos: settingsSnapshot.automaticallyFixTypos
-            ),
-            isTypo: { spellChecker.isTypo($0) },
-            bestCorrection: {
-                bestCorrection(
-                    for: $0,
-                    precedingText: rawContext.precedingText
-                )
-            }
-        ) {
-        case .proceed:
-            return false
-        case .suppress:
-            retireSuggestion(reason: "Overlay hidden because the current word looks misspelled.")
-            logStage(
-                "typo-suppressed",
-                workID: workID,
-                message: "Skipped generation because the current word looks misspelled."
-            )
-            return true
-        case let .offerCorrection(word, correctedWord):
-            let context = interactionState.materializeContext(from: rawContext)
-            guard !wasDismissed(correctedWord, context: context) else {
-                retireSuggestion(reason: "Overlay hidden because this correction was explicitly dismissed.")
-                return true
-            }
-            presentCorrection(
-                typoWord: word,
-                correctedWord: correctedWord,
-                rawContext: rawContext,
-                workID: workID
-            )
-            return true
-        case let .applyCorrection(word, correctedWord):
-            applyAutomaticCorrection(
-                typoWord: word,
-                correctedWord: correctedWord,
-                rawContext: rawContext,
-                workID: workID
-            )
-            return true
-        }
-    }
-
-    /// Routes the typo to one enabled language-specific SymSpell index. The dictionaries remain
-    /// separate because frequency counts from different corpora are not comparable. Ambiguous
-    /// multilingual context, a cold index, or a missing SymSpell candidate all fall back to the
-    /// user's automatic-language macOS spell checker.
-    private func bestCorrection(for word: String, precedingText: String) -> String? {
-        let enabledLanguages = SpellingDictionaryCatalog.languages(
-            for: settingsSnapshot.enabledSpellingDictionaryCodes
+            suppressCompletionsOnTypo: settingsSnapshot.suppressCompletionsOnTypo,
+            isTypo: { spellChecker.isTypo($0) }
+        ) else { return false }
+        retireSuggestion(reason: "Overlay hidden because the current word looks misspelled.")
+        logStage(
+            "typo-suppressed",
+            workID: workID,
+            message: "Skipped generation because the current word looks misspelled."
         )
-        guard let language = spellingLanguageResolver.resolve(
-            precedingText: precedingText,
-            currentWord: word,
-            enabledLanguages: enabledLanguages
-        ) else {
-            return spellChecker.bestCorrection(for: word)
-        }
-
-        return symSpellCorrector.bestCorrection(for: word, language: language)
-            ?? spellChecker.bestCorrection(for: word)
+        return true
     }
 
     /// Collapses native typo detection and correction availability into the seam guard's single
@@ -886,103 +821,6 @@ extension SuggestionCoordinator {
         return spellChecker.bestCorrection(for: word) == nil
             ? .uncorrectableTypo
             : .correctableTypo
-    }
-
-    /// Replaces a completed typo after Space without creating a visible correction session.
-    ///
-    /// Automatic mutation is intentionally limited to a committed word boundary. The shared planner
-    /// revalidates the exact trailing word and requires that Space to still be present, so a stale AX
-    /// snapshot or a user who resumed typing cannot make Cotabby delete an unrelated suffix.
-    private func applyAutomaticCorrection(
-        typoWord: String,
-        correctedWord: String,
-        rawContext: FocusedInputSnapshot,
-        workID: UInt64
-    ) {
-        let liveContext = interactionState.materializeContext(from: rawContext)
-        latestGenerationNumber = liveContext.generation
-        guard let replacement = TypoCorrectionReplacementPlanner.plan(
-            precedingText: rawContext.precedingText,
-            expectedTypo: typoWord,
-            correctedWord: correctedWord,
-            requiresTrailingSpace: true
-        ) else {
-            retireSuggestion(reason: "Overlay hidden because the automatic correction target changed.")
-            logStage(
-                "typo-auto-correction-stale",
-                workID: workID,
-                generation: liveContext.generation,
-                message: "Skipped automatic correction because the completed word no longer matched."
-            )
-            return
-        }
-
-        guard suggestionInserter.replace(
-            deletingUTF16Count: replacement.deletingUTF16Count,
-            with: replacement.replacementText
-        ) else {
-            let message = suggestionInserter.lastErrorMessage ?? "Automatic correction insertion failed."
-            cancelPredictionWork()
-            retireSuggestion(
-                reason: "Overlay hidden because automatic correction insertion failed.", clearDiagnostics: true
-            )
-            logStage(
-                "typo-auto-correction-failed",
-                workID: workID,
-                generation: liveContext.generation,
-                message: message,
-                normalizedOutput: correctedWord
-            )
-            return
-        }
-
-        focusModel.invalidateTransientCaretCaches()
-        cancelPredictionWork()
-        retireSuggestion(reason: "Overlay hidden because Cotabby automatically fixed a typo.")
-        logStage(
-            "typo-auto-corrected",
-            workID: workID,
-            generation: liveContext.generation,
-            message: "Automatically replaced the completed misspelled word after Space.",
-            normalizedOutput: correctedWord
-        )
-        // Synthetic replacement is asynchronous from the host editor's perspective. Poll until AX
-        // publishes the corrected text before asking for the next continuation.
-        let correctedSession = ActiveSuggestionSession(baseContext: liveContext, fullText: correctedWord,
-            latency: 0, kind: .correction(typoWord: typoWord))
-        prepareContinuation(after: correctedSession, rawContext: rawContext)
-        markPreparedContinuationCommitted(after: correctedSession)
-        schedulePredictionAfterHostPublishDelay(requiresTextChange: true)
-    }
-
-    /// Presents a native spell-checker correction as a replace-the-word suggestion, with no model
-    /// generation. The session carries `.correction(typoWord:)` so the acceptance
-    /// path swaps the typo for the fix, and the overlay renders green so the user can tell at a
-    /// glance that accepting replaces their last word rather than extending it.
-    private func presentCorrection(
-        typoWord: String,
-        correctedWord: String,
-        rawContext: FocusedInputSnapshot,
-        workID: UInt64
-    ) {
-        let liveContext = interactionState.materializeContext(from: rawContext)
-        latestGenerationNumber = liveContext.generation
-        let session = interactionState.startSession(
-            fullText: correctedWord,
-            liveContext: liveContext,
-            latency: 0,
-            kind: .correction(typoWord: typoWord)
-        )
-        state = .ready
-        presentSessionOverlay(session, context: liveContext, isCorrection: true)
-        logStage(
-            "typo-correction-ready",
-            workID: workID,
-            generation: liveContext.generation,
-            message: "Offered a native spell-checker correction for the current word.",
-            normalizedOutput: correctedWord
-        )
-        prepareContinuation(after: session, rawContext: rawContext)
     }
 
     /// Retires the cycle for a result with nothing to show, and keeps the quality ledger balanced
@@ -1230,7 +1068,7 @@ extension SuggestionCoordinator {
                 initialVisibleCharacterCount: wordOnly || visible != fullText ? visible.count : nil, length: suggestionLength,
                 tokens: SuggestionToken.spans(for: fullText, from: result.tokens), isOpen: isOpen,
                 consumedCharacterCount: active.consumedCharacterCount, latency: result.latency,
-                tail: isOpen ? result.continuation.map(SuggestionTail.decoding) ?? .ended : .ended, kind: active.kind
+                tail: isOpen ? result.continuation.map(SuggestionTail.decoding) ?? .ended : .ended
             )
         }) else { return false }
         latestGenerationNumber = liveContext.generation
@@ -1393,15 +1231,6 @@ extension SuggestionCoordinator {
             return
         }
 
-        // Corrections are accept-or-dismiss, never partially consumed: the corrected word is not a
-        // continuation of the preceding text, so the normal reconciler would mis-advance it the
-        // moment the user types a character that happens to match the fix. Keep the offer only while
-        // the field is unchanged; any edit drops it and the next prediction re-evaluates the new word.
-        if activeSession.kind.isCorrection {
-            reconcileCorrectionSession(activeSession, with: snapshot)
-            return
-        }
-
         guard case .supported = snapshot.capability, let rawContext = snapshot.context else {
             // Browser-based editors can transiently report "no usable text field" for a single AX
             // poll right after we synthesize accepted text. During that narrow post-insertion sync
@@ -1544,49 +1373,6 @@ extension SuggestionCoordinator {
                 normalizedOutput: reconciledSession.remainingText
             )
         }
-    }
-
-    /// Keeps a native correction offer on screen only while the field is unchanged. A correction is
-    /// a snapshot in time: the instant the user edits (or switches apps/fields), the offer is stale,
-    /// so we drop it and let the next prediction re-run the typo gate against the new current word.
-    /// We deliberately do not advance or re-anchor it, because a corrected word is not a continuation
-    /// of the preceding text.
-    private func reconcileCorrectionSession(_ session: ActiveSuggestionSession, with snapshot: FocusSnapshot) {
-        guard case .supported = snapshot.capability, let rawContext = snapshot.context else {
-            // Tolerate the transient post-insertion AX-sync gap the same way the continuation path
-            // does, so a single empty poll right after our own edit does not flap the overlay.
-            if interactionState.isAwaitingPostInsertionSync {
-                return
-            }
-            invalidateActiveSuggestion(reason: snapshot.capability.summary)
-            return
-        }
-
-        guard case let .correction(typoWord) = session.kind else {
-            invalidateActiveSuggestion(reason: "Overlay hidden because the correction session was invalid.")
-            return
-        }
-
-        // Keep the offer only while the same typo remains committed at the caret. The boundary
-        // policy tolerates a space after punctuation; further typing, a second space, or deleting
-        // the delimiter makes the old correction ineligible and lets the next cycle reassess it.
-        let liveWord = CaretWordContext.committedWord(in: rawContext.precedingText)?.word
-        if liveWord == typoWord, correctionSessionMatches(session, rawContext: rawContext) {
-            return
-        }
-        invalidateActiveSuggestion(
-            reason: "Overlay hidden because the field changed after a correction was offered."
-        )
-    }
-
-    /// A replacement must refer to the exact offered edit. Matching spelling alone cannot authorize
-    /// deleting text in another field of the same app or on the other side of a moved caret.
-    func correctionSessionMatches(_ session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot) -> Bool {
-        // Chromium can recycle AX node identifiers while this same field remains focused.
-        // The shared field rule tolerates that only with a stable web frame and focus sequence.
-        SuggestionContinuationPlan.sameFocusedField(rawContext, context: session.baseContext)
-            && rawContext.contentSignature == session.baseContext.contentSignature
-            && rawContext.selection.length == 0 && !rawContext.isSecure
     }
 
     /// The single marshalling point for `SuggestionAvailabilityEvaluator.disabledReason`: every gate
@@ -1858,7 +1644,7 @@ extension SuggestionCoordinator {
     /// Resolves a deferred screen-context change without predicting. The deferral exists to retire
     /// the tail the user was accepting, so anything that ends or completes that tail settles it:
     /// invalidation (a caret move, dismissal, mismatched typing, shortcut), typing through it,
-    /// input with no session, the emoji picker, and a settings change, model switch, or stop. Each
+    /// input with no session, an inline command, and a settings change, model switch, or stop. Each
     /// of those already decides whether to predict, and a deferral waking later would either show
     /// a suggestion nobody typed for or cancel the newer request. Only a keystroke that matches,
     /// and so keeps the tail alive, leaves it pending. The caches the change would have retired

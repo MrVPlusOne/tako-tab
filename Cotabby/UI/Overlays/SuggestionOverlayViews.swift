@@ -53,9 +53,6 @@ struct MirrorOverlayView: View {
     let customColor: Color?
     let keycapLabel: String?
     let opacity: Double
-    /// When true, the suggestion replaces a typo'd word; the whole card lights up green to match the
-    /// inline ghost, and the next-accept-word highlight is suppressed (the correction is one unit).
-    let isCorrection: Bool
 
     /// The card follows the system appearance (dark card in dark mode, light card in light mode),
     /// so it can use the same colors as the host: the repeated text before the caret as solid as
@@ -67,10 +64,7 @@ struct MirrorOverlayView: View {
 
     /// The suggestion: the user's color or the inline ghost's gray, at the user's opacity.
     private var ghostColor: Color {
-        if isCorrection {
-            return GhostTextPalette.correctionColor(dark: isDark).opacity(opacity)
-        }
-        return (customColor ?? GhostTextPalette.automaticTextColor(dark: isDark)).opacity(opacity)
+        (customColor ?? GhostTextPalette.automaticTextColor(dark: isDark)).opacity(opacity)
     }
 
     /// The repeated text before the caret, in the card's primary text color like typed text.
@@ -89,9 +83,8 @@ struct MirrorOverlayView: View {
         var suggestion = AttributedString(layout.suggestionText)
         suggestion.font = cardFont
         suggestion.foregroundColor = ghostColor
-        // A correction replaces the whole word, so the whole run stays green and nothing is marked.
         let prefix = layout.highlightedPrefix
-        if !isCorrection, !prefix.isEmpty, layout.suggestionText.hasPrefix(prefix) {
+        if !prefix.isEmpty, layout.suggestionText.hasPrefix(prefix) {
             let characters = suggestion.characters
             let end = characters.index(characters.startIndex, offsetBy: prefix.count)
             suggestion[characters.startIndex..<end].underlineStyle = Text.LineStyle(
@@ -101,7 +94,7 @@ struct MirrorOverlayView: View {
         return context + suggestion
     }
 
-    /// The face the layout measured, already bold or italic as the user chose.
+    /// The face the layout measured.
     private var cardFont: Font {
         Font(layout.font as CTFont)
     }
@@ -122,7 +115,7 @@ struct MirrorOverlayView: View {
         // fills the panel exactly and the shared chrome paints the backdrop: dark in dark mode,
         // light in light mode, with the keycap following the same scheme.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .popupHUDChrome(followsSystemAppearance: true)
+        .popupHUDChrome()
         // Right-to-left hosts get the SwiftUI environment flip so the keycap lands on the leading
         // side of the suggestion text, mirroring how RTL languages read.
         .environment(\.layoutDirection, layout.isRightToLeft ? .rightToLeft : .leftToRight)

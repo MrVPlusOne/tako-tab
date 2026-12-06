@@ -8,8 +8,7 @@ extension SuggestionCoordinator {
         clearTypingPrediction()
         // Internal partial collection must not add speculative traffic to configured endpoints.
         // Post-acceptance speculation has its own publication contract and is kept separate.
-        guard settingsSnapshot.predictAheadWhileTyping,
-              settingsSnapshot.selectedEngine != .openAICompatible,
+        guard settingsSnapshot.selectedEngine != .openAICompatible,
               !speculative, !request.context.isSecure,
               request.context.selection.length == 0,
               !userDefaults.bool(forKey: Self.speculativePrefetchDisabledDefaultsKey) else { return }

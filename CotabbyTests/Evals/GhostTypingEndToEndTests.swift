@@ -50,8 +50,6 @@ final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
                 suggestionTokenLimit: environment["COTABBY_GHOST_E2E_TOKEN_LIMIT"].flatMap(Int.init) ?? 6,
                 debounceMilliseconds: 20,
-                streamSuggestionsWhileGenerating: environment["COTABBY_GHOST_E2E_STREAM"] == "1",
-                predictAheadWhileTyping: true,
                 showsNextWordOnlyWhileTyping: true
             ),
             // The app answers from typing history before the model, as it does in the user's app.

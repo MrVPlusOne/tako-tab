@@ -33,12 +33,6 @@ final class TypingExperienceEvalTests: XCTestCase {
             run.requests = recording.records
             runs.append(run)
         }
-        let correctionEngine = ExperienceRecordingEngine(engine: engine)
-        var correction = TypingExperienceRun(name: "correction-lookahead-after-publication")
-        do { try await replayCorrection(engine: correctionEngine, run: &correction) }
-        catch { correction.failure = error.localizedDescription }
-        correction.requests = correctionEngine.records
-        runs.append(correction)
 
         let recording = ExperienceRecordingEngine(engine: engine)
         var cancellation = TypingExperienceRun(name: "divergence-cancels-real-generation")
@@ -78,14 +72,14 @@ final class TypingExperienceEvalTests: XCTestCase {
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: text),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
                 suggestionTokenLimit: showFollowing ? 26 : 1,
-                isSurfaceContextEnabled: false, debounceMilliseconds: 1
+                isSurfaceContextEnabled: false, responseLanguages: ["English"], debounceMilliseconds: 1
             ), generationEngine: engine, configuration: LlamaEvalRuntime.configuration
         )
         var stopped = false
         defer { if !stopped { rig.coordinator.stop() } }
         // Exercise the ordinary local fallback if the real model produces an unusable seam.
         // A valid model ending is kept; no result is replaced merely to force the fallback path.
-        rig.coordinator.symSpellCorrector.loadForTesting(contents: "schedule 100\nscheduled 5\n")
+        rig.coordinator.wordLists.loadForTesting(contents: "schedule 100\nscheduled 5\n")
         run.record("input-prefix", text: text, rig: rig, engine: engine)
         rig.coordinator.schedulePrediction()
         try await waitFor("No usable word ending from model or local fallback") {
@@ -149,7 +143,6 @@ final class TypingExperienceEvalTests: XCTestCase {
             }
             run.record("accepted-word-\(index)", text: text, rig: rig, engine: engine, accepted: inserted)
         }
-        XCTAssertTrue(rig.inserter.replacements.isEmpty, "Completing a prefix must preserve the user's letters.")
         rig.coordinator.stop()
         stopped = true
         await rig.coordinator.awaitCachedGenerationContextResetIfNeeded()
@@ -162,7 +155,7 @@ final class TypingExperienceEvalTests: XCTestCase {
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: prefix),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
                 suggestionTokenLimit: 26,
-                isSurfaceContextEnabled: false, debounceMilliseconds: 1, streamSuggestionsWhileGenerating: true
+                isSurfaceContextEnabled: false, debounceMilliseconds: 1
             ), generationEngine: engine, configuration: LlamaEvalRuntime.configuration
         )
         var stopped = false
@@ -184,73 +177,6 @@ final class TypingExperienceEvalTests: XCTestCase {
         XCTAssertNil(rig.interactionState.activeSession)
         XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
         run.record("divergence-and-dismissal-drained", text: prefix + "z", rig: rig, engine: engine)
-        rig.coordinator.stop()
-        stopped = true
-        await rig.coordinator.awaitCachedGenerationContextResetIfNeeded()
-    }
-
-    private func replayCorrection(engine: ExperienceRecordingEngine, run: inout TypingExperienceRun) async throws {
-        await engine.resetCachedGenerationContext()
-        let source = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I look forwad ")
-        let target = "I look forward "
-        let rig = makeCoordinatorRig(snapshot: source,
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 26,
-                isSurfaceContextEnabled: false, debounceMilliseconds: 1
-            ), generationEngine: engine, configuration: LlamaEvalRuntime.configuration)
-        var stopped = false
-        defer { if !stopped { rig.coordinator.stop() } }
-
-        // Seed the accepted output of spelling assessment so OS dictionary versions cannot change
-        // the test's correction choice. Presentation, real-model lookahead, replacement acceptance,
-        // host-publication polling, and promotion all use the production coordinator boundaries.
-        let context = rig.interactionState.materializeContext(from: source)
-        let session = rig.interactionState.startSession(fullText: "forward", liveContext: context,
-            latency: 0, kind: .correction(typoWord: "forwad"))
-        rig.coordinator.state = .ready
-        rig.coordinator.presentOverlay(text: "forward", at: source.caretRect, context: context, isCorrection: true)
-        rig.coordinator.prepareContinuation(after: session, rawContext: source)
-        run.record("correction-offered", text: source.precedingText, rig: rig, engine: engine)
-        try await waitFor("Real-model correction lookahead did not produce a usable continuation") {
-            rig.coordinator.preparedContinuation?.readyText != nil && engine.inFlightCount == 0
-        }
-        let prepared = try XCTUnwrap(rig.coordinator.preparedContinuation?.readyText)
-        XCTAssertEqual(engine.records.map(\.prefix), [target])
-        XCTAssertFalse(prepared.isEmpty)
-        XCTAssertEqual(rig.interactionState.activeSession?.fullText, "forward")
-        XCTAssertEqual(rig.overlayController.shownTexts, ["forward"], "Prepared words must remain hidden while a correction is only offered.")
-        run.record("lookahead-ready-hidden", text: source.precedingText, rig: rig, engine: engine)
-
-        let refreshCount = rig.focusProvider.refreshCount
-        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.replacements.map(\.text), ["forward "])
-        XCTAssertEqual(rig.inserter.replacements.map(\.deleteCount), ["forwad ".utf16.count])
-        try await waitFor("Correction did not poll for the replacement's publication") {
-            rig.focusProvider.refreshCount > refreshCount
-        }
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertFalse(rig.overlayController.state.isVisible)
-        XCTAssertEqual(engine.records.count, 1)
-        run.record("correction-accepted-before-publish", text: source.precedingText, rig: rig, engine: engine,
-            accepted: "forward ")
-
-        publish(target, in: rig)
-        try await waitFor("Published correction did not promote its prepared continuation") {
-            rig.interactionState.activeSession?.kind == .continuation
-        }
-        let continuation = try XCTUnwrap(rig.interactionState.activeSession)
-        XCTAssertEqual(continuation.fullText, prepared)
-        XCTAssertEqual(rig.overlayController.state.experienceText, continuation.remainingText)
-        XCTAssertEqual(engine.records.count, 1, "Publishing a correction must reuse the actual model's prepared words.")
-        run.record("corrected-text-published", text: target, rig: rig, engine: engine)
-        let chunk = SuggestionUnits.next(in: continuation.remainingText)
-        let insertion = SuggestionSessionReconciler.insertionChunk(forAcceptedChunk: chunk, precedingText: target)
-        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, [insertion])
-        XCTAssertEqual(engine.records.count, 1)
-        publish(target + insertion, in: rig)
-        rig.coordinator.reconcileActiveSession(with: rig.focusProvider.snapshot)
-        run.record("accepted-prepared-word", text: target + insertion, rig: rig, engine: engine, accepted: insertion)
         rig.coordinator.stop()
         stopped = true
         await rig.coordinator.awaitCachedGenerationContextResetIfNeeded()

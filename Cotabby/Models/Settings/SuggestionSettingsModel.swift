@@ -65,16 +65,6 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var isFastModeEnabled: Bool
     /// When on, a misspelled committed word hides the normal continuation (see the typo gate).
     @Published private(set) var suppressCompletionsOnTypo: Bool
-    /// When on (and `suppressCompletionsOnTypo` is also on), a misspelled committed word is offered a
-    /// green spell-checker correction the user can accept to replace the typo.
-    @Published private(set) var offerTypoCorrections: Bool
-    /// Bundled SymSpell languages eligible for frequency-ranked corrections. This remains separate
-    /// from response languages because model prompting and deterministic autocorrection are distinct
-    /// user policies.
-    @Published private(set) var enabledSpellingDictionaryCodes: [String]
-    /// When on (and typo suppression is on), pressing Space after a misspelled word applies the best
-    /// local correction immediately. Kept opt-in because this changes text without confirmation.
-    @Published private(set) var automaticallyFixTypos: Bool
     /// The one switch for everything kept for debugging: the completion log and the per-request
     /// latency log (see `CotabbyDebugOptions.recordingDefaultsKey`). Off for a fresh install, so a
     /// normal user pays no storage or write cost.
@@ -87,7 +77,6 @@ final class SuggestionSettingsModel: ObservableObject {
     /// How suggestions are presented (inline ghost text vs popup card vs auto).
     @Published private(set) var mirrorPreference: MirrorPreference
     @Published private(set) var userName: String
-    @Published private(set) var customRules: [String]
     @Published private(set) var responseLanguages: [String]
     /// Free-form user-authored context (glossary, jargon, style notes) injected into every
     /// completion request. Empty string when unset. Length-capped on write so an accidental paste
@@ -100,33 +89,8 @@ final class SuggestionSettingsModel: ObservableObject {
     /// The UI controls request timing here; the immutable snapshot carries this choice to the
     /// coordinator so generation never needs to observe a SwiftUI-facing model directly.
     @Published private(set) var suggestWithinWords: Bool
-    /// Whether the inline `:emoji:` picker is active. Read live by `EmojiPickerController` at event
-    /// time, so toggling it takes effect on the next keystroke without restarting capture.
-    @Published private(set) var isEmojiPickerEnabled: Bool
-    /// Whether the inline `/macro` preview is active. Read live by `MacroController` at event time,
-    /// so toggling it takes effect on the next keystroke without restarting capture.
-    @Published private(set) var isMacroExpansionEnabled: Bool
-    /// Emoji-customization preferences, read live by the picker's variant resolver at match time.
-    @Published private(set) var preferredEmojiSkinTone: EmojiSkinTone
-    @Published private(set) var preferredEmojiGender: EmojiGender
-    @Published private(set) var addSpaceAfterAccept: Bool
-    @Published private(set) var streamSuggestionsWhileGenerating: Bool
-    /// The store owns durability; snapshots carry this live choice to the coordinator.
-    @Published private(set) var predictAheadWhileTyping: Bool
     /// The store owns durability; snapshots carry this live choice to the coordinator.
     @Published private(set) var showsNextWordOnlyWhileTyping: Bool
-    /// Whether a newly shown suggestion fades in. Read live by `OverlayController` at present time, so
-    /// toggling it takes effect on the very next suggestion without any subscription bookkeeping. Not
-    /// part of `snapshot`: it never reaches generation, only the overlay renderer.
-    @Published private(set) var fadeInSuggestions: Bool
-    /// Duration of the fade-in ramp in seconds. Read live by `OverlayController` alongside
-    /// `fadeInSuggestions`, so dragging the speed slider takes effect on the next suggestion. Lower is
-    /// a faster fade. Like `fadeInSuggestions`, it never reaches generation, only the overlay renderer.
-    @Published private(set) var fadeInDurationSeconds: Double
-    /// Whether suggestions are drawn bold and/or italic. Like the fade settings these are read live
-    /// by `OverlayController` when it draws, and never reach generation or the snapshot.
-    @Published private(set) var isGhostTextBold: Bool
-    @Published private(set) var isGhostTextItalic: Bool
     /// Whether each Tab accept throws sparks off the accepted word. Read live by
     /// `OverlayController` at the accept; it never reaches generation.
     @Published private(set) var showsTabAcceptSparks: Bool
@@ -140,24 +104,13 @@ final class SuggestionSettingsModel: ObservableObject {
     /// User-configurable hotkey that flips `isGloballyEnabled`. Defaults to unbound so the user has
     /// to opt in; without a binding the listener tap for this hotkey is never installed.
     @Published private(set) var globalToggleBinding: SuggestionShortcutBindingSettings
-    /// Per-app accept/full-accept overrides. Published so the input monitor's event-time provider
-    /// closures (via `ShortcutResolver`) and the Apps settings pane both observe the live list.
-    @Published private(set) var perAppShortcutOverrides: [PerAppShortcutOverride]
     /// Whether Tab moves to the next field instead of accepting in single-line fields.
     @Published private(set) var tabLeavesSingleLineFields: Bool
-    @Published private(set) var acceptanceGranularity: AcceptanceGranularity
-    @Published private(set) var isPowerBasedModelSwitchingEnabled: Bool
     /// Retry with the Open Source model when Apple Intelligence rejects the text's language.
     /// Read live by `SuggestionEngineRouter` at request time.
     @Published private(set) var isAppleLanguageFallbackEnabled: Bool
     /// Keep the fallback model loaded while Apple Intelligence is selected (see `AppDelegate`).
     @Published private(set) var keepsFallbackModelLoaded: Bool
-    @Published private(set) var batteryEngine: SuggestionEngineKind
-    @Published private(set) var batteryModelFilename: String
-    @Published private(set) var batteryEndpointModelName: String
-    @Published private(set) var pluggedInEngine: SuggestionEngineKind
-    @Published private(set) var pluggedInModelFilename: String
-    @Published private(set) var pluggedInEndpointModelName: String
 
     /// Owns the on-disk keys, defaults, migrations, and per-field writes. The facade holds one and
     /// routes every load and save through it.
@@ -208,49 +161,25 @@ final class SuggestionSettingsModel: ObservableObject {
         isSurfaceContextEnabled = data.isSurfaceContextEnabled
         isFastModeEnabled = data.isFastModeEnabled
         suppressCompletionsOnTypo = data.suppressCompletionsOnTypo
-        offerTypoCorrections = data.offerTypoCorrections
-        enabledSpellingDictionaryCodes = data.enabledSpellingDictionaryCodes
-        automaticallyFixTypos = data.automaticallyFixTypos
         isDebugRecordingEnabled = data.isDebugRecordingEnabled
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
         mirrorPreference = data.mirrorPreference
         userName = data.userName
-        customRules = data.customRules
         responseLanguages = data.responseLanguages
         extendedContext = data.extendedContext
         debounceMilliseconds = data.debounceMilliseconds
         focusPollIntervalMilliseconds = data.focusPollIntervalMilliseconds
         isMultiLineEnabled = data.isMultiLineEnabled
         suggestWithinWords = data.suggestWithinWords
-        isEmojiPickerEnabled = data.isEmojiPickerEnabled
-        isMacroExpansionEnabled = data.isMacroExpansionEnabled
-        preferredEmojiSkinTone = data.preferredEmojiSkinTone
-        preferredEmojiGender = data.preferredEmojiGender
-        addSpaceAfterAccept = data.addSpaceAfterAccept
-        streamSuggestionsWhileGenerating = data.streamSuggestionsWhileGenerating
-        predictAheadWhileTyping = data.predictAheadWhileTyping
         showsNextWordOnlyWhileTyping = data.showsNextWordOnlyWhileTyping
-        fadeInSuggestions = data.fadeInSuggestions
-        fadeInDurationSeconds = data.fadeInDurationSeconds
-        isGhostTextBold = data.isGhostTextBold
-        isGhostTextItalic = data.isGhostTextItalic
         showsTabAcceptSparks = data.showsTabAcceptSparks
         acceptanceBinding = data.shortcuts.acceptance
         fullAcceptanceShortcut = data.shortcuts.fullAcceptance
         globalToggleBinding = data.shortcuts.globalToggle
-        perAppShortcutOverrides = data.perAppShortcutOverrides
         tabLeavesSingleLineFields = data.tabLeavesSingleLineFields
-        acceptanceGranularity = data.acceptanceGranularity
-        isPowerBasedModelSwitchingEnabled = data.isPowerBasedModelSwitchingEnabled
         isAppleLanguageFallbackEnabled = data.isAppleLanguageFallbackEnabled
         keepsFallbackModelLoaded = data.keepsFallbackModelLoaded
-        batteryEngine = data.batteryEngine
-        batteryModelFilename = data.batteryModelFilename
-        batteryEndpointModelName = data.batteryEndpointModelName
-        pluggedInEngine = data.pluggedInEngine
-        pluggedInModelFilename = data.pluggedInModelFilename
-        pluggedInEndpointModelName = data.pluggedInEndpointModelName
         schedulePauseExpirationIfNeeded()
     }
 
@@ -261,7 +190,7 @@ final class SuggestionSettingsModel: ObservableObject {
     /// input monitor, coordinator) pick up the defaults immediately, with no relaunch. The assignment
     /// list mirrors `init` on purpose — `test_resetToDefaults_restoresEveryFieldToItsDefault` fails if
     /// the two ever drift. Scope matches the store's `allPreferenceDefaultsKeys`: unrelated app state
-    /// (onboarding, the lifetime accepted-word count, emoji history, the login-item flag) is left
+    /// (onboarding, the usage statistics, the login-item flag) is left
     /// untouched, and so is menu bar icon visibility, whose key is not in that list.
     func resetToDefaults() {
         let data = store.resetToDefaults(configuration: configuration)
@@ -283,49 +212,25 @@ final class SuggestionSettingsModel: ObservableObject {
         isSurfaceContextEnabled = data.isSurfaceContextEnabled
         isFastModeEnabled = data.isFastModeEnabled
         suppressCompletionsOnTypo = data.suppressCompletionsOnTypo
-        offerTypoCorrections = data.offerTypoCorrections
-        enabledSpellingDictionaryCodes = data.enabledSpellingDictionaryCodes
-        automaticallyFixTypos = data.automaticallyFixTypos
         isDebugRecordingEnabled = data.isDebugRecordingEnabled
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
         mirrorPreference = data.mirrorPreference
         userName = data.userName
-        customRules = data.customRules
         responseLanguages = data.responseLanguages
         extendedContext = data.extendedContext
         debounceMilliseconds = data.debounceMilliseconds
         focusPollIntervalMilliseconds = data.focusPollIntervalMilliseconds
         isMultiLineEnabled = data.isMultiLineEnabled
         suggestWithinWords = data.suggestWithinWords
-        isEmojiPickerEnabled = data.isEmojiPickerEnabled
-        isMacroExpansionEnabled = data.isMacroExpansionEnabled
-        preferredEmojiSkinTone = data.preferredEmojiSkinTone
-        preferredEmojiGender = data.preferredEmojiGender
-        addSpaceAfterAccept = data.addSpaceAfterAccept
-        streamSuggestionsWhileGenerating = data.streamSuggestionsWhileGenerating
-        predictAheadWhileTyping = data.predictAheadWhileTyping
         showsNextWordOnlyWhileTyping = data.showsNextWordOnlyWhileTyping
-        fadeInSuggestions = data.fadeInSuggestions
-        fadeInDurationSeconds = data.fadeInDurationSeconds
-        isGhostTextBold = data.isGhostTextBold
-        isGhostTextItalic = data.isGhostTextItalic
         showsTabAcceptSparks = data.showsTabAcceptSparks
         acceptanceBinding = data.shortcuts.acceptance
         fullAcceptanceShortcut = data.shortcuts.fullAcceptance
         globalToggleBinding = data.shortcuts.globalToggle
-        perAppShortcutOverrides = data.perAppShortcutOverrides
         tabLeavesSingleLineFields = data.tabLeavesSingleLineFields
-        acceptanceGranularity = data.acceptanceGranularity
-        isPowerBasedModelSwitchingEnabled = data.isPowerBasedModelSwitchingEnabled
         isAppleLanguageFallbackEnabled = data.isAppleLanguageFallbackEnabled
         keepsFallbackModelLoaded = data.keepsFallbackModelLoaded
-        batteryEngine = data.batteryEngine
-        batteryModelFilename = data.batteryModelFilename
-        batteryEndpointModelName = data.batteryEndpointModelName
-        pluggedInEngine = data.pluggedInEngine
-        pluggedInModelFilename = data.pluggedInModelFilename
-        pluggedInEndpointModelName = data.pluggedInEndpointModelName
         do {
             try endpointCredentialStore.deleteAPIKey()
             endpointCredentialRevision &+= 1
@@ -355,13 +260,6 @@ final class SuggestionSettingsModel: ObservableObject {
                 openAICompatibleBaseURL: openAICompatibleBaseURL,
                 openAICompatibleModelName: openAICompatibleModelName,
                 openAICompatibleAPIMode: openAICompatibleAPIMode,
-                isPowerBasedModelSwitchingEnabled: isPowerBasedModelSwitchingEnabled,
-                batteryEngine: batteryEngine,
-                batteryModelFilename: batteryModelFilename,
-                batteryEndpointModelName: batteryEndpointModelName,
-                pluggedInEngine: pluggedInEngine,
-                pluggedInModelFilename: pluggedInModelFilename,
-                pluggedInEndpointModelName: pluggedInEndpointModelName,
                 isAppleLanguageFallbackEnabled: isAppleLanguageFallbackEnabled,
                 keepsFallbackModelLoaded: keepsFallbackModelLoaded
             ),
@@ -371,25 +269,17 @@ final class SuggestionSettingsModel: ObservableObject {
                 focusPollIntervalMilliseconds: focusPollIntervalMilliseconds,
                 isMultiLineEnabled: isMultiLineEnabled,
                 suggestWithinWords: suggestWithinWords,
-                addSpaceAfterAccept: addSpaceAfterAccept,
-                streamSuggestionsWhileGenerating: streamSuggestionsWhileGenerating,
-                predictAheadWhileTyping: predictAheadWhileTyping,
-                showsNextWordOnlyWhileTyping: showsNextWordOnlyWhileTyping,
-                acceptanceGranularity: acceptanceGranularity
+                showsNextWordOnlyWhileTyping: showsNextWordOnlyWhileTyping
             ),
             context: SuggestionContextSettings(
                 isSurfaceContextEnabled: isSurfaceContextEnabled,
                 isFastModeEnabled: isFastModeEnabled,
                 userName: userName,
-                customRules: customRules,
                 responseLanguages: responseLanguages,
                 extendedContext: extendedContext
             ),
             correction: SuggestionCorrectionSettings(
-                suppressCompletionsOnTypo: suppressCompletionsOnTypo,
-                offerTypoCorrections: offerTypoCorrections,
-                enabledSpellingDictionaryCodes: enabledSpellingDictionaryCodes,
-                automaticallyFixTypos: automaticallyFixTypos
+                suppressCompletionsOnTypo: suppressCompletionsOnTypo
             ),
             presentation: SuggestionPresentationSettings(
                 showIndicator: showIndicator,
@@ -398,24 +288,13 @@ final class SuggestionSettingsModel: ObservableObject {
                 ghostTextOpacity: ghostTextOpacity,
                 isMenuBarIconVisible: isMenuBarIconVisible,
                 mirrorPreference: mirrorPreference,
-                fadeInSuggestions: fadeInSuggestions,
-                fadeInDurationSeconds: fadeInDurationSeconds,
-                isGhostTextBold: isGhostTextBold,
-                isGhostTextItalic: isGhostTextItalic,
                 showsTabAcceptSparks: showsTabAcceptSparks,
                 showDevelopmentDebugOverlays: showDevelopmentDebugOverlays
-            ),
-            inlineFeatures: SuggestionInlineFeatureSettings(
-                isEmojiPickerEnabled: isEmojiPickerEnabled,
-                isMacroExpansionEnabled: isMacroExpansionEnabled,
-                preferredEmojiSkinTone: preferredEmojiSkinTone,
-                preferredEmojiGender: preferredEmojiGender
             ),
             shortcuts: SuggestionShortcutSettings(
                 acceptance: acceptanceBinding,
                 fullAcceptance: fullAcceptanceShortcut,
                 globalToggle: globalToggleBinding,
-                perAppOverrides: perAppShortcutOverrides,
                 tabLeavesSingleLineFields: tabLeavesSingleLineFields
             )
         )
@@ -433,29 +312,18 @@ final class SuggestionSettingsModel: ObservableObject {
             suggestionTokenLimit: settings.completion.suggestionTokenLimit,
             isSurfaceContextEnabled: settings.context.isSurfaceContextEnabled,
             userName: settings.context.userName,
-            customRules: settings.context.customRules,
             extendedContext: settings.context.extendedContext,
             responseLanguages: settings.context.responseLanguages,
             debounceMilliseconds: settings.completion.debounceMilliseconds,
             focusPollIntervalMilliseconds: settings.completion.focusPollIntervalMilliseconds,
             isMultiLineEnabled: settings.completion.isMultiLineEnabled,
             suggestWithinWords: settings.completion.suggestWithinWords,
-            addSpaceAfterAccept: settings.completion.addSpaceAfterAccept,
-            streamSuggestionsWhileGenerating: settings.completion.streamSuggestionsWhileGenerating,
-            predictAheadWhileTyping: settings.completion.predictAheadWhileTyping,
             showsNextWordOnlyWhileTyping: settings.completion.showsNextWordOnlyWhileTyping,
             isFastModeEnabled: settings.context.isFastModeEnabled,
             mirrorPreference: settings.presentation.mirrorPreference,
-            acceptanceGranularity: settings.completion.acceptanceGranularity,
             suppressCompletionsOnTypo: settings.correction.suppressCompletionsOnTypo,
-            offerTypoCorrections: settings.correction.offerTypoCorrections,
-            enabledSpellingDictionaryCodes: settings.correction.enabledSpellingDictionaryCodes,
-            automaticallyFixTypos: settings.correction.automaticallyFixTypos,
             doubleTapAcceptsEntireSuggestion: settings.shortcuts.fullAcceptance.isDoubleTap,
-            tabLeavesSingleLineFields: settings.shortcuts.tabLeavesSingleLineFields,
-            fullAcceptanceOverrideBundleIdentifiers: PerAppShortcutOverride.bundleIdentifiersOverridingFullAcceptance(
-                in: settings.shortcuts.perAppOverrides
-            )
+            tabLeavesSingleLineFields: settings.shortcuts.tabLeavesSingleLineFields
         )
     }
 
@@ -563,108 +431,6 @@ final class SuggestionSettingsModel: ObservableObject {
         .eraseToAnyPublisher()
     }
 
-    func setPowerBasedModelSwitchingEnabled(_ enabled: Bool) {
-        guard isPowerBasedModelSwitchingEnabled != enabled else {
-            return
-        }
-
-        isPowerBasedModelSwitchingEnabled = enabled
-        store.savePowerBasedModelSwitchingEnabled(enabled)
-    }
-
-    // MARK: - Power profiles
-
-    /// The profile applied on one power source, assembled from its three stored fields.
-    func powerProfile(for source: PowerSource) -> PowerProfile {
-        switch source {
-        case .battery:
-            return PowerProfile(
-                engine: batteryEngine,
-                modelFilename: batteryModelFilename,
-                endpointModelName: batteryEndpointModelName
-            )
-        case .pluggedIn:
-            return PowerProfile(
-                engine: pluggedInEngine,
-                modelFilename: pluggedInModelFilename,
-                endpointModelName: pluggedInEndpointModelName
-            )
-        }
-    }
-
-    /// Stores the engine first and then the model that engine uses. The other engine's model is
-    /// left as it was, so it is still there if the source switches back.
-    func setPowerProfile(_ profile: PowerProfile, for source: PowerSource) {
-        setPowerProfileEngine(profile.engine, for: source)
-        if case .llama(let filename) = profile {
-            setPowerProfileModelFilename(filename, for: source)
-        }
-        if case .openAICompatible(let modelName) = profile {
-            setPowerProfileEndpointModelName(modelName, for: source)
-        }
-    }
-
-    func setPowerProfileEngine(_ engine: SuggestionEngineKind, for source: PowerSource) {
-        switch source {
-        case .battery:
-            setPowerProfileField(\.batteryEngine, to: engine) { store.saveBatteryEngine($0) }
-        case .pluggedIn:
-            setPowerProfileField(\.pluggedInEngine, to: engine) { store.savePluggedInEngine($0) }
-        }
-    }
-
-    func setPowerProfileModelFilename(_ filename: String, for source: PowerSource) {
-        switch source {
-        case .battery:
-            setPowerProfileField(\.batteryModelFilename, to: filename) { store.saveBatteryModelFilename($0) }
-        case .pluggedIn:
-            setPowerProfileField(\.pluggedInModelFilename, to: filename) { store.savePluggedInModelFilename($0) }
-        }
-    }
-
-    func setPowerProfileEndpointModelName(_ modelName: String, for source: PowerSource) {
-        switch source {
-        case .battery:
-            setPowerProfileField(\.batteryEndpointModelName, to: modelName) { store.saveBatteryEndpointModelName($0) }
-        case .pluggedIn:
-            setPowerProfileField(\.pluggedInEndpointModelName, to: modelName) { store.savePluggedInEndpointModelName($0) }
-        }
-    }
-
-    /// Publishes and persists one stored profile field, skipping a write that would not change it
-    /// so observers of the per-source fields are not woken by a no-op.
-    private func setPowerProfileField<Value: Equatable>(
-        _ field: ReferenceWritableKeyPath<SuggestionSettingsModel, Value>,
-        to value: Value,
-        save: (Value) -> Void
-    ) {
-        guard self[keyPath: field] != value else {
-            return
-        }
-
-        self[keyPath: field] = value
-        save(value)
-    }
-
-    /// Seeds each per-power-source profile from the active engine + model the first time the feature
-    /// is configured, so the pickers default to something valid instead of an empty selection. Only
-    /// an unconfigured profile is seeded, so an explicit Apple Intelligence or model choice is never
-    /// overwritten on a later appearance.
-    func initializePowerProfiles(
-        currentEngine: SuggestionEngineKind,
-        currentModelFilename: String?,
-        currentEndpointModelName: String? = nil
-    ) {
-        for source in PowerSource.allCases where powerProfile(for: source).isUnconfigured {
-            setPowerProfileEngine(currentEngine, for: source)
-            if currentEngine == .llamaOpenSource, let currentModelFilename {
-                setPowerProfileModelFilename(currentModelFilename, for: source)
-            } else if currentEngine == .openAICompatible, let currentEndpointModelName {
-                setPowerProfileEndpointModelName(currentEndpointModelName, for: source)
-            }
-        }
-    }
-
     /// Clamped to `SuggestionLength.tokenLimits`.
     func setSuggestionTokenLimit(_ tokenLimit: Int) {
         let clamped = SuggestionLength(tokenLimit: tokenLimit).tokenLimit
@@ -700,45 +466,6 @@ final class SuggestionSettingsModel: ObservableObject {
 
         suppressCompletionsOnTypo = enabled
         store.saveSuppressCompletionsOnTypo(enabled)
-    }
-
-    func setOfferTypoCorrections(_ enabled: Bool) {
-        guard offerTypoCorrections != enabled else {
-            return
-        }
-
-        offerTypoCorrections = enabled
-        store.saveOfferTypoCorrections(enabled)
-    }
-
-    func setSpellingDictionary(_ language: SpellingDictionaryLanguage, enabled: Bool) {
-        var selected = Set(enabledSpellingDictionaryCodes)
-        if enabled {
-            selected.insert(language.rawValue)
-        } else {
-            selected.remove(language.rawValue)
-        }
-
-        let normalized = SpellingDictionaryCatalog.normalize(Array(selected))
-        guard enabledSpellingDictionaryCodes != normalized else {
-            return
-        }
-
-        enabledSpellingDictionaryCodes = normalized
-        store.saveEnabledSpellingDictionaryCodes(normalized)
-    }
-
-    func isSpellingDictionaryEnabled(_ language: SpellingDictionaryLanguage) -> Bool {
-        enabledSpellingDictionaryCodes.contains(language.rawValue)
-    }
-
-    func setAutomaticallyFixTypos(_ enabled: Bool) {
-        guard automaticallyFixTypos != enabled else {
-            return
-        }
-
-        automaticallyFixTypos = enabled
-        store.saveAutomaticallyFixTypos(enabled)
     }
 
     func setDebugRecordingEnabled(_ enabled: Bool) {
@@ -789,42 +516,6 @@ final class SuggestionSettingsModel: ObservableObject {
         guard suggestWithinWords != enabled else { return }
         suggestWithinWords = enabled
         store.saveSuggestWithinWords(enabled)
-    }
-
-    func setEmojiPickerEnabled(_ enabled: Bool) {
-        guard isEmojiPickerEnabled != enabled else {
-            return
-        }
-        isEmojiPickerEnabled = enabled
-        store.saveEmojiPickerEnabled(enabled)
-    }
-
-    func setMacroExpansionEnabled(_ enabled: Bool) {
-        guard isMacroExpansionEnabled != enabled else {
-            return
-        }
-        isMacroExpansionEnabled = enabled
-        store.saveMacroExpansionEnabled(enabled)
-    }
-
-    func setPreferredEmojiSkinTone(_ tone: EmojiSkinTone) {
-        guard preferredEmojiSkinTone != tone else { return }
-        preferredEmojiSkinTone = tone
-        store.savePreferredEmojiSkinTone(tone)
-    }
-
-    func setPreferredEmojiGender(_ gender: EmojiGender) {
-        guard preferredEmojiGender != gender else { return }
-        preferredEmojiGender = gender
-        store.savePreferredEmojiGender(gender)
-    }
-
-    /// Live snapshot the emoji picker's variant resolver reads at match time.
-    var emojiVariantPreferences: EmojiVariantPreferences {
-        EmojiVariantPreferences(
-            skinTone: preferredEmojiSkinTone,
-            gender: preferredEmojiGender
-        )
     }
 
     func setTabLeavesSingleLineFields(_ enabled: Bool) {
@@ -894,19 +585,6 @@ final class SuggestionSettingsModel: ObservableObject {
         acceptanceShortcuts.acceptEntireSuggestionDisplayLabel
     }
 
-    /// What accepts the whole suggestion in one app when it inherits the global shortcut. The
-    /// double tap is a double press of that app's own Accept Word key, so a per-app Accept Word
-    /// override changes it too, and disabling Accept Word there leaves no double tap at all.
-    func inheritedFullAcceptanceDisplayLabel(forBundleIdentifier bundleIdentifier: String?) -> String {
-        let fullAccept = resolvedFullAcceptBinding(forBundleIdentifier: bundleIdentifier)
-        guard fullAcceptanceShortcut.isDoubleTap, !fullAccept.isBound else {
-            return fullAccept.label
-        }
-        let accept = resolvedAcceptBinding(forBundleIdentifier: bundleIdentifier)
-        guard accept.isBound else { return fullAccept.label }
-        return "\(accept.label) \(accept.label)"
-    }
-
     /// Whether any shortcut accepts the whole suggestion, so views can offer Clear.
     var hasFullAcceptanceShortcut: Bool {
         acceptanceShortcuts.hasAcceptEntireSuggestionShortcut
@@ -923,56 +601,10 @@ final class SuggestionSettingsModel: ObservableObject {
         acceptanceShortcuts.doubleTapRecordingKey
     }
 
-    func setAddSpaceAfterAccept(_ enabled: Bool) {
-        guard addSpaceAfterAccept != enabled else {
-            return
-        }
-        addSpaceAfterAccept = enabled
-        store.saveAddSpaceAfterAccept(enabled)
-    }
-
-    func setPredictAheadWhileTyping(_ enabled: Bool) {
-        guard predictAheadWhileTyping != enabled else { return }
-        predictAheadWhileTyping = enabled
-        store.savePredictAheadWhileTyping(enabled)
-    }
-
     func setShowsNextWordOnlyWhileTyping(_ enabled: Bool) {
         guard showsNextWordOnlyWhileTyping != enabled else { return }
         showsNextWordOnlyWhileTyping = enabled
         store.saveShowsNextWordOnlyWhileTyping(enabled)
-    }
-
-    func setStreamSuggestionsWhileGenerating(_ enabled: Bool) {
-        guard streamSuggestionsWhileGenerating != enabled else {
-            return
-        }
-        streamSuggestionsWhileGenerating = enabled
-        store.saveStreamSuggestionsWhileGenerating(enabled)
-    }
-
-    func setFadeInSuggestions(_ enabled: Bool) {
-        guard fadeInSuggestions != enabled else {
-            return
-        }
-        fadeInSuggestions = enabled
-        store.saveFadeInSuggestions(enabled)
-    }
-
-    func setGhostTextBold(_ enabled: Bool) {
-        guard isGhostTextBold != enabled else {
-            return
-        }
-        isGhostTextBold = enabled
-        store.saveGhostTextBold(enabled)
-    }
-
-    func setGhostTextItalic(_ enabled: Bool) {
-        guard isGhostTextItalic != enabled else {
-            return
-        }
-        isGhostTextItalic = enabled
-        store.saveGhostTextItalic(enabled)
     }
 
     func setTabAcceptSparks(_ enabled: Bool) {
@@ -981,23 +613,6 @@ final class SuggestionSettingsModel: ObservableObject {
         }
         showsTabAcceptSparks = enabled
         store.saveTabAcceptSparks(enabled)
-    }
-
-    func setFadeInDurationSeconds(_ seconds: Double) {
-        let clamped = SuggestionSettingsStore.clampedFadeInDuration(seconds)
-        guard fadeInDurationSeconds != clamped else {
-            return
-        }
-        fadeInDurationSeconds = clamped
-        store.saveFadeInDurationSeconds(clamped)
-    }
-
-    func setAcceptanceGranularity(_ granularity: AcceptanceGranularity) {
-        guard acceptanceGranularity != granularity else {
-            return
-        }
-        acceptanceGranularity = granularity
-        store.saveAcceptanceGranularity(granularity)
     }
 
     func setGloballyEnabled(_ enabled: Bool) {
@@ -1154,35 +769,17 @@ final class SuggestionSettingsModel: ObservableObject {
         store.saveShowAcceptanceHint(show)
     }
 
-    /// Returns the focused app's effective word-accept label, falling back to full accept when needed.
-    func acceptanceHintLabel(forBundleIdentifier bundleIdentifier: String?) -> String? {
+    /// The key the ghost's hint shows: Accept Word, else the one-press Accept Entire Suggestion
+    /// key, else nothing (also when the hint is turned off).
+    var acceptanceHintLabel: String? {
         guard showAcceptanceHint else {
             return nil
         }
-
-        let accept = resolvedAcceptBinding(forBundleIdentifier: bundleIdentifier)
-        if accept.isBound {
-            return accept.label
+        if acceptanceBinding.isBound {
+            return acceptanceBinding.label
         }
-        let fullAccept = resolvedFullAcceptBinding(forBundleIdentifier: bundleIdentifier)
-        if fullAccept.isBound {
-            return fullAccept.label
-        }
-        return nil
-    }
-
-    var acceptanceHintLabel: String? {
-        acceptanceHintLabel(forBundleIdentifier: nil)
-    }
-
-    /// Inline commands require word accept, independent of the ghost-text hint preference.
-    func emojiPickerAcceptKeyLabel(forBundleIdentifier bundleIdentifier: String?) -> String? {
-        let accept = resolvedAcceptBinding(forBundleIdentifier: bundleIdentifier)
-        return accept.isBound ? accept.label : nil
-    }
-
-    var emojiPickerAcceptKeyLabel: String? {
-        emojiPickerAcceptKeyLabel(forBundleIdentifier: nil)
+        let fullAccept = fullAcceptanceShortcut.keyBinding
+        return fullAccept.isBound ? fullAccept.label : nil
     }
 
     func setCustomSuggestionTextColorHex(_ hex: String?) {
@@ -1214,30 +811,6 @@ final class SuggestionSettingsModel: ObservableObject {
         store.saveUserName(name)
     }
 
-    /// All rule mutations funnel through here so storage stays normalized (trimmed, deduped, capped).
-    func setRules(_ rules: [String]) {
-        let normalized = CustomRulesCatalog.normalize(rules)
-        guard customRules != normalized else {
-            return
-        }
-
-        customRules = normalized
-        store.saveCustomRules(normalized)
-    }
-
-    func addRule(_ rule: String) {
-        setRules(customRules + [rule])
-    }
-
-    func removeRule(_ rule: String) {
-        setRules(customRules.filter { $0 != rule })
-    }
-
-    /// Restores `CustomRulesCatalog.defaultRules`, which is empty because rules are opt-in.
-    func resetRules() {
-        setRules(CustomRulesCatalog.defaultRules)
-    }
-
     /// All extended-context mutations funnel through here so storage stays bounded: the body is
     /// hard-capped at `maximumExtendedContextCharacters` so a runaway paste cannot blow out the
     /// model's context window on every subsequent request. Whitespace is deliberately not trimmed,
@@ -1253,7 +826,7 @@ final class SuggestionSettingsModel: ObservableObject {
     }
 
     /// All language mutations funnel through here so storage stays normalized (trimmed, deduped,
-    /// capped), mirroring `setRules`.
+    /// capped).
     func setLanguages(_ languages: [String]) {
         let normalized = LanguageCatalog.normalize(languages)
         guard responseLanguages != normalized else {
@@ -1318,144 +891,6 @@ final class SuggestionSettingsModel: ObservableObject {
         store.saveGlobalToggleKey(binding)
     }
 
-    // MARK: - Per-app shortcut overrides
-
-    /// Adds a tracked app without pinning either action away from future global changes.
-    func addPerAppShortcutApp(bundleIdentifier: String, displayName: String) {
-        guard let override = perAppOverrideForMutation(
-            bundleIdentifier: bundleIdentifier,
-            displayName: displayName
-        ) else { return }
-        upsertPerAppOverride(override)
-    }
-
-    func setPerAppAcceptKey(
-        bundleIdentifier: String,
-        displayName: String,
-        keyCode: CGKeyCode,
-        modifiers: ShortcutModifierMask,
-        label: String
-    ) {
-        setPerAppBinding(
-            \.acceptance,
-            to: SuggestionShortcutBindingSettings(recordedKeyCode: keyCode, modifiers: modifiers, label: label),
-            bundleIdentifier: bundleIdentifier,
-            displayName: displayName
-        )
-    }
-
-    func clearPerAppAcceptKey(bundleIdentifier: String) {
-        clearPerAppBinding(\.acceptance, bundleIdentifier: bundleIdentifier)
-    }
-
-    func setPerAppFullAcceptKey(
-        bundleIdentifier: String,
-        displayName: String,
-        keyCode: CGKeyCode,
-        modifiers: ShortcutModifierMask,
-        label: String
-    ) {
-        setPerAppBinding(
-            \.fullAcceptance,
-            to: SuggestionShortcutBindingSettings(recordedKeyCode: keyCode, modifiers: modifiers, label: label),
-            bundleIdentifier: bundleIdentifier,
-            displayName: displayName
-        )
-    }
-
-    func clearPerAppFullAcceptKey(bundleIdentifier: String) {
-        clearPerAppBinding(\.fullAcceptance, bundleIdentifier: bundleIdentifier)
-    }
-
-    private typealias PerAppBindingSlot = WritableKeyPath<PerAppShortcutOverride, SuggestionShortcutBindingSettings?>
-
-    /// Pins one action for one app, tracking the app first if it is not tracked yet. An unbound
-    /// binding is an explicit "no key here" and differs from clearing the slot, which inherits.
-    private func setPerAppBinding(
-        _ slot: PerAppBindingSlot,
-        to binding: SuggestionShortcutBindingSettings,
-        bundleIdentifier: String,
-        displayName: String
-    ) {
-        guard var override = perAppOverrideForMutation(
-            bundleIdentifier: bundleIdentifier,
-            displayName: displayName
-        ) else { return }
-        override[keyPath: slot] = binding
-        upsertPerAppOverride(override)
-    }
-
-    /// Returns one action to inheriting the global shortcut. Does nothing for an untracked app.
-    private func clearPerAppBinding(_ slot: PerAppBindingSlot, bundleIdentifier: String) {
-        guard let normalizedBundleIdentifier = SuggestionSettingsStore.normalizedBundleIdentifier(bundleIdentifier),
-              var override = existingPerAppOverride(bundleIdentifier: normalizedBundleIdentifier) else {
-            return
-        }
-        override[keyPath: slot] = nil
-        upsertPerAppOverride(override)
-    }
-
-    func removePerAppOverride(bundleIdentifier: String) {
-        guard let normalizedBundleIdentifier = SuggestionSettingsStore.normalizedBundleIdentifier(bundleIdentifier) else {
-            return
-        }
-        let updated = perAppShortcutOverrides.filter { $0.bundleIdentifier != normalizedBundleIdentifier }
-        guard perAppShortcutOverrides != updated else { return }
-        perAppShortcutOverrides = updated
-        store.savePerAppShortcutOverrides(updated)
-    }
-
-    private func existingPerAppOverride(bundleIdentifier: String) -> PerAppShortcutOverride? {
-        perAppShortcutOverrides.first { $0.bundleIdentifier == bundleIdentifier }
-    }
-
-    private func perAppOverrideForMutation(
-        bundleIdentifier: String,
-        displayName: String
-    ) -> PerAppShortcutOverride? {
-        guard let normalizedBundleIdentifier = SuggestionSettingsStore.normalizedBundleIdentifier(bundleIdentifier) else {
-            return nil
-        }
-        let normalizedDisplayName = SuggestionSettingsStore.normalizedDisplayName(
-            displayName,
-            fallbackBundleIdentifier: normalizedBundleIdentifier
-        )
-        var override = existingPerAppOverride(bundleIdentifier: normalizedBundleIdentifier)
-            ?? PerAppShortcutOverride(bundleIdentifier: normalizedBundleIdentifier, displayName: normalizedDisplayName)
-        override.displayName = normalizedDisplayName
-        return override
-    }
-
-    /// Inherited-only rows remain until the user removes the tracked app explicitly.
-    private func upsertPerAppOverride(_ override: PerAppShortcutOverride) {
-        let updated = SuggestionSettingsStore.upserting(override, into: perAppShortcutOverrides)
-        guard perAppShortcutOverrides != updated else { return }
-        perAppShortcutOverrides = updated
-        store.savePerAppShortcutOverrides(updated)
-    }
-
-    func resolvedAcceptBinding(forBundleIdentifier bundleIdentifier: String?) -> ShortcutResolver.ResolvedBinding {
-        ShortcutResolver.acceptBinding(
-            frontmostBundleIdentifier: bundleIdentifier,
-            overrides: perAppShortcutOverrides,
-            globalKeyCode: acceptanceKeyCode,
-            globalModifiers: acceptanceKeyModifiers,
-            globalLabel: acceptanceKeyLabel
-        )
-    }
-
-    func resolvedFullAcceptBinding(
-        forBundleIdentifier bundleIdentifier: String?
-    ) -> ShortcutResolver.ResolvedBinding {
-        ShortcutResolver.fullAcceptBinding(
-            frontmostBundleIdentifier: bundleIdentifier,
-            overrides: perAppShortcutOverrides,
-            globalKeyCode: fullAcceptanceKeyCode,
-            globalModifiers: fullAcceptanceKeyModifiers,
-            globalLabel: fullAcceptanceKeyLabel
-        )
-    }
-
     // All stored state is thread-safe to release (Combine subjects, the value-typed store). The
     // nonisolated deinit prevents Swift from scheduling the teardown through the
     // back-deployment main-actor executor shim, which has a StopLookupScope bug on macOS 26.
@@ -1495,36 +930,6 @@ final class SuggestionSettingsModel: ObservableObject {
         return nil
     }
 
-    /// Checks the same app's effective accept bindings plus the app-spanning global toggle.
-    func conflictingPerAppShortcutName(
-        forBundleIdentifier bundleIdentifier: String,
-        keyCode: CGKeyCode,
-        modifiers: ShortcutModifierMask,
-        excluding action: ShortcutAction
-    ) -> String? {
-        guard keyCode != SuggestionSettingsStore.disabledKeyCode else { return nil }
-
-        // Resolve inherited bindings too; an override can collide with the other action's global key.
-        if action != .acceptWord {
-            let accept = resolvedAcceptBinding(forBundleIdentifier: bundleIdentifier)
-            if accept.keyCode == keyCode, accept.modifiers == modifiers {
-                return ShortcutAction.acceptWord.displayName
-            }
-        }
-        if action != .acceptEntireSuggestion {
-            let fullAccept = resolvedFullAcceptBinding(forBundleIdentifier: bundleIdentifier)
-            if fullAccept.keyCode == keyCode, fullAccept.modifiers == modifiers {
-                return ShortcutAction.acceptEntireSuggestion.displayName
-            }
-        }
-
-        // The global toggle tap would consume a matching per-app accept key first.
-        if globalToggleBinding.matches(keyCode: keyCode, modifiers: modifiers) {
-            return ShortcutAction.toggleTabby.displayName
-        }
-        return nil
-    }
-
     private func shortcutBinding(for action: ShortcutAction) -> SuggestionShortcutBindingSettings {
         switch action {
         case .acceptWord:
@@ -1550,46 +955,23 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 $selectedEngine,
                 $suggestionTokenLimit
             ),
-            // The three typo settings share one inner publisher so this slot stays within
-            // Combine's four-upstream cap while carrying the full correction policy.
-            Publishers.CombineLatest3(
-                $isFastModeEnabled,
-                $mirrorPreference,
-                Publishers.CombineLatest3(
-                    $suppressCompletionsOnTypo,
-                    $offerTypoCorrections,
-                    $automaticallyFixTypos
-                )
-            ),
-            // Profile and language policy travel together because both affect a request/correction
-            // without changing presentation or timing.
-            Publishers.CombineLatest4(
-                $userName,
-                $customRules,
-                $responseLanguages,
-                $enabledSpellingDictionaryCodes
-            ),
-            // Acceptance and prediction toggles share one slot within Combine's four-input cap.
+            Publishers.CombineLatest3($isFastModeEnabled, $mirrorPreference, $suppressCompletionsOnTypo),
+            // Profile and language policy travel together because both affect a request without
+            // changing presentation or timing.
+            Publishers.CombineLatest($userName, $responseLanguages),
             Publishers.CombineLatest4(
                 $debounceMilliseconds,
                 $focusPollIntervalMilliseconds,
                 // Typing choices travel together so the subscriber receives the incoming
                 // @Published value, rather than re-reading the model before its setter completes.
                 Publishers.CombineLatest($isMultiLineEnabled, $suggestWithinWords),
-                Publishers.CombineLatest4(
-                    $addSpaceAfterAccept,
-                    $streamSuggestionsWhileGenerating,
-                    $predictAheadWhileTyping,
-                    $showsNextWordOnlyWhileTyping
-                )
+                $showsNextWordOnlyWhileTyping
             )
         )
-        // What a press of an accept key does: how much one press takes, whether a double tap takes
-        // the rest, and which apps keep their own Accept Entire Suggestion binding instead.
-        let acceptance = Publishers.CombineLatest4(
-            $acceptanceGranularity,
+        // What a press of an accept key does: whether a double tap takes the rest, and whether Tab
+        // leaves single-line fields.
+        let acceptance = Publishers.CombineLatest(
             $fullAcceptanceShortcut.map { $0.isDoubleTap },
-            $perAppShortcutOverrides,
             $tabLeavesSingleLineFields
         )
         return Publishers.CombineLatest3(
@@ -1606,14 +988,11 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 let (combinedSettings, contextToggles, profile, timing) = primaryTuple
                 let (globalState, disabledAppRules, engine, tokenLimit) = combinedSettings
                 let (globallyEnabled, pauseState) = globalState
-                let (fastModeEnabled, mirrorPreference, typoToggles) = contextToggles
-                let (suppressOnTypo, offerCorrections, automaticallyFixTypos) = typoToggles
-                let (userName, customRules, responseLanguages, enabledSpellingDictionaryCodes) = profile
-                let (debounce, focusPoll, generationToggles, acceptToggles) = timing
+                let (fastModeEnabled, mirrorPreference, suppressOnTypo) = contextToggles
+                let (userName, responseLanguages) = profile
+                let (debounce, focusPoll, generationToggles, nextWordOnlyWhileTyping) = timing
                 let (multiLine, suggestWithinWords) = generationToggles
-                let (addSpaceAfterAccept, streamWhileGenerating, predictAhead, nextWordOnlyWhileTyping) = acceptToggles
-                let (granularity, doubleTapAcceptsEntireSuggestion, perAppOverrides, tabLeavesSingleLineFields) =
-                    acceptanceTuple
+                let (doubleTapAcceptsEntireSuggestion, tabLeavesSingleLineFields) = acceptanceTuple
                 let (extendedContext, suggestInIntegratedTerminals, surfaceContextEnabled, lowPowerModeAutoDisableEnabled) =
                     extendedContextTuple
                 return SuggestionSettingsSnapshot(
@@ -1626,28 +1005,18 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                     suggestionTokenLimit: tokenLimit,
                     isSurfaceContextEnabled: surfaceContextEnabled,
                     userName: userName,
-                    customRules: customRules,
                     extendedContext: extendedContext,
                     responseLanguages: responseLanguages,
                     debounceMilliseconds: debounce,
                     focusPollIntervalMilliseconds: focusPoll,
                     isMultiLineEnabled: multiLine,
                     suggestWithinWords: suggestWithinWords,
-                        addSpaceAfterAccept: addSpaceAfterAccept,
-                    streamSuggestionsWhileGenerating: streamWhileGenerating,
-                    predictAheadWhileTyping: predictAhead,
                     showsNextWordOnlyWhileTyping: nextWordOnlyWhileTyping,
                     isFastModeEnabled: fastModeEnabled,
                     mirrorPreference: mirrorPreference,
-                    acceptanceGranularity: granularity,
                     suppressCompletionsOnTypo: suppressOnTypo,
-                    offerTypoCorrections: offerCorrections,
-                    enabledSpellingDictionaryCodes: enabledSpellingDictionaryCodes,
-                    automaticallyFixTypos: automaticallyFixTypos,
                     doubleTapAcceptsEntireSuggestion: doubleTapAcceptsEntireSuggestion,
-                    tabLeavesSingleLineFields: tabLeavesSingleLineFields,
-                    fullAcceptanceOverrideBundleIdentifiers:
-                        PerAppShortcutOverride.bundleIdentifiersOverridingFullAcceptance(in: perAppOverrides)
+                    tabLeavesSingleLineFields: tabLeavesSingleLineFields
                 )
             }
             .removeDuplicates()

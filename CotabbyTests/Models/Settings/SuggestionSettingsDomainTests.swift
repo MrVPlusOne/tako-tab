@@ -42,8 +42,6 @@ final class SuggestionSettingsDomainTests: XCTestCase {
         model.selectEngine(.openAICompatible)
         model.setOpenAICompatibleModelName("domain-model")
         model.setFastModeEnabled(true)
-        model.setOfferTypoCorrections(false)
-        model.setAcceptanceGranularity(.phrase)
         model.setSuggestionTokenLimit(10)
 
         let domains = model.domainSettings
@@ -51,8 +49,6 @@ final class SuggestionSettingsDomainTests: XCTestCase {
         XCTAssertEqual(domains.engine.selectedEngine, model.selectedEngine)
         XCTAssertEqual(domains.engine.openAICompatibleModelName, "domain-model")
         XCTAssertTrue(domains.context.isFastModeEnabled)
-        XCTAssertFalse(domains.correction.offerTypoCorrections)
-        XCTAssertEqual(domains.completion.acceptanceGranularity, model.snapshot.acceptanceGranularity)
         XCTAssertEqual(model.snapshot.selectedEngine, .openAICompatible)
         XCTAssertEqual(domains.completion.suggestionTokenLimit, 10)
         XCTAssertEqual(model.snapshot.suggestionTokenLimit, 10)

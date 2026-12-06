@@ -79,8 +79,7 @@ final class SuggestionInteractionState {
         tokens: [SuggestionToken]? = nil,
         isOpen: Bool = false,
         liveContext: FocusedInputContext,
-        latency: TimeInterval,
-        kind: SuggestionKind = .continuation
+        latency: TimeInterval
     ) -> ActiveSuggestionSession {
         install(ActiveSuggestionSession(
             baseContext: liveContext,
@@ -89,8 +88,7 @@ final class SuggestionInteractionState {
             length: length,
             tokens: tokens,
             isOpen: isOpen,
-            latency: latency,
-            kind: kind
+            latency: latency
         ))
     }
 
@@ -141,7 +139,7 @@ final class SuggestionInteractionState {
     /// True when `session` keeps every word on screen: nothing is shown in its writing session, or
     /// it continues what is. A streamed partial that does not is late or rewritten and is skipped.
     func continuesShownText(_ session: ActiveSuggestionSession) -> Bool {
-        guard let previous = tracked?.session, !previous.kind.isCorrection,
+        guard let previous = tracked?.session,
               session.baseContext.sessionIdentity.continues(previous.baseContext.sessionIdentity) else { return true }
         return shownEnd(of: previous, continuedBy: session) != nil
     }
@@ -171,11 +169,10 @@ final class SuggestionInteractionState {
     }
 
     /// The end of what `previous` shows, counted in `session`'s text, when `session` continues it: the
-    /// same writing session, neither a correction, the caret of `session` within or at the end of the
+    /// same writing session, the caret of `session` within or at the end of the
     /// shown text, and the text after that caret starting with the rest of it. Nil otherwise.
     private func shownEnd(of previous: ActiveSuggestionSession, continuedBy session: ActiveSuggestionSession) -> Int? {
-        guard !previous.kind.isCorrection, !session.kind.isCorrection,
-              session.baseContext.sessionIdentity.continues(previous.baseContext.sessionIdentity) else { return nil }
+        guard session.baseContext.sessionIdentity.continues(previous.baseContext.sessionIdentity) else { return nil }
         let shown = previous.baseContext.precedingText + previous.fullText.prefix(previous.shownEnd)
         let anchor = session.baseContext.precedingText
         guard shown.hasPrefix(anchor), (anchor + session.fullText).hasPrefix(shown) else { return nil }
@@ -220,9 +217,8 @@ final class SuggestionInteractionState {
     /// The returned value gives the coordinator the exact chunk to insert and the context it should
     /// use for diagnostics and overlay updates.
     ///
-    /// `granularity` selects between word-by-word and phrase-by-phrase acceptance. Whole-
-    /// suggestion acceptance is the dedicated full-accept key's responsibility and is routed
-    /// through `prepareFullAcceptance`, so the granularity enum has no case for it here.
+    /// One press takes the next word (`SuggestionUnits.next`); the whole suggestion is
+    /// `prepareFullAcceptance`'s.
     ///
     /// `heldPresentationText` is the overlay controller's not-yet-painted presentation, if any
     /// (see `SuggestionSessionReconciler.overlayAllowsAcceptance`). Defaulted so callers that have
@@ -230,8 +226,7 @@ final class SuggestionInteractionState {
     func prepareAcceptance(
         from snapshot: FocusedInputSnapshot,
         overlayState: OverlayState,
-        heldPresentationText: String? = nil,
-        granularity: AcceptanceGranularity
+        heldPresentationText: String? = nil
     ) -> SuggestionAcceptancePreparation {
         prepare(
             from: snapshot,
@@ -239,12 +234,7 @@ final class SuggestionInteractionState {
             heldPresentationText: heldPresentationText,
             emptyChunkReason: "Key passed through because no remaining suggestion chunk was available."
         ) { session in
-            switch granularity {
-            case .word:
-                return SuggestionUnits.next(in: session.remainingText)
-            case .phrase:
-                return SuggestionUnits.nextPhrase(in: session.remainingText)
-            }
+            SuggestionUnits.next(in: session.remainingText)
         }
     }
 

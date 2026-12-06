@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A list of short strings edited as removable chips, with a free-text field and a palette of
-/// suggestions to tap. `CustomRulesEditor` and `LanguageTagsEditor` are thin wrappers that supply
-/// the catalog and the settings-model calls, so both editors type, commit and reset the same way.
+/// suggestions to tap. `LanguageTagsEditor` is a thin wrapper that supplies the catalog and the
+/// settings-model calls.
 ///
 /// The editor only gathers input. Trimming, de-duplication and the cap are applied by the model
 /// setters the callbacks route to, which is why `onAdd` receives the raw typed text.

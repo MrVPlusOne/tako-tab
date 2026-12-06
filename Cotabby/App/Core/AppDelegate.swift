@@ -23,9 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let permissionGuidanceController: PermissionGuidanceController
     let suggestionSettings: SuggestionSettingsModel
     let foundationModelAvailabilityService: FoundationModelAvailabilityService
-    let powerSourceMonitor: PowerSourceMonitor
     let suggestionCoordinator: SuggestionCoordinator
-    let inlineCommandCoordinator: InlineCommandCoordinator
     let welcomeCoordinator: WelcomeCoordinator
     let settingsCoordinator: SettingsCoordinator
     let completionLogWindowCoordinator: CompletionLogWindowCoordinator
@@ -58,9 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permissionGuidanceController = environment.permissionGuidanceController
         suggestionSettings = environment.suggestionSettings
         foundationModelAvailabilityService = environment.foundationModelAvailabilityService
-        powerSourceMonitor = environment.powerSourceMonitor
         suggestionCoordinator = environment.suggestionCoordinator
-        inlineCommandCoordinator = environment.inlineCommandCoordinator
         welcomeCoordinator = environment.welcomeCoordinator
         settingsCoordinator = environment.settingsCoordinator
         qualityMetricsStore = environment.qualityMetricsStore
@@ -189,7 +185,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inputMonitor.start()
         appUpdateManager.start()
         suggestionCoordinator.start()
-        inlineCommandCoordinator.start()
         welcomeCoordinator.presentIfNeeded()
         welcomeCoordinator.presentPermissionReminderIfNeeded()
         InlinePredictionNudge.recordStartIfNeeded()
@@ -297,7 +292,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         suggestionCoordinator.stop()
         // Write the field being typed in now; the debounced background save may not have run yet.
         environment.typingHistoryStore.flush()
-        inlineCommandCoordinator.stop()
         inputMonitor.stop()
         focusModel.stop()
 

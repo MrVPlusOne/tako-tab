@@ -26,29 +26,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
     }
 
-    /// @Published sends before the facade setter returns. Observing the emitted snapshot catches
-    /// accidentally reading the old property value instead of carrying the publisher's input.
-    func test_predictAheadDefaultsOnAndPublishesPersistsAndResetsTheLiveChoice() {
-        let model = makeModel()
-        var values: [Bool] = []
-        let subscription = model.snapshotPublisher.sink { values.append($0.predictAheadWhileTyping) }
-        defer { subscription.cancel() }
-        XCTAssertTrue(model.predictAheadWhileTyping)
-        XCTAssertEqual(values, [true])
-
-        model.setPredictAheadWhileTyping(false)
-        model.setPredictAheadWhileTyping(false)
-        XCTAssertEqual(values, [true, false])
-        XCTAssertFalse(model.domainSettings.completion.predictAheadWhileTyping)
-        XCTAssertFalse(model.snapshot.predictAheadWhileTyping)
-        XCTAssertFalse(makeModel().predictAheadWhileTyping)
-
-        model.resetToDefaults()
-        XCTAssertEqual(values.last, true)
-        XCTAssertTrue(model.predictAheadWhileTyping)
-        XCTAssertTrue(makeModel().predictAheadWhileTyping)
-    }
-
     // MARK: - Setter persistence round-trip
 
     func test_debugOverlaysDefaultOffPublishPersistAndResetWithoutChangingInference() {
@@ -87,21 +64,12 @@ final class SuggestionSettingsModelTests: XCTestCase {
             model.setSuggestionTokenLimit(20)
             model.setFastModeEnabled(true)
             model.setSuppressCompletionsOnTypo(true)
-            model.setOfferTypoCorrections(true)
-            model.setAutomaticallyFixTypos(true)
             model.setDebugRecordingEnabled(true)
             model.setLowPowerModeAutoDisableEnabled(false)
             model.setMenuBarIconVisible(false)
             model.setMirrorPreference(.alwaysMirror)
             model.setMultiLineEnabled(true)
             model.setSuggestWithinWords(false)
-            model.setEmojiPickerEnabled(false)
-            model.setMacroExpansionEnabled(false)
-            model.setPreferredEmojiSkinTone(.mediumDark)
-            model.setPreferredEmojiGender(.female)
-            model.setFadeInSuggestions(false)
-            model.setFadeInDurationSeconds(SuggestionSettingsStore.maximumFadeInDuration)
-            model.setAcceptanceGranularity(.phrase)
             model.setSuggestInIntegratedTerminals(true)
             model.setShowIndicator(false)
             model.setShowAcceptanceHint(false)
@@ -110,13 +78,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
             // Mid-range values: a load path that re-clamped to a bound would fail the reload below.
             model.setGhostTextOpacity(0.5)
             model.setCustomSuggestionTextColorHex("#a1b2c3")
-            model.setPowerBasedModelSwitchingEnabled(true)
-            model.setPowerProfileEngine(.appleIntelligence, for: .battery)
-            model.setPowerProfileModelFilename("small.gguf", for: .battery)
-            model.setPowerProfileEndpointModelName("small-endpoint", for: .battery)
-            model.setPowerProfileEngine(.llamaOpenSource, for: .pluggedIn)
-            model.setPowerProfileModelFilename("big.gguf", for: .pluggedIn)
-            model.setPowerProfileEndpointModelName("big-endpoint", for: .pluggedIn)
         }
 
         let reloaded = makeModel()
@@ -129,21 +90,12 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(reloaded.suggestionTokenLimit, 20)
         XCTAssertTrue(reloaded.isFastModeEnabled)
         XCTAssertTrue(reloaded.suppressCompletionsOnTypo)
-        XCTAssertTrue(reloaded.offerTypoCorrections)
-        XCTAssertTrue(reloaded.automaticallyFixTypos)
         XCTAssertTrue(reloaded.isDebugRecordingEnabled)
         XCTAssertFalse(reloaded.isLowPowerModeAutoDisableEnabled)
         XCTAssertFalse(reloaded.isMenuBarIconVisible)
         XCTAssertEqual(reloaded.mirrorPreference, .alwaysMirror)
         XCTAssertTrue(reloaded.isMultiLineEnabled)
         XCTAssertFalse(reloaded.suggestWithinWords)
-        XCTAssertFalse(reloaded.isEmojiPickerEnabled)
-        XCTAssertFalse(reloaded.isMacroExpansionEnabled)
-        XCTAssertEqual(reloaded.preferredEmojiSkinTone, .mediumDark)
-        XCTAssertEqual(reloaded.preferredEmojiGender, .female)
-        XCTAssertFalse(reloaded.fadeInSuggestions)
-        XCTAssertEqual(reloaded.fadeInDurationSeconds, SuggestionSettingsStore.maximumFadeInDuration, accuracy: 0.0001)
-        XCTAssertEqual(reloaded.acceptanceGranularity, .phrase)
         XCTAssertTrue(reloaded.suggestInIntegratedTerminals)
         XCTAssertFalse(reloaded.showIndicator)
         XCTAssertFalse(reloaded.showAcceptanceHint)
@@ -151,13 +103,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(reloaded.extendedContext, "Glossary: cotabby means tea whisk")
         XCTAssertEqual(reloaded.ghostTextOpacity, 0.5)
         XCTAssertEqual(reloaded.customSuggestionTextColorHex, "A1B2C3")
-        XCTAssertTrue(reloaded.isPowerBasedModelSwitchingEnabled)
-        XCTAssertEqual(reloaded.batteryEngine, .appleIntelligence)
-        XCTAssertEqual(reloaded.batteryModelFilename, "small.gguf")
-        XCTAssertEqual(reloaded.batteryEndpointModelName, "small-endpoint")
-        XCTAssertEqual(reloaded.pluggedInEngine, .llamaOpenSource)
-        XCTAssertEqual(reloaded.pluggedInModelFilename, "big.gguf")
-        XCTAssertEqual(reloaded.pluggedInEndpointModelName, "big-endpoint")
     }
 
     // MARK: - Reset to defaults
@@ -173,8 +118,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         seed.saveDebounceMilliseconds(15)
         seed.saveFocusPollIntervalMilliseconds(30)
         seed.saveResponseLanguages(["French"])
-        seed.saveCustomRules(["Be terse"])
-        seed.saveEnabledSpellingDictionaryCodes([])
         seed.saveDisabledAppRules(
             [DisabledApplicationRule(bundleIdentifier: "com.example.app", displayName: "Example")]
         )
@@ -191,21 +134,11 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setSurfaceContextEnabled(false)
         model.setFastModeEnabled(true)
         model.setSuppressCompletionsOnTypo(false)
-        model.setOfferTypoCorrections(false)
-        model.setAutomaticallyFixTypos(true)
         model.setDebugRecordingEnabled(true)
         model.setLowPowerModeAutoDisableEnabled(false)
         model.setMirrorPreference(.alwaysMirror)
         model.setMultiLineEnabled(true)
         model.setSuggestWithinWords(false)
-        model.setEmojiPickerEnabled(false)
-        model.setMacroExpansionEnabled(false)
-        model.setPreferredEmojiSkinTone(.mediumDark)
-        model.setPreferredEmojiGender(.female)
-        model.setAddSpaceAfterAccept(true)
-        model.setStreamSuggestionsWhileGenerating(true)
-        model.setPredictAheadWhileTyping(false)
-        model.setAcceptanceGranularity(.phrase)
         model.setSuggestInIntegratedTerminals(true)
         model.setShowIndicator(false)
         model.setShowAcceptanceHint(false)
@@ -213,13 +146,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setExtendedContext("Glossary: cotabby means tea whisk")
         model.setGhostTextOpacity(SuggestionSettingsStore.minimumGhostTextOpacity)
         model.setCustomSuggestionTextColorHex("#a1b2c3")
-        model.setPowerBasedModelSwitchingEnabled(true)
-        model.setPowerProfileEngine(.appleIntelligence, for: .battery)
-        model.setPowerProfileModelFilename("small.gguf", for: .battery)
-        model.setPowerProfileEndpointModelName("small-endpoint", for: .battery)
-        model.setPowerProfileEngine(.appleIntelligence, for: .pluggedIn)
-        model.setPowerProfileModelFilename("big.gguf", for: .pluggedIn)
-        model.setPowerProfileEndpointModelName("big-endpoint", for: .pluggedIn)
 
         model.resetToDefaults()
 
@@ -236,21 +162,11 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.isSurfaceContextEnabled, pristine.isSurfaceContextEnabled)
         XCTAssertEqual(model.isFastModeEnabled, pristine.isFastModeEnabled)
         XCTAssertEqual(model.suppressCompletionsOnTypo, pristine.suppressCompletionsOnTypo)
-        XCTAssertEqual(model.offerTypoCorrections, pristine.offerTypoCorrections)
-        XCTAssertEqual(model.automaticallyFixTypos, pristine.automaticallyFixTypos)
         XCTAssertEqual(model.isDebugRecordingEnabled, pristine.isDebugRecordingEnabled)
         XCTAssertEqual(model.isLowPowerModeAutoDisableEnabled, pristine.isLowPowerModeAutoDisableEnabled)
         XCTAssertEqual(model.mirrorPreference, pristine.mirrorPreference)
         XCTAssertEqual(model.isMultiLineEnabled, pristine.isMultiLineEnabled)
         XCTAssertEqual(model.suggestWithinWords, pristine.suggestWithinWords)
-        XCTAssertEqual(model.isEmojiPickerEnabled, pristine.isEmojiPickerEnabled)
-        XCTAssertEqual(model.isMacroExpansionEnabled, pristine.isMacroExpansionEnabled)
-        XCTAssertEqual(model.preferredEmojiSkinTone, pristine.preferredEmojiSkinTone)
-        XCTAssertEqual(model.preferredEmojiGender, pristine.preferredEmojiGender)
-        XCTAssertEqual(model.addSpaceAfterAccept, pristine.addSpaceAfterAccept)
-        XCTAssertEqual(model.streamSuggestionsWhileGenerating, pristine.streamSuggestionsWhileGenerating)
-        XCTAssertEqual(model.predictAheadWhileTyping, pristine.predictAheadWhileTyping)
-        XCTAssertEqual(model.acceptanceGranularity, pristine.acceptanceGranularity)
         XCTAssertEqual(model.suggestInIntegratedTerminals, pristine.suggestInIntegratedTerminals)
         XCTAssertEqual(model.showIndicator, pristine.showIndicator)
         XCTAssertEqual(model.showAcceptanceHint, pristine.showAcceptanceHint)
@@ -258,13 +174,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.extendedContext, pristine.extendedContext)
         XCTAssertEqual(model.ghostTextOpacity, pristine.ghostTextOpacity)
         XCTAssertEqual(model.customSuggestionTextColorHex, pristine.customSuggestionTextColorHex)
-        XCTAssertEqual(model.isPowerBasedModelSwitchingEnabled, pristine.isPowerBasedModelSwitchingEnabled)
-        XCTAssertEqual(model.batteryEngine, pristine.batteryEngine)
-        XCTAssertEqual(model.batteryModelFilename, pristine.batteryModelFilename)
-        XCTAssertEqual(model.batteryEndpointModelName, pristine.batteryEndpointModelName)
-        XCTAssertEqual(model.pluggedInEngine, pristine.pluggedInEngine)
-        XCTAssertEqual(model.pluggedInModelFilename, pristine.pluggedInModelFilename)
-        XCTAssertEqual(model.pluggedInEndpointModelName, pristine.pluggedInEndpointModelName)
         // Seeded (no-setter) fields:
         XCTAssertEqual(model.acceptanceKeyCode, pristine.acceptanceKeyCode)
         XCTAssertEqual(model.acceptanceKeyLabel, pristine.acceptanceKeyLabel)
@@ -275,8 +184,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.debounceMilliseconds, pristine.debounceMilliseconds)
         XCTAssertEqual(model.focusPollIntervalMilliseconds, pristine.focusPollIntervalMilliseconds)
         XCTAssertEqual(model.responseLanguages, pristine.responseLanguages)
-        XCTAssertEqual(model.customRules, pristine.customRules)
-        XCTAssertEqual(model.enabledSpellingDictionaryCodes, pristine.enabledSpellingDictionaryCodes)
         XCTAssertEqual(model.disabledAppRules, pristine.disabledAppRules)
 
         // Durable: a fresh model on the same suite reads the defaults the reset persisted.
@@ -288,34 +195,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(reloaded.disabledAppRules, pristine.disabledAppRules)
     }
 
-    // MARK: - Power profiles
-
-    func test_powerProfiles_mapEngineAndFilenameIntoProfileValues() {
-        let model = makeModel()
-        model.setPowerProfileEngine(.appleIntelligence, for: .battery)
-        model.setPowerProfileEngine(.llamaOpenSource, for: .pluggedIn)
-        model.setPowerProfileModelFilename("qwen.gguf", for: .pluggedIn)
-
-        XCTAssertEqual(model.powerProfile(for: .battery), .appleIntelligence)
-        XCTAssertEqual(model.powerProfile(for: .pluggedIn), .llama(filename: "qwen.gguf"))
-    }
-
-    func test_setPowerProfiles_applyEngineAndLlamaFilename() {
-        let model = makeModel()
-
-        model.setPowerProfile(.llama(filename: "tiny.gguf"), for: .battery)
-        XCTAssertEqual(model.batteryEngine, .llamaOpenSource)
-        XCTAssertEqual(model.batteryModelFilename, "tiny.gguf")
-
-        // Switching to Apple Intelligence keeps the stored llama filename so flipping back does
-        // not lose the previous model choice.
-        model.setPowerProfile(.llama(filename: "large.gguf"), for: .pluggedIn)
-        model.setPowerProfile(.appleIntelligence, for: .pluggedIn)
-        XCTAssertEqual(model.pluggedInEngine, .appleIntelligence)
-        XCTAssertEqual(model.pluggedInModelFilename, "large.gguf")
-    }
-
-    func test_endpointPowerProfileAndCredentialReset() throws {
+    func test_endpointCredentialReset() throws {
         let credentials = InMemoryOpenAICompatibleCredentialStore(apiKey: "secret")
         let model = SuggestionSettingsModel(
             configuration: .standard,
@@ -323,8 +203,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
             endpointCredentialStore: credentials
         )
 
-        model.setPowerProfile(.openAICompatible(modelName: "gemma4:12b-mlx"), for: .battery)
-        XCTAssertEqual(model.powerProfile(for: .battery), .openAICompatible(modelName: "gemma4:12b-mlx"))
         XCTAssertEqual(try model.openAICompatibleAPIKey(), "secret")
 
         try model.saveOpenAICompatibleAPIKey("replacement")
@@ -334,81 +212,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         XCTAssertNil(try model.openAICompatibleAPIKey())
         XCTAssertEqual(model.endpointCredentialRevision, 2)
-    }
-
-    func test_powerProfile_roundTripsPerSourceWithoutTouchingTheOther() {
-        let profiles: [PowerProfile] = [
-            .appleIntelligence,
-            .llama(filename: "tiny.gguf"),
-            .openAICompatible(modelName: "gemma4")
-        ]
-
-        for source in PowerSource.allCases {
-            let model = makeModel()
-            let other: PowerSource = source == .battery ? .pluggedIn : .battery
-            let untouched = model.powerProfile(for: other)
-
-            for profile in profiles {
-                model.setPowerProfile(profile, for: source)
-
-                XCTAssertEqual(model.powerProfile(for: source), profile)
-                XCTAssertEqual(makeModel().powerProfile(for: source), profile, "must persist")
-                XCTAssertEqual(model.powerProfile(for: other), untouched)
-            }
-            model.resetToDefaults()
-        }
-    }
-
-    func test_powerProfile_isUnconfiguredOnlyForOpenSourceWithNoModel() {
-        XCTAssertTrue(makeModel().powerProfile(for: .battery).isUnconfigured)
-        XCTAssertTrue(PowerProfile.llama(filename: "").isUnconfigured)
-        XCTAssertFalse(PowerProfile.llama(filename: "tiny.gguf").isUnconfigured)
-        XCTAssertFalse(PowerProfile.appleIntelligence.isUnconfigured)
-        XCTAssertFalse(PowerProfile.openAICompatible(modelName: "").isUnconfigured)
-    }
-
-    func test_powerSource_followsThePluggedInFlag() {
-        XCTAssertEqual(PowerSource(isPluggedIn: true), .pluggedIn)
-        XCTAssertEqual(PowerSource(isPluggedIn: false), .battery)
-    }
-
-    func test_initializePowerProfiles_seedsOnlyPristineProfiles() {
-        let model = makeModel()
-
-        // Battery profile made non-pristine by an explicit engine choice; plugged-in stays pristine.
-        model.setPowerProfileEngine(.appleIntelligence, for: .battery)
-        model.initializePowerProfiles(currentEngine: .llamaOpenSource, currentModelFilename: "active.gguf")
-
-        XCTAssertEqual(model.batteryEngine, .appleIntelligence, "an explicit choice must never be reseeded")
-        XCTAssertEqual(model.batteryModelFilename, "")
-        XCTAssertEqual(model.pluggedInEngine, .llamaOpenSource)
-        XCTAssertEqual(model.pluggedInModelFilename, "active.gguf")
-    }
-
-    func test_initializePowerProfiles_withNilFilenameSeedsEngineOnly() {
-        let model = makeModel()
-        model.initializePowerProfiles(currentEngine: .appleIntelligence, currentModelFilename: nil)
-
-        XCTAssertEqual(model.batteryEngine, .appleIntelligence)
-        XCTAssertEqual(model.batteryModelFilename, "")
-        XCTAssertEqual(model.pluggedInEngine, .appleIntelligence)
-        XCTAssertEqual(model.pluggedInModelFilename, "")
-    }
-
-    func test_initializePowerProfiles_seedsEndpointModelNameForEndpointEngine() {
-        let model = makeModel()
-
-        model.initializePowerProfiles(
-            currentEngine: .openAICompatible,
-            currentModelFilename: "ignored.gguf",
-            currentEndpointModelName: "gemma4"
-        )
-
-        XCTAssertEqual(model.powerProfile(for: .battery), .openAICompatible(modelName: "gemma4"))
-        XCTAssertEqual(model.powerProfile(for: .pluggedIn), .openAICompatible(modelName: "gemma4"))
-        // The llama filename is only seeded for the Open Source engine.
-        XCTAssertEqual(model.batteryModelFilename, "")
-        XCTAssertEqual(model.pluggedInModelFilename, "")
     }
 
     // MARK: - Local runtime residency
@@ -475,28 +278,13 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setFastModeEnabled(true)
         model.setMirrorPreference(.alwaysMirror)
         model.setSuppressCompletionsOnTypo(false)
-        model.setOfferTypoCorrections(false)
-        model.setAutomaticallyFixTypos(true)
-        model.setSpellingDictionary(.german, enabled: true)
         model.setUserName("Ada")
-        model.setRules(["Be terse"])
         model.setLanguages(["French"])
         model.setExtendedContext("Glossary")
         model.setMultiLineEnabled(true)
         model.setSuggestWithinWords(false)
-        model.setAddSpaceAfterAccept(true)
-        model.setStreamSuggestionsWhileGenerating(true)
-        model.setPredictAheadWhileTyping(false)
-        model.setAcceptanceGranularity(.phrase)
         model.setDoubleTapFullAcceptance()
         model.setTabLeavesSingleLineFields(true)
-        model.setPerAppFullAcceptKey(
-            bundleIdentifier: "com.apple.Terminal",
-            displayName: "Terminal",
-            keyCode: 36,
-            modifiers: [],
-            label: "Return"
-        )
         model.setSuggestInIntegratedTerminals(true)
         model.setLowPowerModeAutoDisableEnabled(false)
 
@@ -549,22 +337,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         )
     }
 
-    // MARK: - Spelling dictionaries
-
-    func test_setSpellingDictionary_togglesMembershipKeepsCatalogOrderAndPersists() {
-        let model = makeModel()
-
-        // Enabled out of catalog order on purpose: storage must come back in the stable
-        // `SpellingDictionaryLanguage.allCases` order regardless of toggle sequence.
-        model.setSpellingDictionary(.russian, enabled: true)
-        model.setSpellingDictionary(.german, enabled: true)
-        XCTAssertEqual(model.enabledSpellingDictionaryCodes, ["en", "de", "ru"])
-
-        model.setSpellingDictionary(.english, enabled: false)
-        XCTAssertFalse(model.isSpellingDictionaryEnabled(.english))
-        XCTAssertTrue(model.isSpellingDictionaryEnabled(.german))
-        XCTAssertEqual(makeModel().enabledSpellingDictionaryCodes, ["de", "ru"])
-    }
+    // MARK: - Defaults
 
     /// A fresh install starts with fast mode off and the mirror automatic, both in the model and
     /// in the snapshot the request factory reads.
@@ -684,7 +457,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         // working gesture.
         model.clearAcceptanceKey()
         XCTAssertEqual(model.acceptanceHintLabel, model.fullAcceptanceKeyLabel)
-        XCTAssertNil(model.emojiPickerAcceptKeyLabel)
 
         // Both cleared: nothing to teach.
         model.clearFullAcceptanceKey()
@@ -695,8 +467,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         let model = makeModel()
         model.setShowAcceptanceHint(false)
         XCTAssertNil(model.acceptanceHintLabel)
-        // The emoji picker instruction is independent of the ghost-text hint toggle.
-        XCTAssertEqual(model.emojiPickerAcceptKeyLabel, model.acceptanceKeyLabel)
     }
 
     func test_acceptanceHint_defaultsToOnAndFollowsARebind() {
@@ -706,52 +476,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         model.setAcceptanceKey(keyCode: 49, modifiers: [], label: "Space")
         XCTAssertEqual(model.acceptanceHintLabel, "Space", "Hint should follow the rebound word-accept key")
-    }
-
-    func test_acceptanceLabels_resolvePerAppOverrides() {
-        let model = makeModel()
-        model.setPerAppAcceptKey(
-            bundleIdentifier: "com.apple.notes",
-            displayName: "Notes",
-            keyCode: 49,
-            modifiers: [.shift],
-            label: "⇧Space"
-        )
-
-        XCTAssertEqual(
-            model.acceptanceHintLabel(forBundleIdentifier: "com.apple.notes"),
-            "⇧Space"
-        )
-        XCTAssertEqual(
-            model.emojiPickerAcceptKeyLabel(forBundleIdentifier: "com.apple.notes"),
-            "⇧Space"
-        )
-        XCTAssertEqual(
-            model.acceptanceHintLabel(forBundleIdentifier: "com.apple.TextEdit"),
-            model.acceptanceKeyLabel
-        )
-    }
-
-    func test_acceptanceLabels_honorPerAppDisabledBinding() {
-        let model = makeModel()
-        model.setFullAcceptanceKey(keyCode: 36, modifiers: [.command], label: "⌘Return")
-        model.setPerAppAcceptKey(
-            bundleIdentifier: "com.apple.notes",
-            displayName: "Notes",
-            keyCode: SuggestionSettingsStore.disabledKeyCode,
-            modifiers: [],
-            label: SuggestionSettingsStore.disabledKeyLabel
-        )
-
-        XCTAssertEqual(
-            model.acceptanceHintLabel(forBundleIdentifier: "com.apple.notes"),
-            model.fullAcceptanceKeyLabel,
-            "Ghost hints fall back to the still-working full-accept action."
-        )
-        XCTAssertNil(
-            model.emojiPickerAcceptKeyLabel(forBundleIdentifier: "com.apple.notes"),
-            "Inline commands commit with word accept specifically."
-        )
     }
 
     // MARK: - Keybinding rules
@@ -880,21 +604,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     // MARK: - Normalization funnels
 
-    func test_rules_addRemoveResetFunnelThroughNormalization() {
-        let model = makeModel()
-
-        model.addRule("  Always answer briefly.  ")
-        model.addRule("Always answer briefly.")
-        XCTAssertEqual(model.customRules, ["Always answer briefly."], "rules are trimmed and deduped")
-
-        model.addRule("Prefer plain prose.")
-        model.removeRule("Always answer briefly.")
-        XCTAssertEqual(model.customRules, ["Prefer plain prose."])
-
-        model.resetRules()
-        XCTAssertEqual(model.customRules, CustomRulesCatalog.defaultRules)
-    }
-
     func test_languages_addRemoveResetFunnelThroughNormalization() {
         let model = makeModel()
 
@@ -934,15 +643,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(makeModel().ghostTextOpacity, 1.0)
     }
 
-    func test_setFadeInDurationSeconds_clampsToDocumentedBounds() {
-        let model = makeModel()
-
-        model.setFadeInDurationSeconds(10)
-        XCTAssertEqual(model.fadeInDurationSeconds, SuggestionSettingsStore.maximumFadeInDuration)
-        model.setFadeInDurationSeconds(0)
-        XCTAssertEqual(model.fadeInDurationSeconds, SuggestionSettingsStore.minimumFadeInDuration)
-    }
-
     func test_setCustomSuggestionTextColorHex_normalizesAndClears() {
         let model = makeModel()
 
@@ -951,14 +651,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
         model.setCustomSuggestionTextColorHex(nil)
         XCTAssertNil(model.customSuggestionTextColorHex)
-    }
-
-    func test_emojiVariantPreferences_reflectLiveSkinToneAndGender() {
-        let model = makeModel()
-        model.setPreferredEmojiSkinTone(.dark)
-        model.setPreferredEmojiGender(.male)
-
-        XCTAssertEqual(model.emojiVariantPreferences, EmojiVariantPreferences(skinTone: .dark, gender: .male))
     }
 
     // MARK: - Snapshot publisher
@@ -1068,21 +760,11 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setFastModeEnabled(false)
         model.setMirrorPreference(.alwaysMirror)
         model.setSuppressCompletionsOnTypo(true)
-        model.setOfferTypoCorrections(false)
-        model.setAutomaticallyFixTypos(true)
         model.setUserName("Ada")
-        model.addRule("Be brief")
         model.addLanguage("German")
-        model.setSpellingDictionary(.german, enabled: true)
         model.setMultiLineEnabled(true)
         model.setSuggestWithinWords(false)
-        model.setAddSpaceAfterAccept(true)
-        model.setStreamSuggestionsWhileGenerating(true)
-        model.setPredictAheadWhileTyping(false)
-        model.setAcceptanceGranularity(.phrase)
         model.setDoubleTapFullAcceptance()
-        model.setPerAppFullAcceptKey(bundleIdentifier: "com.example.own", displayName: "Own",
-                                     keyCode: 50, modifiers: [], label: "`")
         model.setExtendedContext("notes")
         model.setSuggestInIntegratedTerminals(true)
         model.setSurfaceContextEnabled(false)
@@ -1102,20 +784,11 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(published.isFastModeEnabled, false)
         XCTAssertEqual(published.mirrorPreference, .alwaysMirror)
         XCTAssertEqual(published.suppressCompletionsOnTypo, true)
-        XCTAssertEqual(published.offerTypoCorrections, false)
-        XCTAssertEqual(published.automaticallyFixTypos, true)
         XCTAssertEqual(published.userName, "Ada")
-        XCTAssertEqual(published.customRules, ["Be brief"])
         XCTAssertEqual(published.responseLanguages, LanguageCatalog.defaultLanguages + ["German"])
-        XCTAssertEqual(published.enabledSpellingDictionaryCodes, ["en", "de"])
         XCTAssertEqual(published.isMultiLineEnabled, true)
         XCTAssertEqual(published.suggestWithinWords, false)
-        XCTAssertEqual(published.addSpaceAfterAccept, true)
-        XCTAssertEqual(published.streamSuggestionsWhileGenerating, true)
-        XCTAssertEqual(published.predictAheadWhileTyping, false)
-        XCTAssertEqual(published.acceptanceGranularity, .phrase)
         XCTAssertEqual(published.doubleTapAcceptsEntireSuggestion, true)
-        XCTAssertEqual(published.fullAcceptanceOverrideBundleIdentifiers, ["com.example.own"])
         XCTAssertEqual(published.extendedContext, "notes")
         XCTAssertEqual(published.suggestInIntegratedTerminals, true)
         XCTAssertEqual(published.isSurfaceContextEnabled, false)

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Normalization shared by the user-editable tag lists (custom rules, languages). Every tag ends up
+/// Normalization for the user-editable tag list of languages (`LanguageCatalog`). Every tag ends up
 /// in the prompt, so the caps protect the local model's limited context budget and guard against
 /// pasted essays regardless of which editor or import path produced the list.
 nonisolated enum BoundedTagList {

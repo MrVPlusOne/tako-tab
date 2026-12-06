@@ -36,26 +36,6 @@ nonisolated enum SpeculativeAcceptanceContext {
         )
     }
 
-    /// Replacement lengths come from AX in UTF-16 units, whereas Swift slices whole characters.
-    /// Fail closed when a requested suffix reaches beyond the captured context or splits a user
-    /// character; speculative state must describe an edit the insertion boundary can make exactly.
-    static func optimisticSnapshot(
-        after snapshot: FocusedInputSnapshot,
-        replacing replacement: TypoCorrectionReplacement
-    ) -> FocusedInputSnapshot? {
-        let deleteCount = replacement.deletingUTF16Count
-        let prefix = snapshot.precedingText
-        guard deleteCount > 0, deleteCount <= prefix.utf16.count,
-              deleteCount <= snapshot.selection.location,
-              let range = Range(NSRange(location: prefix.utf16.count - deleteCount, length: deleteCount), in: prefix),
-              prefix.indices.contains(range.lowerBound) else { return nil }
-        return snapshotCopy(
-            snapshot,
-            precedingText: String(prefix[..<range.lowerBound]) + replacement.replacementText,
-            selectionLocation: snapshot.selection.location - deleteCount + replacement.replacementText.utf16.count
-        )
-    }
-
     private static func snapshotCopy(
         _ snapshot: FocusedInputSnapshot,
         precedingText: String,

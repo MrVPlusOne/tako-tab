@@ -6,8 +6,6 @@ import Foundation
 /// `CotabbyAppEnvironment` owns one instance for the process lifetime. The coordinator reads its
 /// initial state synchronously and subscribes to later transitions. Main-actor isolation protects
 /// `@Published` state because Foundation does not guarantee the notification's delivery queue.
-///
-/// This remains separate from `PowerSourceMonitor`, which tracks AC power rather than Low Power Mode.
 @MainActor
 final class LowPowerModeMonitor: ObservableObject {
     @Published private(set) var isLowPowerModeEnabled: Bool

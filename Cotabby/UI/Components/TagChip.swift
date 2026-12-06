@@ -1,10 +1,9 @@
 import SwiftUI
 
 /// File overview:
-/// Presentational chip and wrapping-layout primitives shared by the tag-style editors
-/// (`CustomRulesEditor`, `LanguageTagsEditor`): a removable chip for current entries, an "add" chip
-/// for tappable suggestions, and a minimal flow layout that wraps them onto multiple lines. Kept in
-/// one place so each editor doesn't carry its own copy.
+/// Presentational chip and wrapping-layout primitives for the tag-style editor (`TagListEditor`, used
+/// by `LanguageTagsEditor`): a removable chip for current entries, an "add" chip for tappable
+/// suggestions, and a minimal flow layout that wraps them onto multiple lines.
 
 /// A current entry, removable via its trailing ✕.
 struct RemovableTagChip: View {

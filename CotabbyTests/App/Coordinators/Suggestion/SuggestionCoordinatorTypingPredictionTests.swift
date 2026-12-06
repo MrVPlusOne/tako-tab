@@ -166,51 +166,6 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         XCTAssertEqual(engine.requests.count, 1)
     }
 
-    /// Typing into the stream keeps it (its typing candidate rebases it), and so does a Tab: the
-    /// candidate goes, and the stream's final result still extends the suggestion past the accepted
-    /// word (a cancelled stream left the ghost with what had arrived, and a new guess after it).
-    func testVisibleStreamKeepsGrowingThroughMatchingTypingAndATab() async {
-        let engine = ControlledTypingEngine()
-        let rig = makeRig(engine, streaming: true)
-        defer { rig.coordinator.stop(); engine.finishAll() }
-        rig.coordinator.schedulePrediction()
-        await waitUntil { engine.requests.count == 1 }
-        engine.emit("you the ")
-        await waitUntil { rig.interactionState.activeSession != nil }
-        let workID = rig.coordinator.currentWorkID
-        type("you ", in: rig)
-        publish("I'll send you ", in: rig)
-        engine.emit("you the report tomorrow ")
-        await waitUntil { rig.interactionState.activeSession?.remainingText.contains("report") == true }
-        XCTAssertEqual(rig.coordinator.currentWorkID, workID)
-        XCTAssertFalse(rig.interactionState.activeSession?.remainingText.hasPrefix("you") == true)
-        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.coordinator.currentWorkID, workID)
-        XCTAssertNil(rig.coordinator.typingPrediction)
-        engine.finish("you the report tomorrow morning")
-        await waitUntil { rig.interactionState.activeSession?.fullText.hasSuffix("morning") == true }
-        XCTAssertEqual(rig.interactionState.activeSession?.precedingTextAtCaret, "I'll send you the")
-        XCTAssertEqual(rig.inserter.insertedChunks.first?.trimmingCharacters(in: .whitespaces), "the")
-    }
-
-    func testTypingThroughEntirePartialKeepsUnfinishedContinuationHiddenUntilItArrives() async {
-        let engine = ControlledTypingEngine()
-        let rig = makeRig(engine, streaming: true)
-        defer { rig.coordinator.stop(); engine.finishAll() }
-        rig.coordinator.schedulePrediction()
-        await waitUntil { engine.requests.count == 1 }
-        engine.emit("you ")
-        await waitUntil { rig.interactionState.activeSession != nil }
-        type("you ", in: rig)
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertFalse(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
-        publish("I'll send you ", in: rig)
-        engine.finish("you the report")
-        await waitUntil { rig.interactionState.activeSession != nil }
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "the report")
-        XCTAssertEqual(engine.requests.count, 1)
-    }
-
     func testAnotherFocusSequenceCannotReceiveSameTextCandidate() async {
         let engine = ControlledTypingEngine()
         let rig = makeRig(engine)
@@ -300,9 +255,8 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         let engine = ControlledTypingEngine()
         let rig = retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I'll send "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(selectedEngine: .appleIntelligence,
-                debounceMilliseconds: 1, suppressCompletionsOnTypo: true, automaticallyFixTypos: true),
+                debounceMilliseconds: 1, suppressCompletionsOnTypo: true),
             generationEngine: engine))
-        rig.coordinator.symSpellCorrector.loadForTesting(contents: "receive 100\n")
         defer { rig.coordinator.stop(); engine.finishAll() }
         rig.coordinator.schedulePrediction()
         await waitUntil { engine.requests.count == 1 }
@@ -313,7 +267,6 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(elementIdentifier: "other-field",
             precedingText: "Please recieve ", focusChangeSequence: 2))
         try? await Task.sleep(nanoseconds: 150_000_000)
-        XCTAssertTrue(rig.inserter.replacements.isEmpty)
         XCTAssertEqual(engine.requests.count, 1)
     }
 
@@ -330,21 +283,17 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         XCTAssertEqual(engine.requests.map(\.prefixText), ["I'll send ", "I'll send "])
     }
 
-    func testDismissalAndEmojiCaptureCancelHiddenPrediction() async {
-        for emojiCapture in [false, true] {
-            let engine = ControlledTypingEngine()
-            let rig = makeRig(engine)
-            defer { rig.coordinator.stop(); engine.finishAll() }
-            rig.coordinator.schedulePrediction()
-            await waitUntil { engine.requests.count == 1 }
-            if emojiCapture { rig.coordinator.inlineCommandObserver = { _ in true } }
-            _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(
-                kind: emojiCapture ? .textMutation : .dismissal, characters: emojiCapture ? ":" : ""))
-            XCTAssertNil(rig.coordinator.typingPrediction)
-            engine.finish("you the report")
-            await Task.yield()
-            XCTAssertNil(rig.interactionState.activeSession)
-        }
+    func testDismissalCancelsHiddenPrediction() async {
+        let engine = ControlledTypingEngine()
+        let rig = makeRig(engine)
+        defer { rig.coordinator.stop(); engine.finishAll() }
+        rig.coordinator.schedulePrediction()
+        await waitUntil { engine.requests.count == 1 }
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .dismissal, characters: ""))
+        XCTAssertNil(rig.coordinator.typingPrediction)
+        engine.finish("you the report")
+        await Task.yield()
+        XCTAssertNil(rig.interactionState.activeSession)
     }
 
     func testEndpointDoesNotEnableBackgroundCollectionOrRetainRequestsAcrossKeys() async {
@@ -361,13 +310,14 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
     }
 
     /// The local model's finished words show as they are decoded, even when no typing candidate
-    /// collects partials (lookahead off here; speculative requests, which most typing starts, keep
+    /// collects partials (speculation turned off here; speculative requests, which most typing starts, keep
     /// none either), and the half-decoded word after them waits. Round 10 lost this when partials
     /// were tied to the candidate.
     func testLocalModelShowsItsFinishedWordsBeforeDecodingEnds() async {
         let engine = ControlledTypingEngine()
-        let rig = makeRig(engine, predictAhead: false, engineKind: .llamaOpenSource)
+        let rig = makeRig(engine, engineKind: .llamaOpenSource)
         defer { rig.coordinator.stop(); engine.finishAll() }
+        rig.coordinator.userDefaults.set(true, forKey: SuggestionCoordinator.speculativePrefetchDisabledDefaultsKey)
         rig.coordinator.schedulePrediction()
         await waitUntil { engine.requests.count == 1 }
         XCTAssertNil(rig.coordinator.typingPrediction)
@@ -378,56 +328,13 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         XCTAssertEqual(rig.overlayController.shownTexts, ["you the"])
     }
 
-    func testDisabledPredictionRestartsOnTypingWithoutChangingStreamingPreference() async {
-        for streaming in [false, true] {
-            let engine = ControlledTypingEngine()
-            let rig = makeRig(engine, streaming: streaming, predictAhead: false)
-            defer { rig.coordinator.stop(); engine.finishAll() }
-            rig.coordinator.schedulePrediction()
-            await waitUntil { engine.requests.count == 1 }
-            XCTAssertNil(rig.coordinator.typingPrediction)
-            XCTAssertEqual(engine.hasPartialCallback(request: 0), streaming)
-            let workID = rig.coordinator.currentWorkID
-            type("you ", in: rig)
-            publish("I'll send you ", in: rig)
-            XCTAssertNotEqual(rig.coordinator.currentWorkID, workID)
-            await waitUntil { engine.requests.count == 2 }
-            engine.finish("you the obsolete report", request: 0)
-            engine.finish("the current report", request: 1)
-            await waitUntil { rig.interactionState.activeSession != nil }
-            XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "the current report")
-        }
-    }
-
-    func testTurningPredictionOffDiscardsAnInFlightCandidateAndRejectsLateDelivery() async {
-        let engine = ControlledTypingEngine()
-        let rig = makeRig(engine)
-        defer { rig.coordinator.stop(); engine.finishAll() }
-        rig.coordinator.schedulePrediction()
-        await waitUntil { engine.requests.count == 1 }
-        engine.emit("you the old report")
-        XCTAssertNotNil(rig.coordinator.typingPrediction)
-
-        rig.coordinator.handleSuggestionSettingsChange(CotabbyTestFixtures.settingsSnapshot(
-            selectedEngine: .appleIntelligence, debounceMilliseconds: 1, predictAheadWhileTyping: false))
-        XCTAssertNil(rig.coordinator.typingPrediction)
-        await waitUntil { engine.requests.count == 2 }
-        XCTAssertFalse(engine.hasPartialCallback(request: 1))
-        engine.emit("you the old report tomorrow", request: 0)
-        engine.finish("you the old report tomorrow", request: 0)
-        engine.finish("everyone the updated report", request: 1)
-        await waitUntil { rig.interactionState.activeSession != nil }
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "everyone the updated report")
-    }
-
-    private func makeRig(_ engine: ControlledTypingEngine, streaming: Bool = false, predictAhead: Bool = true,
+    private func makeRig(_ engine: ControlledTypingEngine,
                          engineKind: SuggestionEngineKind = .appleIntelligence, trailingText: String = "",
                          suggestWithinWords: Bool = true) -> CoordinatorRig {
         retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I'll send ",
                                                                             trailingText: trailingText),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(selectedEngine: engineKind,
-                debounceMilliseconds: 1, suggestWithinWords: suggestWithinWords,
-                streamSuggestionsWhileGenerating: streaming, predictAheadWhileTyping: predictAhead),
+                debounceMilliseconds: 1, suggestWithinWords: suggestWithinWords),
             generationEngine: engine))
     }
 

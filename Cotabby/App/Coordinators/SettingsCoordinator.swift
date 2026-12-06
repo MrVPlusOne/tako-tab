@@ -11,7 +11,6 @@ import SwiftUI
 /// Settings again from the menu.
 @MainActor
 final class SettingsCoordinator: NSObject, NSWindowDelegate {
-    private let appUpdateManager: AppUpdateManager
     private let permissionManager: PermissionManager
     private let permissionGuidanceController: PermissionGuidanceController
     private let suggestionSettings: SuggestionSettingsModel
@@ -24,7 +23,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
     private let qualityMetricsStore: SuggestionQualityMetricsStore
     private let systemMetricsStore: SystemMetricsStore
     private let onShowWelcome: () -> Void
-    private let clearEmojiHistory: () -> Void
     private let typingHistoryStore: TypingHistoryStore
 
     private var settingsWindowController: NSWindowController?
@@ -37,7 +35,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
     }
 
     init(
-        appUpdateManager: AppUpdateManager,
         permissionManager: PermissionManager,
         permissionGuidanceController: PermissionGuidanceController,
         suggestionSettings: SuggestionSettingsModel,
@@ -50,10 +47,8 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         qualityMetricsStore: SuggestionQualityMetricsStore,
         systemMetricsStore: SystemMetricsStore,
         onShowWelcome: @escaping () -> Void,
-        clearEmojiHistory: @escaping () -> Void,
         typingHistoryStore: TypingHistoryStore
     ) {
-        self.appUpdateManager = appUpdateManager
         self.permissionManager = permissionManager
         self.permissionGuidanceController = permissionGuidanceController
         self.suggestionSettings = suggestionSettings
@@ -66,7 +61,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         self.qualityMetricsStore = qualityMetricsStore
         self.systemMetricsStore = systemMetricsStore
         self.onShowWelcome = onShowWelcome
-        self.clearEmojiHistory = clearEmojiHistory
         self.typingHistoryStore = typingHistoryStore
     }
 
@@ -89,7 +83,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
         let hostingController = NSHostingController(
             rootView: AnyView(
                 SettingsContainerView(
-                    appUpdateManager: appUpdateManager,
                     permissionManager: permissionManager,
                     permissionGuidanceController: permissionGuidanceController,
                     suggestionSettings: suggestionSettings,
@@ -102,7 +95,6 @@ final class SettingsCoordinator: NSObject, NSWindowDelegate {
                     qualityMetricsStore: qualityMetricsStore,
                     systemMetricsStore: systemMetricsStore,
                     onShowWelcome: onShowWelcome,
-                    clearEmojiHistory: clearEmojiHistory,
                     typingHistoryStore: typingHistoryStore,
                     onQuit: { NSApplication.shared.terminate(nil) }
                 )

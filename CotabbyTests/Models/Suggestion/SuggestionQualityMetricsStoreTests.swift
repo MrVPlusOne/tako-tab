@@ -41,15 +41,15 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
     /// is taken of what typing everything would have taken: the keys pressed plus the ones saved.
     func testKeystrokesSavedAndTheirShare() throws {
         let store = SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make())
-        XCTAssertNil(store.counters.savedShare)
-        XCTAssertNil(store.counters.tabKeptRate)
-        for _ in 0..<80 { store.recordKeystroke() }
-        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 3, keptTabPresses: 2, keptCharacters: 23))
-        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 0, keptTabPresses: 0, keptCharacters: 0))
+        XCTAssertNil(store.counters.total.savedShare)
+        XCTAssertNil(store.counters.total.tabKeptRate)
+        for _ in 0..<80 { store.recordKeystroke(in: nil) }
+        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 3, keptTabPresses: 2, keptCharacters: 23), in: nil)
+        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 0, keptTabPresses: 0, keptCharacters: 0), in: nil)
 
-        XCTAssertEqual(store.counters.keystrokesSaved, 20)
-        XCTAssertEqual(try XCTUnwrap(store.counters.savedShare), 20.0 / 100.0, accuracy: 0.0001)
-        XCTAssertEqual(try XCTUnwrap(store.counters.tabKeptRate), 2.0 / 3.0, accuracy: 0.0001)
+        XCTAssertEqual(store.counters.total.keystrokesSaved, 20)
+        XCTAssertEqual(try XCTUnwrap(store.counters.total.savedShare), 20.0 / 100.0, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(store.counters.total.tabKeptRate), 2.0 / 3.0, accuracy: 0.0001)
     }
 
     /// Keystrokes are saved in batches rather than at every key, and any other change saves them.
@@ -57,13 +57,13 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         let defaults = IsolatedUserDefaults.make()
         let store = SuggestionQualityMetricsStore(userDefaults: defaults)
         func saved() -> Int {
-            SuggestionQualityMetricsStore(userDefaults: defaults).counters.keystrokesPressed
+            SuggestionQualityMetricsStore(userDefaults: defaults).counters.total.keystrokesPressed
         }
-        for _ in 0..<19 { store.recordKeystroke() }
+        for _ in 0..<19 { store.recordKeystroke(in: nil) }
         XCTAssertEqual(saved(), 0)
-        store.recordKeystroke()
+        store.recordKeystroke(in: nil)
         XCTAssertEqual(saved(), 20)
-        store.recordKeystroke()
+        store.recordKeystroke(in: nil)
         store.recordShown()
         XCTAssertEqual(saved(), 21)
     }
@@ -72,10 +72,7 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
     func testMenuBarUsageLine() {
         var counters = SuggestionQualityMetricsStore.Counters()
         XCTAssertEqual(MenuBarUsageStats(counters: counters).line, "No Tab presses judged yet")
-        counters.keystrokesPressed = 3_800
-        counters.tabPressesJudged = 400
-        counters.tabPressesKept = 300
-        counters.keptTabCharacters = 1_600
+        counters.total = UsageTally(keystrokesPressed: 3_800, tabPressesJudged: 400, tabPressesKept: 300, keptTabCharacters: 1_600)
         XCTAssertEqual(MenuBarUsageStats(counters: counters).line, "\(1_200.formatted()) keystrokes saved (24%) · 75% of Tabs kept")
     }
 
@@ -134,6 +131,67 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         XCTAssertEqual(SuggestionQualityMetricsStore(userDefaults: defaults).counters, SuggestionQualityMetricsStore.Counters())
     }
 
+    /// Each key and judged suggestion also counts toward its day and its app, and the trend sums
+    /// the days asked for.
+    func testUsageIsTalliedPerDayAndPerApp() throws {
+        let store = SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make())
+        let mail = UsageApp(bundleIdentifier: "com.apple.mail", name: "Mail")
+        let notes = UsageApp(bundleIdentifier: "com.apple.Notes", name: "Notes")
+        let today = Date()
+        let yesterday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: today))
+        for _ in 0..<10 { store.recordKeystroke(in: mail, at: yesterday) }
+        for _ in 0..<5 { store.recordKeystroke(in: notes, at: today) }
+        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 2, keptTabPresses: 1, keptCharacters: 9), in: mail, at: today)
+
+        let counters = store.counters
+        XCTAssertEqual(counters.total.keystrokesPressed, 15)
+        XCTAssertEqual(counters.byApp["com.apple.mail"]?.tally.keystrokesSaved, 7)
+        XCTAssertEqual(counters.byApp["com.apple.Notes"]?.name, "Notes")
+        XCTAssertEqual(counters.tally(lastDays: 1, endingOn: today).keystrokesPressed, 5)
+        XCTAssertEqual(counters.tally(lastDays: 2, endingOn: today).keystrokesPressed, 15)
+        XCTAssertEqual(counters.byDay.count, 2)
+    }
+
+    /// Insights speak only with enough data behind them: the app typed in most, the app where Tab
+    /// saves the most, the one whose Tabs are kept least, and this week against the last.
+    func testInsightsNeedEnoughDataAndNameTheApps() throws {
+        var counters = SuggestionQualityMetricsStore.Counters()
+        let today = Date()
+        XCTAssertEqual(UsageInsights.make(from: counters, today: today), [])
+        counters.total = UsageTally(keystrokesPressed: 2_000, tabPressesJudged: 100, tabPressesKept: 80, keptTabCharacters: 600)
+        counters.byApp = [
+            "a": AppUsage(name: "Mail", tally: UsageTally(keystrokesPressed: 1_200, tabPressesJudged: 70, tabPressesKept: 65, keptTabCharacters: 500)),
+            "b": AppUsage(name: "Slack", tally: UsageTally(keystrokesPressed: 800, tabPressesJudged: 30, tabPressesKept: 15, keptTabCharacters: 100))
+        ]
+        let lastWeek = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -8, to: today))
+        counters.byDay = [
+            SuggestionQualityMetricsStore.Counters.dayKey(today): UsageTally(keystrokesPressed: 900, tabPressesJudged: 40, tabPressesKept: 30, keptTabCharacters: 300),
+            SuggestionQualityMetricsStore.Counters.dayKey(lastWeek): UsageTally(keystrokesPressed: 900, tabPressesJudged: 20, tabPressesKept: 15, keptTabCharacters: 100)
+        ]
+        XCTAssertEqual(UsageInsights.make(from: counters, today: today), [
+            "You type the most in Mail: 60% of your keys.",
+            "Tab saves the most typing in Mail: 26% of it.",
+            "In Slack you keep 50% of Tab presses, against 80% overall: suggestions there go wrong more often.",
+            "In the last 7 days Tab saved 22% of your typing, up from 8% the week before."
+        ])
+    }
+
+    /// Apps are compared by usage-weighted rates: a little-used app with a better raw rate does not
+    /// beat a much-used one, and a few unkept Tabs do not single an app out.
+    func testInsightsWeighAppsByHowMuchTheyAreUsed() {
+        var counters = SuggestionQualityMetricsStore.Counters()
+        counters.total = UsageTally(keystrokesPressed: 3_000, tabPressesJudged: 200, tabPressesKept: 160, keptTabCharacters: 1_000)
+        counters.byApp = [
+            // Raw saved share 26%, over a lot of typing.
+            "a": AppUsage(name: "Mail", tally: UsageTally(keystrokesPressed: 1_200, tabPressesJudged: 70, tabPressesKept: 60, keptTabCharacters: 500)),
+            // Raw saved share 29% and 60% of Tabs kept, over little use.
+            "b": AppUsage(name: "Notes", tally: UsageTally(keystrokesPressed: 300, tabPressesJudged: 20, tabPressesKept: 12, keptTabCharacters: 140))
+        ]
+        let insights = UsageInsights.make(from: counters, today: Date())
+        XCTAssertTrue(insights.contains("Tab saves the most typing in Mail: 26% of it."), "\(insights)")
+        XCTAssertFalse(insights.contains { $0.hasPrefix("In Notes you keep") }, "\(insights)")
+    }
+
     /// Counters saved before the keystroke fields existed still load, their retired fields ignored.
     func testOlderSavedCountersStillLoad() {
         let defaults = IsolatedUserDefaults.make()
@@ -142,7 +200,7 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         let store = SuggestionQualityMetricsStore(userDefaults: defaults)
         XCTAssertEqual(store.counters.generated, 3)
         XCTAssertEqual(store.counters.shown, 2)
-        XCTAssertEqual(store.counters.keystrokesPressed, 0)
+        XCTAssertEqual(store.counters.total.keystrokesPressed, 0)
     }
 
     func testResetClearsEverything() {

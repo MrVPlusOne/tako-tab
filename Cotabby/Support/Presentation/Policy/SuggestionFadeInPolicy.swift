@@ -10,19 +10,14 @@ import Foundation
 /// `false` value means the panel was hidden and this is a real first paint.
 ///
 /// `reduceMotionEnabled` mirrors the system Accessibility "Reduce Motion" preference. Honoring it
-/// suppresses the animation even when the user has the Cotabby toggle on, because non-essential
-/// motion is exactly what that setting asks apps to drop; the suggestion still appears, just without
-/// the fade. Keeping the decision in a pure function lets all three inputs be exhaustively tested
-/// without standing up an `NSPanel` or AppKit animation.
+/// suppresses the animation, because non-essential motion is exactly what that setting asks apps to
+/// drop; the suggestion still appears, just without the fade. Keeping the decision in a pure function
+/// lets both inputs be exhaustively tested without standing up an `NSPanel` or AppKit animation.
 enum SuggestionFadeInPolicy {
     static func shouldFadeIn(
-        isEnabled: Bool,
         overlayWasVisible: Bool,
         reduceMotionEnabled: Bool
     ) -> Bool {
-        guard isEnabled, !reduceMotionEnabled else {
-            return false
-        }
-        return !overlayWasVisible
+        !overlayWasVisible && !reduceMotionEnabled
     }
 }

@@ -317,14 +317,14 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.engine.continuations.count, 1)
     }
 
-    /// With Predict Ahead on (the default), a debounced request has a typing candidate. A Tab into its
+    /// With Predict Ahead, a debounced request has a typing candidate. A Tab into its
     /// stream before the final result keeps the stream all the same: the final result extends the
     /// suggestion, rather than the stream being cancelled and the ghost settling on what had arrived.
     func testTabIntoAStreamWithATypingCandidateKeepsTheStream() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello"),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 6, debounceMilliseconds: 1, predictAheadWhileTyping: true
+                suggestionTokenLimit: 6, debounceMilliseconds: 1
             )
         ))
         let final = AsyncGate()
@@ -352,7 +352,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello"),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 6, debounceMilliseconds: 1, predictAheadWhileTyping: true
+                suggestionTokenLimit: 6, debounceMilliseconds: 1
             )
         ))
         let final = AsyncGate()
@@ -472,7 +472,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I like cat"),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 6, debounceMilliseconds: 100, predictAheadWhileTyping: false
+                suggestionTokenLimit: 6, debounceMilliseconds: 100
             )
         ))
         rig.engine.resultProvider = { request in
@@ -511,13 +511,17 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
 
     // MARK: - Helpers
 
+    /// Typed letters stay on the session's own path here (the one endpoint and speculative requests
+    /// take): the hidden prefetch switch keeps a typing candidate from taking them instead.
     private func makeLaggingRig(precedingText: String, tokenLimit: Int) -> CoordinatorRig {
-        retained(makeCoordinatorRig(
+        let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: precedingText),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: tokenLimit, debounceMilliseconds: 1, predictAheadWhileTyping: false
+                suggestionTokenLimit: tokenLimit, debounceMilliseconds: 1
             )
         ))
+        rig.coordinator.userDefaults.set(true, forKey: SuggestionCoordinator.speculativePrefetchDisabledDefaultsKey)
+        return rig
     }
 
     /// Keys reach the coordinator one at a time; the host publishes none of them.

@@ -81,11 +81,11 @@ final class TurkishMacedonianDictionaryTests: XCTestCase {
         XCTAssertEqual(TypoCaseTransfer.applying(caseOf: "ISTNBUL", to: "istanbul", locale: Locale(identifier: "tr")), "İSTANBUL")
     }
 
-    func test_turkishCorrectionMatchesACapitalizedTypo() {
-        let corrector = SymSpellCorrector(preloadLanguage: nil)
-        corrector.loadForTesting(contents: "ışık 500\nişık 1\n", language: .turkish)
+    func test_turkishCompletionMatchesACapitalizedPrefix() {
+        let store = WordListStore(preloadLanguage: nil)
+        store.loadForTesting(contents: "ışık 500\nişık 1\n", language: .turkish)
 
-        XCTAssertEqual(corrector.bestCorrection(for: "Işk", language: .turkish), "Işık")
+        XCTAssertEqual(store.completionCandidates(for: "Işı", language: .turkish).map(\.word), ["ışık"])
     }
 
     /// The Turkish list keeps source capitalization (`İstanbul`); entries are lowercased in Turkish
@@ -98,7 +98,7 @@ final class TurkishMacedonianDictionaryTests: XCTestCase {
         XCTAssertEqual(SpellingDictionaryCaseNormalizer.lowercased("ev 3\nev 2", locale: Locale(identifier: "tr")), "ev 3\nev 2",
                        "an all-lowercase list passes through untouched")
 
-        let corrector = SymSpellCorrector(preloadLanguage: nil)
+        let corrector = WordListStore(preloadLanguage: nil)
         corrector.loadForTesting(contents: "İstanbul 900\nistasyon 100\n", language: .turkish)
         XCTAssertEqual(corrector.completionCandidates(for: "ista", language: .turkish).map(\.word), ["istanbul", "istasyon"])
     }

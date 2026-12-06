@@ -55,9 +55,9 @@ Cotabby handles the hard macOS foundation: tracking focused fields, drawing inli
 - **Clear word and punctuation boundaries** -- a thin underline shows exactly what the next `Tab` inserts, and `Tab` never grabs trailing punctuation at the end of a word.
 - **Built for English and Chinese, including input methods** -- handles IME composition smoothly (including committing English letters with `Return`), segments Chinese words properly, and reads both languages on screen.
 - **Off in code editors by default** -- stays out of VS Code, Cursor, Xcode, JetBrains IDEs, Zed, and other editors with their own completion, with a one-click per-app switch and compact stateful icon in the menu bar.
-- **See what you actually kept** -- opt-in Debug recording tracks which suggestions you kept vs. deleted afterward, alongside accurate ghost sizing in Safari and Chrome (including zoomed pages).
+- **See how much typing Tab saves** -- Settings -> Statistics shows keystrokes saved, per day and per app, from local counters; opt-in Debug recording also logs which suggestions you kept vs. deleted afterward. Ghost text is sized accurately in Safari and Chrome (including zoomed pages).
 
-> Also included from Cotabby: inline emoji autocomplete (`:rocket:`), `/` inline macros (quick math, conversions, dates), one-key autocorrect, and optional OpenAI-compatible endpoints.
+> Also included from Cotabby: optional OpenAI-compatible endpoints. Tako Tab drops Cotabby's inline emoji picker, `/` macros and one-key autocorrect, along with several rarely used settings, to keep Settings short.
 >
 > Tako Tab installs as its own app (`com.mrvplusone.takotab`) next to an official Cotabby install without sharing settings or permissions. Looking for notarized releases and Homebrew? Use upstream [Cotabby](https://cotabby.app).
 
@@ -95,7 +95,7 @@ Drop any `.gguf` into the models folder (available from the menu bar Model menu)
 
 ## Shortcuts
 
-- **`Tab`** -- accept the next underlined word (switchable to whole phrases in Settings -> Acceptance Mode).
+- **`Tab`** -- accept the next underlined word.
 - **`Esc`** or keep typing -- dismiss or steer the suggestion.
 
 Every shortcut is rebindable in Settings -> Shortcuts.
@@ -155,6 +155,6 @@ Use the **Tako Tab** scheme for local app runs (`Cotabby` is kept as the unit-te
 
 Tako Tab is maintained by [@MrVPlusOne](https://github.com/MrVPlusOne) as a fork of [Cotabby](https://github.com/FuJacob/cotabby), originally created by [@FuJacob](https://github.com/FuJacob) and maintained with [@akramj13](https://github.com/akramj13) (previously [@jam-cai](https://github.com/jam-cai)).
 
-Built on [llama.cpp](https://github.com/ggerganov/llama.cpp), [CotabbyInference](https://github.com/FuJacob/cotabbyinference), [LaunchAtLogin](https://github.com/sindresorhus/LaunchAtLogin-Modern), [swift-log](https://github.com/apple/swift-log), Apple's FoundationModels/Vision/Accessibility frameworks, [GitHub gemoji](https://github.com/github/gemoji), and [SymSpell](https://github.com/wolfgarbe/SymSpell) (MIT; frequency dictionaries from Google Ngrams CC BY 3.0 and SCOWL/Hunspell).
+Built on [llama.cpp](https://github.com/ggerganov/llama.cpp), [CotabbyInference](https://github.com/FuJacob/cotabbyinference), [LaunchAtLogin](https://github.com/sindresorhus/LaunchAtLogin-Modern), [swift-log](https://github.com/apple/swift-log), Apple's FoundationModels/Vision/Accessibility frameworks, and [SymSpell](https://github.com/wolfgarbe/SymSpell)'s frequency dictionaries (MIT; from Google Ngrams CC BY 3.0 and SCOWL/Hunspell).
 
 Licensed under the [GNU Affero General Public License v3.0](LICENSE). Third-party notices are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

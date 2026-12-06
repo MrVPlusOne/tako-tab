@@ -59,20 +59,12 @@ final class SuggestionCoordinator: ObservableObject {
     /// Always-on quality counters (shown / suppressed / accepted). The router counts generation
     /// outcomes; the coordinator owns the display-time and acceptance events only it can see.
     let qualityMetricsStore: SuggestionQualityMetricsStore
-    /// Frequency-ranked correction source (SymSpell). Used first for the correction word, with
-    /// `spellChecker` as the fallback while its index is still loading or when it has no suggestion.
-    let symSpellCorrector: SymSpellCorrector
-    /// Chooses at most one enabled SymSpell language from the text surrounding the typo. Ambiguous
-    /// contexts return nil so correction ranking falls back to the system spell checker.
+    /// Frequency-ranked word lists that finish a word the model left unfinished
+    /// (`SuggestionCoordinator+WordCompletion`).
+    let wordLists: WordListStore
+    /// Chooses at most one word-list language, among those of the user's languages it has a list for,
+    /// from the text around the word. Ambiguous contexts return nil, and no list is used.
     let spellingLanguageResolver: SpellingLanguageResolver
-
-    /// Optional first-look hook for the inline-command features (emoji picker, macro preview) to
-    /// observe the keystroke stream. Called at the very top of `handleInputEvent`, before any
-    /// suggestion logic. Returns `true` when an inline capture is involved with this key, in which
-    /// case the coordinator stands down so ghost text does not compete with the capture's panel. It
-    /// never consumes keys here (the listen-only observer cannot);
-    /// consumption happens through `InputMonitor.inlineCommandKeyDecider`.
-    var inlineCommandObserver: ((CapturedInputEvent) -> Bool)?
 
     /// Whether a composing input method (Chinese, Japanese, ...) is the selected input source; set by
     /// the app from `KeyboardInputSourceMonitor`. With it, `inputMethodComposition` tells the keys that
@@ -187,7 +179,7 @@ final class SuggestionCoordinator: ObservableObject {
     var parkedResult: (result: SuggestionResult, workID: UInt64)?
 
     /// One bounded next-word request can outlive consumption of its source word. It has its own
-    /// work identity so accepting a correction does not cancel the answer being prepared for it.
+    /// work identity so accepting the word it follows does not cancel the answer being prepared for it.
     /// Normal edits, dismissal, focus changes, and settings changes cancel both work controllers.
     let continuationWorkController = SuggestionWorkController()
     var preparedContinuation: PreparedContinuation?
@@ -242,7 +234,7 @@ final class SuggestionCoordinator: ObservableObject {
         workController: SuggestionWorkController,
         configuration: SuggestionConfiguration,
         spellChecker: CurrentWordSpellChecker,
-        symSpellCorrector: SymSpellCorrector,
+        wordLists: WordListStore,
         spellingLanguageResolver: SpellingLanguageResolver = SpellingLanguageResolver(),
         qualityMetricsStore: SuggestionQualityMetricsStore,
         historyProvider: (any SuggestionHistoryProviding)? = nil,
@@ -263,7 +255,7 @@ final class SuggestionCoordinator: ObservableObject {
         self.workController = workController
         self.configuration = configuration
         self.spellChecker = spellChecker
-        self.symSpellCorrector = symSpellCorrector
+        self.wordLists = wordLists
         self.spellingLanguageResolver = spellingLanguageResolver
         self.qualityMetricsStore = qualityMetricsStore
         self.historyProvider = historyProvider

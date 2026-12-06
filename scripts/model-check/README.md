@@ -43,9 +43,9 @@ host publishes the composition and the commit as separate versions, with or with
 the marked range (`HostReportsMarked`), and the coordinator's marked-text hold, its release and the
 dismissal memory are modelled.
 
-Not modelled: corrections and the typo gate, history phrases and prepared continuations, text
-after the caret, selection, focus changes, screen context, the presentation delay, phrase and full
-acceptance, and timing beyond "this can happen before that".
+Not modelled: the typo pause, history phrases and prepared continuations, text after the caret,
+selection, focus changes, screen context, the presentation delay, full acceptance, and timing beyond
+"this can happen before that".
 
 ## Properties
 
@@ -63,7 +63,7 @@ acceptance, and timing beyond "this can happen before that".
 
 ## Switches
 
-Feature switches choose what a run includes: `Speculation`, `PredictAhead`, `AnchorCache`,
+Feature switches choose what a run includes: `Speculation`, `PredictAhead` (always on in the app), `AnchorCache`,
 `Backspaces`, `PlainReturns`, `SlideNondet` (the overlay's slide may fail and fall back), `SeamNondet` and
 `SlowHost` (the host may publish after the poll's ceiling). Design switches choose the
 restructured design: `UnitModule` (one text-unit module), `InstallRule` (one never-shrink rule),

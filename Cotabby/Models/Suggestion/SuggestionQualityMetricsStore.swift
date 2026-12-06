@@ -16,19 +16,18 @@ final class SuggestionQualityMetricsStore: ObservableObject {
     struct Counters: Codable, Equatable {
         var generated = 0
         var shown = 0
-        /// Keys pressed in fields where suggestions are on, that typing the text takes: characters,
-        /// Backspace and Delete, Return, and Tab presses that accepted text (typo corrections and
-        /// input-method composition aside). Shortcuts and navigation do not count.
-        var keystrokesPressed = 0
-        /// Tab presses whose suggestion has been judged against the text the user kept, how many
-        /// of those the user kept, and the characters they inserted that were kept.
-        var tabPressesJudged = 0
-        var tabPressesKept = 0
-        var keptTabCharacters = 0
+        /// Typing and Tab numbers since the counters started (`UsageTally`), and the same per local
+        /// day ("yyyy-MM-dd", the last `daysKept` days) and per app (keyed by bundle identifier),
+        /// for the Statistics page's trend and per-app breakdown.
+        var total = UsageTally()
+        var byDay: [String: UsageTally] = [:]
+        var byApp: [String: AppUsage] = [:]
         /// Keyed by `CompletionSuppressionReason` raw values plus coordinator-level reasons
         /// (the seam guard verdicts). String-keyed so new reasons never need a schema migration.
         var suppressedByReason: [String: Int] = [:]
         var firstRecordedAt: Date?
+
+        static let daysKept = 120
 
         init() {}
 
@@ -39,33 +38,47 @@ final class SuggestionQualityMetricsStore: ObservableObject {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             generated = try container.decodeIfPresent(Int.self, forKey: .generated) ?? 0
             shown = try container.decodeIfPresent(Int.self, forKey: .shown) ?? 0
-            keystrokesPressed = try container.decodeIfPresent(Int.self, forKey: .keystrokesPressed) ?? 0
-            tabPressesJudged = try container.decodeIfPresent(Int.self, forKey: .tabPressesJudged) ?? 0
-            tabPressesKept = try container.decodeIfPresent(Int.self, forKey: .tabPressesKept) ?? 0
-            keptTabCharacters = try container.decodeIfPresent(Int.self, forKey: .keptTabCharacters) ?? 0
+            byDay = try container.decodeIfPresent([String: UsageTally].self, forKey: .byDay) ?? [:]
+            byApp = try container.decodeIfPresent([String: AppUsage].self, forKey: .byApp) ?? [:]
             suppressedByReason = try container.decodeIfPresent([String: Int].self, forKey: .suppressedByReason) ?? [:]
             firstRecordedAt = try container.decodeIfPresent(Date.self, forKey: .firstRecordedAt)
+            if let total = try container.decodeIfPresent(UsageTally.self, forKey: .total) {
+                self.total = total
+            } else {
+                let legacy = try decoder.container(keyedBy: LegacyCounterKeys.self)
+                total = UsageTally(
+                    keystrokesPressed: try legacy.decodeIfPresent(Int.self, forKey: .keystrokesPressed) ?? 0,
+                    tabPressesJudged: try legacy.decodeIfPresent(Int.self, forKey: .tabPressesJudged) ?? 0,
+                    tabPressesKept: try legacy.decodeIfPresent(Int.self, forKey: .tabPressesKept) ?? 0,
+                    keptTabCharacters: try legacy.decodeIfPresent(Int.self, forKey: .keptTabCharacters) ?? 0
+                )
+            }
         }
 
         var suppressedTotal: Int { suppressedByReason.values.reduce(0, +) }
 
-        /// Keystrokes the judged Tab presses saved: kept characters minus the presses.
-        var keystrokesSaved: Int { keptTabCharacters - tabPressesJudged }
-
-        /// The share of keystrokes Tab saved: saved over what typing everything would have taken
-        /// (the keys pressed plus the ones saved). Nil before any key was counted.
-        var savedShare: Double? {
-            let withoutTab = keystrokesPressed + keystrokesSaved
-            guard keystrokesPressed > 0, withoutTab > 0 else { return nil }
-            return Double(keystrokesSaved) / Double(withoutTab)
+        /// The tally of the `days` days up to and including `today` (fewer when fewer were kept).
+        func tally(lastDays days: Int, endingOn today: Date, calendar: Calendar = .current) -> UsageTally {
+            (0..<days).compactMap { offset in
+                calendar.date(byAdding: .day, value: -offset, to: today).flatMap { byDay[Self.dayKey($0, calendar: calendar)] }
+            }.reduce(UsageTally(), +)
         }
 
-        /// The secondary rate: of the judged Tab presses, the share whose text (apart from trailing
-        /// spaces) the user kept. A Tab that finishes a word counts the same as one that inserts a
-        /// long word, so this says how often a Tab was right, not how much it saved.
-        var tabKeptRate: Double? {
-            guard tabPressesJudged > 0 else { return nil }
-            return Double(tabPressesKept) / Double(tabPressesJudged)
+        /// The day bucket a date falls in, in the user's calendar and time zone.
+        static func dayKey(_ date: Date, calendar: Calendar = .current) -> String {
+            let parts = calendar.dateComponents([.year, .month, .day], from: date)
+            return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        }
+
+        /// Applies `change` to the all-time tally, today's and the app's (when known).
+        mutating func update(at date: Date, app: UsageApp?, _ change: (inout UsageTally) -> Void) {
+            change(&total)
+            let day = Self.dayKey(date)
+            change(&byDay[day, default: UsageTally()])
+            if byDay.count > Self.daysKept, let oldest = byDay.keys.min() { byDay.removeValue(forKey: oldest) }
+            guard let app else { return }
+            byApp[app.bundleIdentifier, default: AppUsage(name: app.name)].name = app.name
+            change(&byApp[app.bundleIdentifier, default: AppUsage(name: app.name)].tally)
         }
     }
 
@@ -104,26 +117,22 @@ final class SuggestionQualityMetricsStore: ObservableObject {
         }
     }
 
-    /// A key that typing the text takes (see `Counters.keystrokesPressed`). Saved in batches, so
-    /// a typing burst does not rewrite the defaults at every key; at most a few keys are lost if
-    /// the app quits between saves.
-    func recordKeystroke() {
+    /// A key that typing the text takes (see `UsageTally.keystrokesPressed`), in `app`. Saved in
+    /// batches, so a typing burst does not rewrite the defaults at every key; at most a few keys
+    /// are lost if the app quits between saves.
+    func recordKeystroke(in app: UsageApp?, at date: Date = Date()) {
         var updated = counters
-        updated.keystrokesPressed += 1
-        if updated.firstRecordedAt == nil { updated.firstRecordedAt = Date() }
+        updated.update(at: date, app: app) { $0.keystrokesPressed += 1 }
+        if updated.firstRecordedAt == nil { updated.firstRecordedAt = date }
         counters = updated
         unsavedKeystrokes += 1
         if unsavedKeystrokes >= Self.keystrokesPerSave { save() }
     }
 
-    /// One suggestion's Tab presses, judged against the text the user kept after it.
-    func recordJudgedTabs(_ savings: TabKeystrokeSavings) {
+    /// One suggestion's Tab presses in `app`, judged against the text the user kept after it.
+    func recordJudgedTabs(_ savings: TabKeystrokeSavings, in app: UsageApp?, at date: Date = Date()) {
         guard savings.tabPresses > 0 else { return }
-        mutate {
-            $0.tabPressesJudged += savings.tabPresses
-            $0.tabPressesKept += savings.keptTabPresses
-            $0.keptTabCharacters += savings.keptCharacters
-        }
+        mutate { $0.update(at: date, app: app) { $0.add(savings) } }
     }
 
     func recordSuppressed(reason: String) {
@@ -155,4 +164,10 @@ final class SuggestionQualityMetricsStore: ObservableObject {
 
     private var unsavedKeystrokes = 0
     private static let keystrokesPerSave = 20
+}
+
+/// The all-time numbers `SuggestionQualityMetricsStore.Counters` saved at the top level, before
+/// per-day and per-app tallies (Dec 5).
+nonisolated private enum LegacyCounterKeys: String, CodingKey {
+    case keystrokesPressed, tabPressesJudged, tabPressesKept, keptTabCharacters
 }

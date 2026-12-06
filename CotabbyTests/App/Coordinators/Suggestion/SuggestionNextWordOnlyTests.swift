@@ -46,7 +46,7 @@ final class SuggestionNextWordOnlyTests: SuggestionCoordinatorRigTestCase {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "We can"),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 6, debounceMilliseconds: 1, predictAheadWhileTyping: false,
+                suggestionTokenLimit: 6, debounceMilliseconds: 1,
                 showsNextWordOnlyWhileTyping: nextWordOnly
             )
         ))

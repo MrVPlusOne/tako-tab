@@ -219,7 +219,7 @@ private final class TypingSessionReplay {
             settings: CotabbyTestFixtures.settingsSnapshot(
                 selectedEngine: .llamaOpenSource, suggestionTokenLimit: configuration.defaultSuggestionTokenLimit,
                 isSurfaceContextEnabled: false,
-                isMultiLineEnabled: true, streamSuggestionsWhileGenerating: true
+                isMultiLineEnabled: true
             ),
             configuration: configuration
         ).request

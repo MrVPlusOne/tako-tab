@@ -27,7 +27,6 @@ enum BaseCompletionPromptRenderer {
         userName: String?,
         trailingText: String = "",
         maxSuffixCharacters: Int = 192,
-        customRules: [String] = [],
         extendedContext: String? = nil,
         languageInstruction: String? = nil,
         visualContextSummary: String? = nil,
@@ -50,9 +49,6 @@ enum BaseCompletionPromptRenderer {
         }
         if let persona = Self.personaLine(userName, prefix: prefixText) {
             sections.append(Self.contextSection("persona", persona, priority: 60, maxChars: 200))
-        }
-        if let style = Self.styleLine(customRules) {
-            sections.append(Self.contextSection("style", style, priority: 55, maxChars: 300))
         }
         if let language = Self.nonEmpty(languageInstruction) {
             sections.append(Self.contextSection("language", language, priority: 50, maxChars: 300))
@@ -203,17 +199,6 @@ enum BaseCompletionPromptRenderer {
     private static func personaLine(_ userName: String?, prefix: String) -> String? {
         guard let name = Self.nonEmpty(userName), SignOffCue.precedesSignature(prefix) else { return nil }
         return "Written by \(name)."
-    }
-
-    /// "Writing style: <rules>." or nil. Rendered as its own line rather than jammed into an
-    /// "in a <rules> style" clause, so multi-word and sentence-shaped rules read correctly and
-    /// condition cleanly (the old clause produced broken prose like "in a Use British spelling style").
-    private static func styleLine(_ customRules: [String]) -> String? {
-        let rules = customRules
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        guard !rules.isEmpty else { return nil }
-        return "Writing style: \(rules.joined(separator: ", "))."
     }
 
     private static func nonEmpty(_ text: String?) -> String? {

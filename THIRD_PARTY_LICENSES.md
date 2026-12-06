@@ -7,14 +7,13 @@ licenses; the notices that ask to be reproduced are included below.
 The Swift package dependencies Cotabby links against (llama.cpp, CotabbyInference,
 Sparkle, swift-log, LaunchAtLogin) are credited in the in-app Acknowledgements
 (Settings → About → Acknowledgements) and in the README, each linking to its
-upstream license text. Full license texts for these packages and gemoji are also bundled in
+upstream license text. Full license texts for these packages are also bundled in
 `Cotabby/Resources/ThirdPartyLicenses/`; provenance is recorded in its `SOURCES.md`.
 
 ## SymSpell
 
-The inline autocorrect feature uses a Swift port of SymSpell (Wolf Garbe's
-Symmetric Delete spelling-correction algorithm). The port lives in
-`Cotabby/Support/Spelling/SymSpell.swift`. SymSpell is distributed under the MIT License:
+Word completion uses the frequency dictionaries published with SymSpell (Wolf Garbe's
+Symmetric Delete spelling-correction library). SymSpell is distributed under the MIT License:
 
 ```
 MIT License

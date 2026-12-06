@@ -1,51 +1,30 @@
 import XCTest
 @testable import Cotabby
 
-/// Tests for the pure spelling-dictionary selection rules and the language list they draw from.
-/// Normalization is the single chokepoint between whatever a caller hands in (a `Set`, hand-edited
-/// defaults, an import) and the stable, catalog-ordered codes that are persisted and rendered.
+/// Tests for which bundled word lists apply: those of the user's languages, matched by English name.
 final class SpellingDictionaryCatalogTests: XCTestCase {
-    func test_normalize_trimsLowercasesDropsUnknownAndDuplicatesInCatalogOrder() {
+    func test_languages_followTheUsersLanguagesInCatalogOrder() {
         XCTAssertEqual(
-            SpellingDictionaryCatalog.normalize([" RU ", "xx", "De", "ru", "EN"]),
-            ["en", "de", "ru"]
+            SpellingDictionaryCatalog.languages(forResponseLanguages: [" hebrew ", "French", "French"]),
+            [.french, .hebrew]
+        )
+        XCTAssertEqual(
+            SpellingDictionaryCatalog.languages(forResponseLanguages: LanguageCatalog.defaultLanguages),
+            [.english]
         )
     }
 
-    func test_normalize_emptyInputStaysEmpty() {
-        // An explicitly empty selection means "NSSpellChecker only" and must not fall back to English.
-        XCTAssertEqual(SpellingDictionaryCatalog.normalize([]), [])
+    /// A language without a bundled list adds none, so a user who writes only in such languages
+    /// gets no list rather than English.
+    func test_languages_skipLanguagesWithoutAList() {
+        XCTAssertEqual(SpellingDictionaryCatalog.languages(forResponseLanguages: ["Simplified Chinese", "Japanese"]), [])
+        XCTAssertEqual(SpellingDictionaryCatalog.languages(forResponseLanguages: []), [])
     }
 
-    func test_languages_mapsNormalizedCodesToCases() {
-        XCTAssertEqual(SpellingDictionaryCatalog.languages(for: ["he", "FR", "bogus"]), [.french, .hebrew])
-        XCTAssertEqual(SpellingDictionaryCatalog.defaultEnabledCodes, ["en"])
-    }
-
-    // MARK: - Language metadata
-
-    func test_allCases_keepPersistedISOCodesInStableCatalogOrder() {
-        // `SpellingDictionaryCatalog.normalize` emits codes in `allCases` order, so this order is a
-        // persistence and rendering contract, not an implementation detail.
+    func test_allCases_keepISOCodesInStableCatalogOrder() {
         XCTAssertEqual(
             SpellingDictionaryLanguage.allCases.map(\.rawValue),
             ["en", "de", "es", "fr", "he", "it", "ru", "tr", "mk"]
         )
-    }
-
-    func test_settingsLabel_includesEnglishNameForEveryLanguageAndStaysUnique() {
-        let labels = SpellingDictionaryLanguage.allCases.map(\.settingsLabel)
-        XCTAssertEqual(Set(labels).count, labels.count)
-
-        for language in SpellingDictionaryLanguage.allCases {
-            XCTAssertTrue(
-                language.settingsLabel.contains(language.displayName),
-                "\(language.rawValue) settings label should include the English name"
-            )
-        }
-
-        XCTAssertEqual(SpellingDictionaryLanguage.english.settingsLabel, "English")
-        XCTAssertEqual(SpellingDictionaryLanguage.german.settingsLabel, "Deutsch (German)")
-        XCTAssertEqual(SpellingDictionaryLanguage.hebrew.settingsLabel, "עברית (Hebrew)")
     }
 }

@@ -12,8 +12,6 @@ import SwiftUI
 /// on the detail body is the documented workaround for the macOS 14 split-view selection bug where
 /// the first sidebar pick doesn't always re-render the detail column.
 struct SettingsContainerView: View {
-    let appUpdateManager: AppUpdateManager
-
     @ObservedObject var permissionManager: PermissionManager
     let permissionGuidanceController: PermissionGuidanceController
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
@@ -27,7 +25,7 @@ struct SettingsContainerView: View {
     @ObservedObject var systemMetricsStore: SystemMetricsStore
 
     let onShowWelcome: () -> Void
-    let clearEmojiHistory: () -> Void
+
     /// Owned by `CotabbyAppEnvironment`; the Context pane observes it for the Typing History section.
     let typingHistoryStore: TypingHistoryStore
     let onQuit: () -> Void
@@ -118,18 +116,9 @@ struct SettingsContainerView: View {
                 attentionCategories: attentionCategories
             )
         case .general:
-            GeneralPaneView(
-                suggestionSettings: suggestionSettings,
-                permissionManager: permissionManager,
-                onShowWelcome: onShowWelcome
-            )
+            GeneralPaneView(suggestionSettings: suggestionSettings, onShowWelcome: onShowWelcome)
         case .appearance:
             AppearancePaneView(suggestionSettings: suggestionSettings)
-        case .emoji:
-            EmojiPaneView(
-                suggestionSettings: suggestionSettings,
-                clearEmojiHistory: clearEmojiHistory
-            )
         case .engineAndModel:
             EngineAndModelPaneView(
                 suggestionSettings: suggestionSettings,
@@ -139,10 +128,12 @@ struct SettingsContainerView: View {
                 modelDownloadManager: modelDownloadManager,
                 huggingFaceSearchService: huggingFaceSearchService
             )
-        case .writing:
-            WritingPaneView(suggestionSettings: suggestionSettings)
+        case .suggestions:
+            SuggestionsPaneView(suggestionSettings: suggestionSettings)
         case .context:
-            ContextPaneView(suggestionSettings: suggestionSettings, typingHistory: typingHistoryStore)
+            ContextPaneView(
+                suggestionSettings: suggestionSettings, permissionManager: permissionManager, typingHistory: typingHistoryStore
+            )
         case .shortcuts:
             ShortcutsPaneView(suggestionSettings: suggestionSettings)
         case .apps:
@@ -152,15 +143,16 @@ struct SettingsContainerView: View {
                 permissionManager: permissionManager,
                 permissionGuidanceController: permissionGuidanceController
             )
-        case .performance:
+        case .statistics:
+            StatisticsPaneView(qualityMetricsStore: qualityMetricsStore)
+        case .debug:
             PerformancePaneView(
                 suggestionSettings: suggestionSettings,
                 performanceMetricsStore: performanceMetricsStore,
-                qualityMetricsStore: qualityMetricsStore,
                 systemMetricsStore: systemMetricsStore
             )
         case .about:
-            AboutPaneView(appUpdateManager: appUpdateManager)
+            AboutPaneView()
         }
     }
 }

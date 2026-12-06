@@ -13,18 +13,14 @@ final class CaretWordContextTests: XCTestCase {
         }
     }
 
-    func testCommittedPunctuationIsPreservedOnAcceptance() {
+    func testCommittedWordCarriesItsPunctuationDelimiter() {
         for delimiter in [" ", ",", "!", "? "] {
             XCTAssertEqual(
                 CaretWordContext.committedWord(in: "a nmae" + delimiter),
                 CaretWordContext.CommittedWord(word: "nmae", delimiter: delimiter)
             )
-            XCTAssertEqual(TypoCorrectionReplacementPlanner.plan(
-                precedingText: "a nmae" + delimiter, expectedTypo: "nmae", correctedWord: "name", requiresTrailingSpace: false
-            )?.replacementText, "name" + delimiter)
         }
-        XCTAssertNil(TypoCorrectionReplacementPlanner.plan(
-            precedingText: "a nmae", expectedTypo: "nmae", correctedWord: "name", requiresTrailingSpace: false))
+        XCTAssertNil(CaretWordContext.committedWord(in: "a nmae"))
     }
 
     func testCodeAndUnspacedScriptsRemainOutsideLexicalPolicy() {
@@ -44,7 +40,7 @@ final class CaretWordContextTests: XCTestCase {
     }
 
     /// Recognizing prose for generation does not expand the strict replacement planner's range.
-    func testOpeningPunctuationDoesNotBecomePartOfACorrection() {
+    func testOpeningPunctuationIsNotPartOfACommittedWord() {
         for opening in ["(", "\"", "“"] {
             XCTAssertNil(CaretWordContext.committedWord(in: "Try " + opening + "nmae "))
         }

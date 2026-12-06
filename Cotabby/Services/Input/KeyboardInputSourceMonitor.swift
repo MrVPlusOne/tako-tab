@@ -26,7 +26,7 @@ final class KeyboardInputSourceMonitor {
 
     init() {
         refresh()
-        // Mirror `PowerSourceMonitor`'s observer pattern: delivered on the main queue, so the
+        // Delivered on the main queue, so the
         // MainActor-isolated callback runs without an extra hop under the project's main-actor
         // default isolation.
         observer = DistributedNotificationCenter.default().addObserver(

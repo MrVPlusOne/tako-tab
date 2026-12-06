@@ -14,7 +14,6 @@ final class PromptPrefaceEchoFilterTests: XCTestCase {
     func testLineStartPhrasesOnlyCountAtTheStartOfALine() {
         XCTAssertEqual(PromptPrefaceEchoFilter.truncated(" a book written by her"), " a book written by her")
         XCTAssertEqual(PromptPrefaceEchoFilter.truncated(" thanks,\nWritten by Senad."), " thanks,")
-        XCTAssertEqual(PromptPrefaceEchoFilter.truncated("Writing style: concise"), "")
     }
 
     func testOrdinaryCompletionsAreUnchanged() {
@@ -42,9 +41,9 @@ final class PromptPrefaceEchoFilterTests: XCTestCase {
             XCTAssertTrue(prompt.hasSuffix(caretTail))
             let preface = prompt.dropLast(caretTail.count)
             let lines = preface.split(separator: "\n").map(String.init).filter { !$0.hasPrefix("“") }
-            // Every optional section rendered: surface, persona, style, language, notes, history
-            // heading, screen, following heading.
-            XCTAssertEqual(lines.count, 8, "\(surfaceClass): \(lines)")
+            // Every optional section rendered: surface, persona, language, notes, history heading,
+            // screen, following heading.
+            XCTAssertEqual(lines.count, 7, "\(surfaceClass): \(lines)")
             for line in lines {
                 XCTAssertEqual(PromptPrefaceEchoFilter.truncated(line), "", "\(surfaceClass) echo not cut: \(line)")
                 XCTAssertEqual(
@@ -73,7 +72,6 @@ final class PromptPrefaceEchoFilterTests: XCTestCase {
             prefixText: prefix,
             userName: "Senad",
             trailingText: "rest of the passage",
-            customRules: ["concise"],
             extendedContext: "Imperum builds a SOC platform.",
             languageInstruction: LanguageCatalog.promptInstruction(for: ["en", "tr"]),
             visualContextSummary: "screen text",

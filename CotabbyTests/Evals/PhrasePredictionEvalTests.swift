@@ -53,7 +53,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
             isSurfaceContextEnabled: options.promptVariant != "content-only",
             userName: options.profile == "personalized" && options.promptVariant != "content-only" ? "Alex" : "",
             responseLanguages: options.profile == "personalized" && options.promptVariant != "content-only" ? ["English"] : [],
-            isMultiLineEnabled: false, suppressCompletionsOnTypo: true, offerTypoCorrections: true
+            isMultiLineEnabled: false, suppressCompletionsOnTypo: true
         )
         var configurationRecord = Dictionary(uniqueKeysWithValues: Mirror(reflecting: configuration).children.compactMap {
             child -> (String, String)? in
@@ -238,13 +238,8 @@ final class PhrasePredictionEvalTests: XCTestCase {
         guard SuggestionRequestFactory.shouldGenerateSuggestion(for: checkpoint.prefix) else {
             return .init(checkpoint: checkpoint, raw: "", shown: nil, suppression: "pre-generation-gate", latencyMilliseconds: 0, error: nil)
         }
-        let typoDecision = TypoGate.resolve(precedingText: checkpoint.prefix,
-            settings: .init(suppressCompletionsOnTypo: settings.suppressCompletionsOnTypo,
-                            offerTypoCorrections: settings.offerTypoCorrections, automaticallyFixTypos: false),
-            isTypo: { spellChecker.isTypo($0) }, bestCorrection: { spellChecker.bestCorrection(for: $0) })
-        guard typoDecision == .proceed else {
-            // Replacement offers cannot be scored as appended word continuations. The coordinator
-            // interaction replay separately verifies replacement eligibility and accepted edits.
+        guard !TypoGate.suppresses(precedingText: checkpoint.prefix,
+            suppressCompletionsOnTypo: settings.suppressCompletionsOnTypo, isTypo: { spellChecker.isTypo($0) }) else {
             return .init(checkpoint: checkpoint, raw: "", shown: nil, suppression: "committed-typo-gate",
                          latencyMilliseconds: 0, error: nil)
         }

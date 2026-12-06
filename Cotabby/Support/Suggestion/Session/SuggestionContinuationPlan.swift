@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Describes one bounded prediction for the words after an offered word ending or correction.
+/// Describes one bounded prediction for the words after an offered word ending or history phrase.
 ///
 /// The coordinator owns this value only while that offer is relevant. `sourceSnapshot` identifies
 /// the offer, `targetSnapshot` describes the exact edit the user may commit, and `requestSnapshot`
@@ -22,15 +22,6 @@ nonisolated struct SuggestionContinuationPlan: Equatable, Sendable {
         return Self(source: snapshot, target: SpeculativeAcceptanceContext.optimisticSnapshot(
             after: snapshot, inserting: suffix
         ))
-    }
-
-    static func correcting(_ replacement: TypoCorrectionReplacement, in snapshot: FocusedInputSnapshot) -> Self? {
-        guard isEligible(snapshot),
-              !replacement.replacementText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let target = SpeculativeAcceptanceContext.optimisticSnapshot(after: snapshot, replacing: replacement) else {
-            return nil
-        }
-        return Self(source: snapshot, target: target)
     }
 
     private init(source: FocusedInputSnapshot, target: FocusedInputSnapshot) {

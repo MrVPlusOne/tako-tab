@@ -50,16 +50,12 @@ final class SettingsIndexTests: XCTestCase {
         // Each pair pins one real query for a setting that previously shipped without an index
         // entry. If one of these fails, a rename or removal broke search for that setting.
         let expectations: [(query: String, item: SettingsItem)] = [
-            ("predict ahead", .predictAheadWhileTyping),
-            ("background", .predictAheadWhileTyping),
             ("mid word", .suggestWithinWords),
             ("word boundary", .suggestWithinWords),
             ("terminal", .suggestInIntegratedTerminals),
             ("vscode", .suggestInIntegratedTerminals),
-            ("typo", .automaticallyFixTypos),
             ("model status", .modelStatus),
-            ("battery", .batteryModel),
-            ("plugged", .pluggedInModel),
+            ("keystrokes saved", .suggestionQualityStats),
             ("unsupported language", .appleLanguageFallback),
             ("fallback model", .appleLanguageFallbackModel),
             ("keep loaded", .keepFallbackModelLoaded),
@@ -82,7 +78,7 @@ final class SettingsIndexTests: XCTestCase {
     #if DEBUG
     func test_debugOverlaySettingIsSearchableInDevelopmentBuilds() {
         XCTAssertTrue(SettingsItem.results(for: "debug overlays").contains(.developmentDebugOverlays))
-        XCTAssertEqual(SettingsItem.developmentDebugOverlays.category, .general)
+        XCTAssertEqual(SettingsItem.developmentDebugOverlays.category, .debug)
     }
     #endif
 

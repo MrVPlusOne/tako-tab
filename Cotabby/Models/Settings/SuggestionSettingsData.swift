@@ -21,13 +21,6 @@ struct SuggestionEngineSettings: Equatable {
     var openAICompatibleBaseURL: String
     var openAICompatibleModelName: String
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode
-    var isPowerBasedModelSwitchingEnabled: Bool
-    var batteryEngine: SuggestionEngineKind
-    var batteryModelFilename: String
-    var batteryEndpointModelName: String
-    var pluggedInEngine: SuggestionEngineKind
-    var pluggedInModelFilename: String
-    var pluggedInEndpointModelName: String
     /// When Apple Intelligence rejects a language, retry with the selected Open Source model.
     var isAppleLanguageFallbackEnabled: Bool
     /// Keep that fallback model loaded while Apple Intelligence is selected, so the first
@@ -44,14 +37,9 @@ struct SuggestionCompletionSettings: Equatable {
     var isMultiLineEnabled: Bool
     /// Controls when new generation may start; a visible suggestion still follows matching typing.
     var suggestWithinWords: Bool
-    var addSpaceAfterAccept: Bool
-    var streamSuggestionsWhileGenerating: Bool
-    /// Keeps an on-device request alive through matching typing, independently of partial display.
-    var predictAheadWhileTyping: Bool
     /// While the user types fast, the ghost offers only the next word; the rest shows once they pause
     /// or take a word with Tab. Display only: generation is the same either way.
     var showsNextWordOnlyWhileTyping: Bool = true
-    var acceptanceGranularity: AcceptanceGranularity
 }
 
 /// Optional request context and user-authored personalization.
@@ -59,17 +47,13 @@ struct SuggestionContextSettings: Equatable {
     var isSurfaceContextEnabled: Bool
     var isFastModeEnabled: Bool
     var userName: String
-    var customRules: [String]
     var responseLanguages: [String]
     var extendedContext: String
 }
 
-/// Deterministic spelling and typo-correction policy.
+/// The typo pause: whether a misspelled finished word hides suggestions.
 struct SuggestionCorrectionSettings: Equatable {
     var suppressCompletionsOnTypo: Bool
-    var offerTypoCorrections: Bool
-    var enabledSpellingDictionaryCodes: [String]
-    var automaticallyFixTypos: Bool
 }
 
 /// Overlay, indicator, menu-bar, and transition presentation.
@@ -80,24 +64,10 @@ struct SuggestionPresentationSettings: Equatable {
     var ghostTextOpacity: Double
     var isMenuBarIconVisible: Bool
     var mirrorPreference: MirrorPreference
-    var fadeInSuggestions: Bool
-    var fadeInDurationSeconds: Double
-    /// Draw suggestions in the bold and/or italic face of the font matched to the host. Styling only:
-    /// the plain matched font still measures the host's text, so caret placement is unaffected.
-    var isGhostTextBold: Bool = false
-    var isGhostTextItalic: Bool = false
     /// Throws a few sparks off each word a Tab accepts (`TabAcceptEffect`). Off by default.
     var showsTabAcceptSparks: Bool = false
     /// UI-only developer preference. Release builds ignore it; it never enters inference snapshots.
     var showDevelopmentDebugOverlays: Bool = false
-}
-
-/// Non-model inline features that share the global input stream.
-struct SuggestionInlineFeatureSettings: Equatable {
-    var isEmojiPickerEnabled: Bool
-    var isMacroExpansionEnabled: Bool
-    var preferredEmojiSkinTone: EmojiSkinTone
-    var preferredEmojiGender: EmojiGender
 }
 
 /// One complete physical key binding. Keeping key code, modifiers, and label together prevents a
@@ -108,14 +78,13 @@ struct SuggestionShortcutBindingSettings: Codable, Equatable, Sendable {
     var label: String
 }
 
-/// The independently configurable shortcut actions and app-specific overrides.
+/// The independently configurable shortcut actions.
 struct SuggestionShortcutSettings: Equatable {
     var acceptance: SuggestionShortcutBindingSettings
     /// One-press key, double tap of Accept Word, or nothing. The store reads and writes it as the
     /// key triple plus the double-tap flag earlier builds persisted.
     var fullAcceptance: FullAcceptanceShortcut
     var globalToggle: SuggestionShortcutBindingSettings
-    var perAppOverrides: [PerAppShortcutOverride]
     /// When true and Accept Word is plain Tab, Tab in a single-line field (an HTML `<input>`, an
     /// `NSTextField`) is left to the host, so it moves to the next field as it would without
     /// Cotabby. Accept Entire Suggestion still accepts there.
@@ -135,7 +104,6 @@ struct SuggestionSettingsData: Equatable {
     var context: SuggestionContextSettings
     var correction: SuggestionCorrectionSettings
     var presentation: SuggestionPresentationSettings
-    var inlineFeatures: SuggestionInlineFeatureSettings
     var shortcuts: SuggestionShortcutSettings
 }
 
@@ -160,23 +128,9 @@ extension SuggestionSettingsData {
 
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode { engine.openAICompatibleAPIMode }
 
-    var isPowerBasedModelSwitchingEnabled: Bool { engine.isPowerBasedModelSwitchingEnabled }
-
     var isAppleLanguageFallbackEnabled: Bool { engine.isAppleLanguageFallbackEnabled }
 
     var keepsFallbackModelLoaded: Bool { engine.keepsFallbackModelLoaded }
-
-    var batteryEngine: SuggestionEngineKind { engine.batteryEngine }
-
-    var batteryModelFilename: String { engine.batteryModelFilename }
-
-    var batteryEndpointModelName: String { engine.batteryEndpointModelName }
-
-    var pluggedInEngine: SuggestionEngineKind { engine.pluggedInEngine }
-
-    var pluggedInModelFilename: String { engine.pluggedInModelFilename }
-
-    var pluggedInEndpointModelName: String { engine.pluggedInEndpointModelName }
 
     var suggestionTokenLimit: Int { completion.suggestionTokenLimit }
 
@@ -188,14 +142,7 @@ extension SuggestionSettingsData {
 
     var suggestWithinWords: Bool { completion.suggestWithinWords }
 
-    var addSpaceAfterAccept: Bool { completion.addSpaceAfterAccept }
-
-    var predictAheadWhileTyping: Bool { completion.predictAheadWhileTyping }
     var showsNextWordOnlyWhileTyping: Bool { completion.showsNextWordOnlyWhileTyping }
-
-    var streamSuggestionsWhileGenerating: Bool { completion.streamSuggestionsWhileGenerating }
-
-    var acceptanceGranularity: AcceptanceGranularity { completion.acceptanceGranularity }
 
     var isSurfaceContextEnabled: Bool { context.isSurfaceContextEnabled }
 
@@ -203,19 +150,11 @@ extension SuggestionSettingsData {
 
     var userName: String { context.userName }
 
-    var customRules: [String] { context.customRules }
-
     var responseLanguages: [String] { context.responseLanguages }
 
     var extendedContext: String { context.extendedContext }
 
     var suppressCompletionsOnTypo: Bool { correction.suppressCompletionsOnTypo }
-
-    var offerTypoCorrections: Bool { correction.offerTypoCorrections }
-
-    var enabledSpellingDictionaryCodes: [String] { correction.enabledSpellingDictionaryCodes }
-
-    var automaticallyFixTypos: Bool { correction.automaticallyFixTypos }
 
     var showIndicator: Bool { presentation.showIndicator }
 
@@ -229,25 +168,7 @@ extension SuggestionSettingsData {
 
     var mirrorPreference: MirrorPreference { presentation.mirrorPreference }
 
-    var fadeInSuggestions: Bool { presentation.fadeInSuggestions }
-
-    var isGhostTextBold: Bool { presentation.isGhostTextBold }
-
-    var isGhostTextItalic: Bool { presentation.isGhostTextItalic }
-
     var showsTabAcceptSparks: Bool { presentation.showsTabAcceptSparks }
-
-    var fadeInDurationSeconds: Double { presentation.fadeInDurationSeconds }
-
-    var isEmojiPickerEnabled: Bool { inlineFeatures.isEmojiPickerEnabled }
-
-    var isMacroExpansionEnabled: Bool { inlineFeatures.isMacroExpansionEnabled }
-
-    var preferredEmojiSkinTone: EmojiSkinTone { inlineFeatures.preferredEmojiSkinTone }
-
-    var preferredEmojiGender: EmojiGender { inlineFeatures.preferredEmojiGender }
-
-    var perAppShortcutOverrides: [PerAppShortcutOverride] { shortcuts.perAppOverrides }
 
     var tabLeavesSingleLineFields: Bool { shortcuts.tabLeavesSingleLineFields }
 }

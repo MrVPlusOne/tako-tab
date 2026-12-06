@@ -25,32 +25,11 @@ final class CompletionLogViewRenderTests: XCTestCase {
         }
         let replayer = CompletionReplayer(runtimeManager: LlamaRuntimeManager(), store: store)
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            let image = try await render(CompletionLogView(store: store, replayer: replayer), appearance: appearance)
+            let image = try await OffscreenViewRenderer.png(
+                CompletionLogView(store: store, replayer: replayer), size: CGSize(width: 1100, height: 760), appearance: appearance
+            )
             try image.write(to: URL(fileURLWithPath: out).appendingPathComponent("completion-log-\(name).png"))
         }
-    }
-
-    /// The window's content drawn offscreen at 2x, after SwiftUI has laid it out and selected the
-    /// first record.
-    private func render(_ view: some View, appearance: NSAppearance.Name) async throws -> Data {
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 1100, height: 760),
-            styleMask: [.titled, .resizable], backing: .buffered, defer: false
-        )
-        window.appearance = NSAppearance(named: appearance)
-        window.contentViewController = NSHostingController(rootView: view)
-        window.setContentSize(CGSize(width: 1100, height: 760))
-        window.orderBack(nil)
-        for _ in 0..<10 {
-            try await Task.sleep(nanoseconds: 100_000_000)
-            window.contentView?.layoutSubtreeIfNeeded()
-        }
-        let content = try XCTUnwrap(window.contentView)
-        let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
-        bitmap.size = content.bounds.size
-        content.cacheDisplay(in: content.bounds, to: bitmap)
-        window.orderOut(nil)
-        return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
     }
 
     private func copyRecords(from log: URL, to directory: URL, selecting prefix: String?) throws {

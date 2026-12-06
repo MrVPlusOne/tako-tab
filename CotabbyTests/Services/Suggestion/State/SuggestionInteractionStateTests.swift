@@ -31,8 +31,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
 
         let preparation = state.prepareAcceptance(
             from: snapshot,
-            overlayState: visibleOverlay(text: " world", for: snapshot),
-            granularity: .word
+            overlayState: visibleOverlay(text: " world", for: snapshot)
         )
 
         guard case let .invalid(reason) = preparation else {
@@ -56,8 +55,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         )
         let preparation = state.prepareAcceptance(
             from: selectedSnapshot,
-            overlayState: visibleOverlay(text: " world", for: selectedSnapshot),
-            granularity: .word
+            overlayState: visibleOverlay(text: " world", for: selectedSnapshot)
         )
 
         guard case let .invalid(reason) = preparation else {
@@ -156,7 +154,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         _ = state.advanceIfTypedCharactersMatch(" ", expectedSession: session)
 
         guard case let .ready(_, prepared, chunk) = state.prepareAcceptance(
-            from: snapshot, overlayState: visibleOverlay(text: "world again", for: snapshot), granularity: .word
+            from: snapshot, overlayState: visibleOverlay(text: "world again", for: snapshot)
         ) else { return XCTFail("A rapid Tab should still accept after the matching space") }
         XCTAssertEqual(prepared.remainingText, "world again")
         XCTAssertEqual(chunk, "world")
@@ -174,14 +172,13 @@ final class SuggestionInteractionStateTests: XCTestCase {
         let stalePublishedOverlay = visibleOverlay(text: " world again", for: snapshot)
 
         guard case .invalid = state.prepareAcceptance(
-            from: snapshot, overlayState: stalePublishedOverlay, granularity: .word
+            from: snapshot, overlayState: stalePublishedOverlay
         ) else { return XCTFail("Without a held present, a mismatched visible ghost is stale UI") }
 
         guard case let .ready(_, prepared, chunk) = state.prepareAcceptance(
             from: snapshot,
             overlayState: stalePublishedOverlay,
-            heldPresentationText: " again",
-            granularity: .word
+            heldPresentationText: " again"
         ) else { return XCTFail("The held tail must accept before AX publishes the first insertion") }
         XCTAssertEqual(prepared.consumedCharacterCount, 6)
         XCTAssertEqual(chunk, " again")
@@ -246,12 +243,12 @@ final class SuggestionInteractionStateTests: XCTestCase {
         // A second Tab may arrive before AX publishes the first insertion. The existing sentinel
         // must continue to protect the newly revealed phrase without a second model request.
         guard case let .ready(_, _, nextChunk) = state.prepareAcceptance(
-            from: snapshot, overlayState: visibleOverlay(text: " for the device", for: snapshot), granularity: .word
+            from: snapshot, overlayState: visibleOverlay(text: " for the device", for: snapshot)
         ) else { return XCTFail("The following word should be immediately acceptable") }
         XCTAssertEqual(nextChunk, " for")
     }
 
-    func test_phraseAndFullAcceptanceStayWithinOneWordPresentation() {
+    func test_wordAndFullAcceptanceStayWithinOneWordPresentation() {
         for useFullAcceptance in [false, true] {
             let state = makeState()
             let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello")
@@ -264,7 +261,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
             let overlay = visibleOverlay(text: " world", for: snapshot)
             let preparation = useFullAcceptance
                 ? state.prepareFullAcceptance(from: snapshot, overlayState: overlay)
-                : state.prepareAcceptance(from: snapshot, overlayState: overlay, granularity: .phrase)
+                : state.prepareAcceptance(from: snapshot, overlayState: overlay)
 
             guard case let .ready(_, _, chunk) = preparation else { return XCTFail("Expected a visible word") }
             XCTAssertEqual(chunk, " world")
@@ -563,8 +560,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
                 text: " world again",
                 geometry: CotabbyTestFixtures.overlayGeometry(caretRect: context.caretRect),
                 mode: .inline
-            ),
-            granularity: .word
+            )
         )
 
         guard case let .ready(liveContext, session, acceptedChunk) = preparation else {
@@ -587,8 +583,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
                 text: " different",
                 geometry: CotabbyTestFixtures.overlayGeometry(caretRect: context.caretRect),
                 mode: .inline
-            ),
-            granularity: .word
+            )
         )
 
         guard case let .invalid(reason) = preparation else {
@@ -614,8 +609,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
                 processIdentifier: 123,
                 precedingText: "Different live text"
             ),
-            overlayState: .hidden(reason: "waiting for caret sync"),
-            granularity: .word
+            overlayState: .hidden(reason: "waiting for caret sync")
         )
 
         guard case let .ready(_, _, acceptedChunk) = preparation else {
@@ -623,34 +617,6 @@ final class SuggestionInteractionStateTests: XCTestCase {
             return
         }
         XCTAssertEqual(acceptedChunk, " world")
-    }
-
-    func test_prepareAcceptance_phraseGranularityAcceptsUpToSentenceTerminator() {
-        let state = makeState()
-        let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello")
-        _ = state.startSession(fullText: " hello world. next", liveContext: context, latency: 0.1)
-        let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello")
-
-        let preparation = state.prepareAcceptance(
-            from: snapshot,
-            overlayState: .visible(
-                text: " hello world. next",
-                geometry: CotabbyTestFixtures.overlayGeometry(caretRect: context.caretRect),
-                mode: .inline
-            ),
-            granularity: .phrase
-        )
-
-        guard case let .ready(_, session, acceptedChunk) = preparation else {
-            XCTFail("Expected phrase acceptance to be ready")
-            return
-        }
-        // Phrase mode must delegate to SuggestionUnits.nextPhrase: the accepted chunk spans every word
-        // up to the sentence terminator (which leads the next phrase), not just the first word a
-        // .word accept would take.
-        XCTAssertEqual(session.remainingText, " hello world. next")
-        XCTAssertEqual(acceptedChunk, " hello world")
-        XCTAssertEqual(SuggestionUnits.next(in: session.remainingText), " hello")
     }
 
     func test_commitAcceptedChunkAdvancesSessionAndSetsPendingInsertionSentinel() {

@@ -71,20 +71,6 @@ final class SuggestionCoordinatorTabFormNavigationTests: SuggestionCoordinatorRi
         XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again tomorrow"])
     }
 
-    func testPlainTabStillPassesThroughInAppWithItsOwnFullAcceptKey() async {
-        // An app with its own Accept Entire Suggestion binding never inherits the double tap, so
-        // nothing there waits for a second Tab and form navigation keeps working.
-        let rig = await makeReadyRig(
-            role: "AXTextField",
-            tabLeavesSingleLineFields: true,
-            doubleTapAcceptsEntireSuggestion: true,
-            fullAcceptanceOverrideBundleIdentifiers: ["com.example.TestApp"]
-        )
-
-        XCTAssertFalse(rig.coordinator.handleInputEvent(tab))
-        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
-    }
-
     func testFullAcceptStillWorksInSingleLineFieldWhenEnabled() async {
         let rig = await makeReadyRig(role: "AXTextField", tabLeavesSingleLineFields: true)
 
@@ -107,8 +93,7 @@ final class SuggestionCoordinatorTabFormNavigationTests: SuggestionCoordinatorRi
         role: String,
         bundleIdentifier: String = "com.example.TestApp",
         tabLeavesSingleLineFields: Bool,
-        doubleTapAcceptsEntireSuggestion: Bool = false,
-        fullAcceptanceOverrideBundleIdentifiers: Set<String> = []
+        doubleTapAcceptsEntireSuggestion: Bool = false
     ) async -> CoordinatorRig {
         await makeRigWithPredictedSession(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(
@@ -119,8 +104,7 @@ final class SuggestionCoordinatorTabFormNavigationTests: SuggestionCoordinatorRi
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
                 debounceMilliseconds: 1,
                 doubleTapAcceptsEntireSuggestion: doubleTapAcceptsEntireSuggestion,
-                tabLeavesSingleLineFields: tabLeavesSingleLineFields,
-                fullAcceptanceOverrideBundleIdentifiers: fullAcceptanceOverrideBundleIdentifiers
+                tabLeavesSingleLineFields: tabLeavesSingleLineFields
             )
         )
     }

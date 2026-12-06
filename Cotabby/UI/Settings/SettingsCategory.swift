@@ -8,20 +8,21 @@ import SwiftUI
 /// Intelligence vs. Open Source) lives inside the single Engine & Model pane and is switched via
 /// the engine dropdown at the top of that pane.
 ///
-/// Order reflects a top-down reading: core behavior, how suggestions look, the emoji feature, what
-/// the model is told (writing then context), the model itself, input bindings, then system and info.
+/// Order reflects a top-down reading: whether Tako Tab runs, what suggestions do and how they look,
+/// what the model reads and which model it is, the keys and apps, permissions, then statistics,
+/// debugging and info.
 enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
     case home
     case general
+    case suggestions
     case appearance
-    case emoji
-    case writing
     case context
     case engineAndModel
     case shortcuts
     case apps
     case permissions
-    case performance
+    case statistics
+    case debug
     case about
 
     var id: String { rawValue }
@@ -30,15 +31,15 @@ enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .home: return "Home"
         case .general: return "General"
+        case .suggestions: return "Suggestions"
         case .appearance: return "Appearance"
-        case .emoji: return "Emoji"
-        case .writing: return "Writing"
         case .context: return "Context"
         case .engineAndModel: return "Engine & Model"
         case .shortcuts: return "Shortcuts"
         case .apps: return "Apps"
         case .permissions: return "Permissions"
-        case .performance: return "Performance"
+        case .statistics: return "Statistics"
+        case .debug: return "Debug"
         case .about: return "About"
         }
     }
@@ -48,15 +49,15 @@ enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .home: return "house.fill"
         case .general: return "gearshape.fill"
+        case .suggestions: return "text.badge.plus"
         case .appearance: return "paintbrush.fill"
-        case .emoji: return "face.smiling"
-        case .writing: return "square.and.pencil"
         case .context: return "doc.text"
         case .engineAndModel: return "cpu.fill"
         case .shortcuts: return "keyboard.fill"
         case .apps: return "app.badge.fill"
         case .permissions: return "lock.shield.fill"
-        case .performance: return "speedometer"
+        case .statistics: return "chart.bar.fill"
+        case .debug: return "ladybug.fill"
         case .about: return "info.circle.fill"
         }
     }
@@ -68,15 +69,15 @@ enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .home: return .blue
         case .general: return .gray
+        case .suggestions: return .indigo
         case .appearance: return .purple
-        case .emoji: return .yellow
-        case .writing: return .indigo
         case .context: return .teal
         case .engineAndModel: return .orange
         case .shortcuts: return .pink
         case .apps: return .red
         case .permissions: return .cyan
-        case .performance: return .green
+        case .statistics: return .mint
+        case .debug: return .green
         case .about: return .gray
         }
     }
@@ -85,16 +86,16 @@ enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
     var summary: String {
         switch self {
         case .home: return "Overview and search"
-        case .general: return "Core toggles and behavior"
-        case .appearance: return "Ghost text style and display"
-        case .emoji: return "The inline emoji picker"
-        case .writing: return "Length, profile, and corrections"
-        case .context: return "What the model can reference"
+        case .general: return "On or off, login, and menu bar"
+        case .suggestions: return "Length, timing, and languages"
+        case .appearance: return "Ghost text and display"
+        case .context: return "Screen, app, and your notes"
         case .engineAndModel: return "Choose the engine and models"
         case .shortcuts: return "Keys that accept suggestions"
         case .apps: return "Where Tako Tab stays quiet"
         case .permissions: return "System access and privacy"
-        case .performance: return "Latency, quality, and resources"
+        case .statistics: return "Typing Tab saved, by day and app"
+        case .debug: return "Recording, latency, and resources"
         case .about: return "Version, support, and licenses"
         }
     }
@@ -105,10 +106,10 @@ enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
     /// pins that invariant so a new pane cannot silently vanish from the sidebar.
     static let sidebarGroups: [[SettingsCategory]] = [
         [.home],
-        [.general, .appearance, .emoji],
-        [.writing, .context, .engineAndModel],
+        [.general, .suggestions, .appearance],
+        [.context, .engineAndModel],
         [.shortcuts, .apps, .permissions],
-        [.performance, .about]
+        [.statistics, .debug, .about]
     ]
 }
 
@@ -127,6 +128,13 @@ extension SettingsCategory {
         // The Advanced pane was renamed to Context.
         if rawValue == "advanced" {
             return .context
+        }
+        // Dec 5, 2026: Writing became Suggestions and Performance became Debug (its usage numbers
+        // moved to Statistics). Anything else, such as the removed Emoji pane, opens General.
+        switch rawValue {
+        case "writing": return .suggestions
+        case "performance": return .debug
+        default: break
         }
         return .general
     }

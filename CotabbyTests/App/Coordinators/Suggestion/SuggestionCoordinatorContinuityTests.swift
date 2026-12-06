@@ -7,29 +7,6 @@ import XCTest
 /// coordinator owns cancellation and promotion of following words.
 @MainActor
 final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCase {
-    func testConfiguredEndpointWaitsForCorrectionAcceptanceAndPublicationBeforeRequesting() async {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve "),
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                selectedEngine: .openAICompatible, debounceMilliseconds: 1,
-                suppressCompletionsOnTypo: true, offerTypoCorrections: true
-            )
-        ))
-        rig.coordinator.symSpellCorrector.loadForTesting(contents: "receive 100\n")
-        rig.engine.resultProvider = { request in
-            SuggestionResult(generation: request.generation, rawText: "the package", text: "the package", latency: 0.01)
-        }
-        rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.kind.isCorrection == true }
-        XCTAssertNil(rig.coordinator.preparedContinuation)
-        XCTAssertTrue(rig.engine.requests.isEmpty, "An unaccepted hypothetical edit must not create endpoint traffic")
-        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertTrue(rig.engine.requests.isEmpty)
-        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please receive "))
-        await waitUntil { !rig.engine.requests.isEmpty }
-        XCTAssertTrue(rig.engine.requests.allSatisfy { $0.prefixText == "Please receive " })
-    }
-
     func testUnknownWordEndingRetainsFollowingWordsUntilTheVisibleEndingIsAccepted() async {
         let rig = retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(
             precedingText: "Use Zorbquux"
@@ -289,7 +266,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 16, debounceMilliseconds: 1, predictAheadWhileTyping: false
+                suggestionTokenLimit: 16, debounceMilliseconds: 1
             )
         ))
         let gate = ResultGate()
@@ -322,7 +299,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 6, debounceMilliseconds: 1, predictAheadWhileTyping: false
+                suggestionTokenLimit: 6, debounceMilliseconds: 1
             )
         ))
         let gate = ResultGate()
@@ -351,7 +328,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 6, debounceMilliseconds: 1, predictAheadWhileTyping: false
+                suggestionTokenLimit: 6, debounceMilliseconds: 1
             )
         ))
         let gate = ResultGate()
@@ -378,7 +355,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 6, debounceMilliseconds: 1, predictAheadWhileTyping: false
+                suggestionTokenLimit: 6, debounceMilliseconds: 1
             )
         ))
         let gate = ResultGate()
@@ -434,72 +411,11 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
-    func testStreamingGrowsFollowingWordBufferWithoutRedisplayingTheSameVisibleWord() async {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 1, debounceMilliseconds: 1, streamSuggestionsWhileGenerating: true
-            )
-        ))
-        let gate = ResultGate()
-        defer { gate.resume(text: "world again tomorrow"); rig.coordinator.stop() }
-        rig.engine.partialTexts = ["world again ", "world again tomorrow "]
-        rig.engine.resultProvider = { request in await gate.wait(for: request) }
-
-        rig.coordinator.schedulePrediction()
-        await waitUntil {
-            gate.isWaiting && rig.interactionState.activeSession?.fullText == "world again tomorrow "
-        }
-
-        XCTAssertEqual(rig.overlayController.shownTexts, ["world"])
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "world")
-        XCTAssertTrue(rig.coordinator.acceptEntireSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again")
-        XCTAssertEqual(rig.interactionState.activeSession?.predictedRemainingText, " again tomorrow ")
-
-        gate.resume(text: "world again tomorrow")
-        await waitUntil { gate.didReturn }
-        await Task.yield()
-        XCTAssertEqual(rig.interactionState.activeSession?.consumedCharacterCount, 5,
-                       "The cancelled stream's final result must not restart the already accepted word")
-    }
-
-    func testAcceptingAStreamedWordNeverRevealsAnIncompleteHiddenFollowingWord() async {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 1, debounceMilliseconds: 1, streamSuggestionsWhileGenerating: true
-            )
-        ))
-        let gate = ResultGate()
-        defer { gate.resume(text: "world again"); rig.coordinator.stop() }
-        rig.engine.partialTexts = ["world ag"]
-        rig.engine.resultProvider = { request in
-            if request.prefixText == "Hello " { return await gate.wait(for: request) }
-            return SuggestionResult(generation: request.generation, rawText: "", text: "", latency: 0.01)
-        }
-        rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world" }
-
-        XCTAssertEqual(rig.interactionState.activeSession?.predictedRemainingText
-            .trimmingCharacters(in: .whitespacesAndNewlines), "world",
-            "An unfinished hidden model token is not a usable following word")
-        rig.engine.partialTexts = []
-        XCTAssertTrue(rig.coordinator.acceptEntireSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
-        XCTAssertFalse(rig.overlayController.state.isVisible, "the used-up suggestion waits for its stream")
-        XCTAssertFalse(rig.overlayController.shownTexts.contains(" ag"))
-
-        // The kept stream's final result brings the whole next word, never its unfinished start.
-        gate.resume(text: "world again")
-        await waitUntil { rig.overlayController.shownTexts.last == " again" }
-        XCTAssertFalse(rig.overlayController.shownTexts.contains(" ag"))
-    }
-
     func testLocalFallbackPredictsAfterTheCompletedWordAndAttachesTheHiddenContinuation() async {
-        let rig = retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please schedu")))
-        rig.coordinator.symSpellCorrector.loadForTesting(contents: "schedule 100\nscheduled 5\n")
+        // The word lists follow the user's languages.
+        let rig = retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please schedu"),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(responseLanguages: ["English"], debounceMilliseconds: 1)))
+        rig.coordinator.wordLists.loadForTesting(contents: "schedule 100\nscheduled 5\n")
         rig.engine.resultProvider = { request in
             let text = request.prefixText == "Please schedu" ? " schedule a meeting" : "a meeting"
             return SuggestionResult(generation: request.generation, rawText: text, text: text, latency: 0.01)
@@ -568,173 +484,111 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
-    func testCorrectionContinuationStaysHiddenUntilTheExactReplacementPublishes() async {
-        let rig = correctionRig()
-        rig.engine.resultProvider = { request in
-            SuggestionResult(generation: request.generation, rawText: "the package", text: "the package", latency: 0.01)
-        }
-        rig.coordinator.schedulePrediction()
-        await waitUntil { rig.coordinator.preparedContinuation?.readyText == "the package" }
-
-        XCTAssertEqual(rig.engine.requests.map(\.prefixText), ["Please receive "])
-        XCTAssertEqual(rig.overlayController.shownTexts, ["receive"])
-        XCTAssertEqual(rig.interactionState.activeSession?.kind, .correction(typoWord: "recieve"))
-        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.replacements.map(\.text), ["receive "])
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertFalse(rig.coordinator.usePreparedContinuationIfPossible(), "The old typo is not the prefetch target")
-
-        publishText("Please receives ", in: rig)
-        XCTAssertFalse(rig.coordinator.usePreparedContinuationIfPossible(), "A different edit cannot promote the prefetch")
-        XCTAssertNil(rig.interactionState.activeSession)
-
-        publishText("Please receive ", in: rig)
-        XCTAssertTrue(rig.coordinator.usePreparedContinuationIfPossible())
-        await waitUntil { rig.interactionState.activeSession?.remainingText == "the package" }
-        // Let the earlier acceptance poll's deadline pass: it must not regenerate after the
-        // prepared result was already promoted, even when presentation won that scheduling race.
-        try? await Task.sleep(nanoseconds: 80_000_000)
-        XCTAssertEqual(rig.engine.requests.count, 1)
-        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty, "Prepared text becomes a ghost, never an automatic insertion")
-    }
-
-    func testAcceptingCorrectionPreservesAnInflightContinuationRequest() async {
-        let rig = correctionRig()
+    func testAcceptingAWordEndingPreservesAnInflightContinuationRequest() async {
         let gate = ResultGate()
-        defer { gate.resume(text: "the package"); rig.coordinator.stop() }
-        rig.engine.resultProvider = { request in await gate.wait(for: request) }
+        let rig = wordEndingRig { await gate.wait(for: $0) }
+        defer { gate.resume(text: "a meeting"); rig.coordinator.stop() }
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.kind.isCorrection == true }
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "le" }
 
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        publishText("Please receive ", in: rig)
+        XCTAssertEqual(rig.inserter.insertedChunks, ["le"])
+        publishText("Please schedule", in: rig)
         XCTAssertTrue(rig.coordinator.usePreparedContinuationIfPossible())
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertEqual(rig.engine.requests.count, 1)
+        XCTAssertEqual(rig.engine.requests.count, 2)
 
-        gate.resume(text: "the package")
-        await waitUntil { rig.interactionState.activeSession?.remainingText == "the package" }
-        XCTAssertEqual(rig.engine.requests.count, 1, "The same request should survive correction acceptance")
-        XCTAssertEqual(rig.inserter.replacements.count, 1)
+        gate.resume(text: "a meeting")
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " a meeting" }
+        XCTAssertEqual(rig.engine.requests.count, 2, "The same request should survive accepting the word ending")
     }
 
-    func testFieldSwitchAfterCorrectionPublicationCancelsLookaheadWithoutAnActiveSession() async {
-        let rig = correctionRig()
+    func testFieldSwitchAfterTheWordEndingPublishesCancelsLookaheadWithoutAnActiveSession() async {
         let gate = ResultGate()
-        defer { gate.resume(text: "the package"); rig.coordinator.stop() }
-        rig.engine.resultProvider = { request in await gate.wait(for: request) }
+        let rig = wordEndingRig { await gate.wait(for: $0) }
+        defer { gate.resume(text: "a meeting"); rig.coordinator.stop() }
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.kind.isCorrection == true }
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "le" }
 
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         let refreshCountBeforePublication = rig.focusProvider.refreshCount
-        publishText("Please receive ", in: rig)
+        publishText("Please schedule", in: rig)
         await waitUntil { rig.focusProvider.refreshCount > refreshCountBeforePublication }
         XCTAssertTrue(rig.coordinator.usePreparedContinuationIfPossible())
         XCTAssertNil(rig.interactionState.activeSession)
         XCTAssertEqual(rig.coordinator.preparedContinuation?.isCommitted, true)
 
-        // The corrected text has already published, so its publication poll may stand down while
+        // The accepted text has already published, so its publication poll may stand down while
         // the engine still runs. There is no active session left to notice a subsequent field switch.
         rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
-            elementIdentifier: "other-field", precedingText: "Please receive ", focusChangeSequence: 2
+            elementIdentifier: "other-field", precedingText: "Please schedule", focusChangeSequence: 2
         ))
         rig.coordinator.handleSupportedSnapshot(rig.focusProvider.snapshot)
         XCTAssertNil(rig.coordinator.preparedContinuation,
                      "Focus handling must cancel prepared work even when the source session is gone")
 
-        gate.resume(text: "the package")
+        gate.resume(text: "a meeting")
         await waitUntil { gate.didReturn }
         await Task.yield()
         XCTAssertNil(rig.interactionState.activeSession)
         XCTAssertFalse(rig.coordinator.overlayState.isVisible)
-        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
-        XCTAssertEqual(rig.inserter.replacements.count, 1)
-    }
-
-    func testEditorChangeBeforeTheQueuedContinuationAppliesRequestsAFreshPrediction() async {
-        let rig = correctionRig()
-        rig.engine.resultProvider = { request in
-            SuggestionResult(generation: request.generation, rawText: "the package", text: "the package", latency: 0.01)
-        }
-        rig.coordinator.schedulePrediction()
-        await waitUntil { rig.coordinator.preparedContinuation?.readyText == "the package" }
-        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-
-        // Seeing the exact replacement retires the publication poll and the plan, then queues the
-        // prepared text for presentation. An edit that reaches AX without a key event (a host text
-        // service, auto-formatting, a late publication) lands before that queued work runs.
-        publishText("Please receive ", in: rig)
-        XCTAssertTrue(rig.coordinator.usePreparedContinuationIfPossible())
-        XCTAssertNil(rig.coordinator.preparedContinuation)
-        publishText("Please receive a ", in: rig)
-
-        await waitUntil { rig.engine.requests.count == 2 }
-        XCTAssertEqual(rig.engine.requests.last?.prefixText, "Please receive a ",
-                       "The queued apply owned the next prediction, so it must request one for the new text")
-        await waitUntil { rig.interactionState.activeSession?.remainingText == "the package" }
-        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
-        XCTAssertEqual(rig.inserter.replacements.count, 1)
+        XCTAssertEqual(rig.inserter.insertedChunks, ["le"])
     }
 
     func testContinuationFinishingAfterTheEditorMovesOnRequestsAFreshPrediction() async {
-        let rig = correctionRig()
         let gate = ResultGate()
-        defer { gate.resume(text: "the package"); rig.coordinator.stop() }
-        rig.engine.resultProvider = { request in
-            if request.prefixText == "Please receive " { return await gate.wait(for: request) }
-            return SuggestionResult(generation: request.generation, rawText: "the package", text: "the package", latency: 0.01)
+        let rig = wordEndingRig { request in
+            if request.prefixText == "Please schedule " { return await gate.wait(for: request) }
+            return SuggestionResult(generation: request.generation, rawText: "the agenda", text: "the agenda", latency: 0.01)
         }
+        defer { gate.resume(text: "a meeting"); rig.coordinator.stop() }
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.kind.isCorrection == true }
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "le" }
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
 
-        // The replacement publishes while the continuation still runs: the publication poll stands
+        // The insertion publishes while the continuation still runs: the publication poll stands
         // down and hands the next prediction to that request.
         let refreshCountBeforePublication = rig.focusProvider.refreshCount
-        publishText("Please receive ", in: rig)
+        publishText("Please schedule", in: rig)
         await waitUntil { rig.focusProvider.refreshCount > refreshCountBeforePublication }
         XCTAssertEqual(rig.coordinator.preparedContinuation?.isCommitted, true)
-        publishText("Please receive a ", in: rig)
+        publishText("Please schedule a ", in: rig)
 
-        gate.resume(text: "the package")
-        await waitUntil { rig.engine.requests.count == 2 }
-        XCTAssertEqual(rig.engine.requests.last?.prefixText, "Please receive a ")
+        gate.resume(text: "a meeting")
+        await waitUntil { rig.engine.requests.count == 3 }
+        XCTAssertEqual(rig.engine.requests.last?.prefixText, "Please schedule a ")
         XCTAssertNil(rig.coordinator.preparedContinuation, "A result for the old target must not stay buffered")
-        await waitUntil { rig.interactionState.activeSession?.remainingText == "the package" }
-        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "the agenda" }
+        XCTAssertEqual(rig.inserter.insertedChunks, ["le"])
     }
 
     func testUnusableContinuationAfterTheEditorMovesOnRequestsAFreshPrediction() async {
-        let rig = correctionRig()
         let gate = ResultGate()
-        defer { gate.resume(text: ""); rig.coordinator.stop() }
-        rig.engine.resultProvider = { request in
-            if request.prefixText == "Please receive " { return await gate.wait(for: request) }
-            return SuggestionResult(generation: request.generation, rawText: "the package", text: "the package", latency: 0.01)
+        let rig = wordEndingRig { request in
+            if request.prefixText == "Please schedule " { return await gate.wait(for: request) }
+            return SuggestionResult(generation: request.generation, rawText: "the agenda", text: "the agenda", latency: 0.01)
         }
+        defer { gate.resume(text: ""); rig.coordinator.stop() }
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.kind.isCorrection == true }
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "le" }
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
 
         let refreshCountBeforePublication = rig.focusProvider.refreshCount
-        publishText("Please receive ", in: rig)
+        publishText("Please schedule", in: rig)
         await waitUntil { rig.focusProvider.refreshCount > refreshCountBeforePublication }
-        publishText("Please receive a ", in: rig)
+        publishText("Please schedule a ", in: rig)
 
         // The target already published, so the empty result must not wait for yet another edit
-        // (and then abandon the field on timeout the way an unpublished replacement does).
+        // (and then abandon the field on timeout the way an unpublished target does).
         gate.resume(text: "")
-        await waitUntil { rig.engine.requests.count == 2 }
-        XCTAssertEqual(rig.engine.requests.last?.prefixText, "Please receive a ")
+        await waitUntil { rig.engine.requests.count == 3 }
+        XCTAssertEqual(rig.engine.requests.last?.prefixText, "Please schedule a ")
         XCTAssertNil(rig.coordinator.preparedContinuation)
     }
 
-    func testDismissalCancelsCorrectionLookaheadAndALateResultCannotResurrectIt() async {
-        let rig = correctionRig()
+    func testDismissalCancelsWordEndingLookaheadAndALateResultCannotResurrectIt() async {
         let gate = ResultGate()
-        defer { gate.resume(text: "the package"); rig.coordinator.stop() }
-        rig.engine.resultProvider = { request in await gate.wait(for: request) }
+        let rig = wordEndingRig { await gate.wait(for: $0) }
+        defer { gate.resume(text: "a meeting"); rig.coordinator.stop() }
         rig.coordinator.schedulePrediction()
         await waitUntil { gate.isWaiting }
 
@@ -742,85 +596,46 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertNil(rig.coordinator.preparedContinuation)
         XCTAssertNil(rig.interactionState.activeSession)
 
-        gate.resume(text: "the package")
+        gate.resume(text: "a meeting")
         await waitUntil { gate.didReturn }
         await Task.yield()
         XCTAssertNil(rig.coordinator.preparedContinuation)
         XCTAssertNil(rig.interactionState.activeSession)
         XCTAssertFalse(rig.coordinator.overlayState.isVisible)
-        XCTAssertTrue(rig.inserter.replacements.isEmpty)
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
     }
 
-    func testChangingFieldsCancelsCorrectionLookaheadEvenWhenTheTextMatches() async {
-        let rig = correctionRig()
+    func testChangingFieldsCancelsWordEndingLookaheadEvenWhenTheTextMatches() async {
         let gate = ResultGate()
-        defer { gate.resume(text: "the package"); rig.coordinator.stop() }
-        rig.engine.resultProvider = { request in await gate.wait(for: request) }
+        let rig = wordEndingRig { await gate.wait(for: $0) }
+        defer { gate.resume(text: "a meeting"); rig.coordinator.stop() }
         rig.coordinator.schedulePrediction()
         await waitUntil { gate.isWaiting }
 
         let otherField = CotabbyTestFixtures.focusedInputSnapshot(
-            elementIdentifier: "other-field", precedingText: "Please recieve ", focusChangeSequence: 2
+            elementIdentifier: "other-field", precedingText: "Please schedu", focusChangeSequence: 2
         )
         rig.setFocusedInput(otherField)
         rig.coordinator.handleFocusSnapshotChange(rig.focusProvider.snapshot)
         XCTAssertNil(rig.coordinator.preparedContinuation)
-        XCTAssertNil(rig.interactionState.activeSession)
 
-        gate.resume(text: "the package")
+        gate.resume(text: "a meeting")
         await waitUntil { gate.didReturn }
         await Task.yield()
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
-        XCTAssertTrue(rig.inserter.replacements.isEmpty)
+        XCTAssertNotEqual(rig.interactionState.activeSession?.remainingText, " a meeting")
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
     }
 
-    func testCorrectionAndItsPreparedContinuationSurviveAXElementTokenChurn() async {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(
-                precedingText: "Please recieve ", isWebContentField: true
-            ),
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                debounceMilliseconds: 1, suppressCompletionsOnTypo: true, offerTypoCorrections: true
-            )
-        ))
-        rig.coordinator.symSpellCorrector.loadForTesting(contents: "receive 100\n")
+    /// "Please schedu" is offered the word ending "le" at once; the words after it come from a
+    /// second request, for "Please schedule ", that `respond` answers.
+    private func wordEndingRig(_ respond: @escaping (SuggestionRequest) async -> SuggestionResult) -> CoordinatorRig {
+        let rig = retained(makeCoordinatorRig(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please schedu")))
         rig.engine.resultProvider = { request in
-            SuggestionResult(generation: request.generation, rawText: "the package", text: "the package", latency: 0.01)
+            if request.prefixText == "Please schedu" {
+                return SuggestionResult(generation: request.generation, rawText: "le", text: "le", latency: 0.01)
+            }
+            return await respond(request)
         }
-        rig.coordinator.schedulePrediction()
-        await waitUntil { rig.coordinator.preparedContinuation?.readyText == "the package" }
-
-        // Chromium may replace the AX element token without a focus change. Sequence and exact
-        // content still identify the original edit; treating token churn as a field switch would
-        // remove the correction just as the user reaches for Tab.
-        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
-            elementIdentifier: "recycled-ax-token", precedingText: "Please recieve ",
-            isWebContentField: true, focusChangeSequence: 1
-        ))
-        rig.coordinator.handleFocusSnapshotChange(rig.focusProvider.snapshot)
-        XCTAssertEqual(rig.interactionState.activeSession?.kind, .correction(typoWord: "recieve"))
-        XCTAssertEqual(rig.coordinator.preparedContinuation?.readyText, "the package")
-        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.replacements.map(\.text), ["receive "])
-
-        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
-            elementIdentifier: "recycled-ax-token", precedingText: "Please receive ",
-            isWebContentField: true, focusChangeSequence: 1
-        ))
-        XCTAssertTrue(rig.coordinator.usePreparedContinuationIfPossible())
-        await waitUntil { rig.interactionState.activeSession?.remainingText == "the package" }
-        XCTAssertEqual(rig.engine.requests.count, 1)
-    }
-
-    private func correctionRig() -> CoordinatorRig {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve "),
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                debounceMilliseconds: 1, suppressCompletionsOnTypo: true, offerTypoCorrections: true
-            )
-        ))
-        rig.coordinator.symSpellCorrector.loadForTesting(contents: "receive 100\n")
         return rig
     }
 

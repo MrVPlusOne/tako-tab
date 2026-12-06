@@ -18,26 +18,13 @@ final class SuggestionContinuationPlanTests: XCTestCase {
         XCTAssertEqual(plan.continuation(from: " a meeting"), " a meeting")
     }
 
-    func testCorrectionPreservesExistingDelimiterWithoutDoublingSpace() throws {
-        let source = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve ", trailingText: "today.")
-        let replacement = try XCTUnwrap(TypoCorrectionReplacementPlanner.plan(
-            precedingText: source.precedingText, expectedTypo: "recieve", correctedWord: "receive", requiresTrailingSpace: true
-        ))
-        let plan = try XCTUnwrap(SuggestionContinuationPlan.correcting(replacement, in: source))
-        XCTAssertEqual(plan.targetSnapshot.precedingText, "Please receive ")
+    func testTargetEndingInSpaceTrimsOnlyLeadingSpacesAndHasNoJoiningVariant() throws {
+        let source = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please schedu", trailingText: "today.")
+        let plan = try XCTUnwrap(SuggestionContinuationPlan.completing("le ", in: source))
+        XCTAssertEqual(plan.targetSnapshot.precedingText, "Please schedule ")
         XCTAssertEqual(plan.targetSnapshot.trailingText, "today.")
         XCTAssertEqual(plan.requestSnapshot, plan.targetSnapshot)
         XCTAssertEqual(plan.joiningSeparator, "")
-        XCTAssertEqual(plan.continuation(from: " the package"), "the package")
-        XCTAssertEqual(plan.continuation(from: "the package"), "the package")
-    }
-
-    func testTargetEndingInSpaceTrimsOnlyLeadingSpacesAndHasNoJoiningVariant() throws {
-        let source = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve ")
-        let plan = try XCTUnwrap(SuggestionContinuationPlan.correcting(
-            .init(deletingUTF16Count: 8, replacementText: "receive "), in: source
-        ))
-        XCTAssertEqual(plan.targetSnapshot.precedingText, "Please receive ")
         XCTAssertEqual(plan.continuation(from: "   the"), "the")
         XCTAssertEqual(plan.continuation(from: "\nNext"), "\nNext", "a model newline is structure, not a doubled space")
         // With no virtual separator there is no second acceptable target shape.
@@ -55,20 +42,6 @@ final class SuggestionContinuationPlanTests: XCTestCase {
         XCTAssertEqual(linePlan.continuation(from: "  - Review"), "  - Review")
     }
 
-    func testReplacementUsesUTF16RatherThanCharacterCount() throws {
-        let source = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "A 🐈 teh ", selection: NSRange(location: 108, length: 0))
-        let replacement = TypoCorrectionReplacement(deletingUTF16Count: 4, replacementText: "the ")
-        let plan = try XCTUnwrap(SuggestionContinuationPlan.correcting(replacement, in: source))
-        XCTAssertEqual(plan.targetSnapshot.precedingText, "A 🐈 the ")
-        XCTAssertEqual(plan.targetSnapshot.selection.location, 108, "AX location can include text outside the captured window.")
-        let emojiSource = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "A 🐈")
-        let emojiPlan = try XCTUnwrap(SuggestionContinuationPlan.correcting(
-            .init(deletingUTF16Count: 2, replacementText: "cat"), in: emojiSource
-        ))
-        XCTAssertEqual(emojiPlan.targetSnapshot.precedingText, "A cat")
-        XCTAssertEqual(emojiPlan.targetSnapshot.selection.location, 5)
-    }
-
     func testLongFieldWindowThatSlidesAfterTheEditStillMatchesItsTarget() throws {
         // Focus capture keeps a fixed number of UTF-16 units before the caret in long fields.
         let windowLength = FocusedInputSnapshot.textWindowUTF16
@@ -78,12 +51,9 @@ final class SuggestionContinuationPlanTests: XCTestCase {
         }
         let earlier = String(repeating: "lorem ipsum ", count: 400)
 
-        // A longer word pushes the window's first character out.
-        let lengthening = try XCTUnwrap(correctionPlan(in: window(earlier + "One more wrd "), typo: "wrd", fix: "word"))
+        // A word ending pushes the window's first characters out.
+        let lengthening = try XCTUnwrap(SuggestionContinuationPlan.completing("d ", in: window(earlier + "One more wor")))
         XCTAssertTrue(lengthening.matchesTarget(window(earlier + "One more word ")))
-        // A shorter word pulls an earlier character in.
-        let shortening = try XCTUnwrap(correctionPlan(in: window(earlier + "Wait untill "), typo: "untill", fix: "until"))
-        XCTAssertTrue(shortening.matchesTarget(window(earlier + "Wait until ")))
         // A word ending that the user commits with their own space slides the window too.
         let ending = try XCTUnwrap(SuggestionContinuationPlan.completing("le", in: window(earlier + "Please schedu")))
         XCTAssertTrue(ending.matchesTarget(window(earlier + "Please schedule")))
@@ -101,27 +71,16 @@ final class SuggestionContinuationPlanTests: XCTestCase {
     func testEarlierEditsInAFieldThatFitsTheWindowInvalidateThePlan() throws {
         // The whole field is visible here, so text the host adds or removes before the edit is a
         // real change to what the prepared request was conditioned on.
-        let plan = try XCTUnwrap(correctionPlan(in: CotabbyTestFixtures.focusedInputSnapshot(
-            precedingText: "Hello, one more wrd "), typo: "wrd", fix: "word"))
+        let plan = try XCTUnwrap(SuggestionContinuationPlan.completing("d ", in: CotabbyTestFixtures.focusedInputSnapshot(
+            precedingText: "Hello, one more wor")))
         XCTAssertTrue(plan.matchesTarget(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello, one more word ")))
         for edited in ["Hi! Hello, one more word ", "lo, one more word ", "one more word "] {
             XCTAssertFalse(plan.matchesTarget(CotabbyTestFixtures.focusedInputSnapshot(precedingText: edited)), edited)
         }
     }
 
-    private func correctionPlan(in source: FocusedInputSnapshot, typo: String, fix: String) -> SuggestionContinuationPlan? {
-        TypoCorrectionReplacementPlanner.plan(precedingText: source.precedingText, expectedTypo: typo,
-                                              correctedWord: fix, requiresTrailingSpace: true)
-            .flatMap { SuggestionContinuationPlan.correcting($0, in: source) }
-    }
-
-    func testInvalidReplacementAndUnsafeContextsFailClosed() {
+    func testBlankEndingAndUnsafeContextsFailClosed() {
         let source = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "A 🐈")
-        for length in [-1, 0, 1, 5] {
-            XCTAssertNil(SuggestionContinuationPlan.correcting(.init(deletingUTF16Count: length, replacementText: "cat"), in: source))
-        }
-        let combining = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Cafe\u{301}")
-        XCTAssertNil(SuggestionContinuationPlan.correcting(.init(deletingUTF16Count: 1, replacementText: "e"), in: combining))
         XCTAssertNil(SuggestionContinuationPlan.completing(" ", in: source))
         XCTAssertNil(SuggestionContinuationPlan.completing("tail", in: CotabbyTestFixtures.focusedInputSnapshot(isSecure: true)))
         XCTAssertNil(SuggestionContinuationPlan.completing("tail", in: CotabbyTestFixtures.focusedInputSnapshot(selection: NSRange(location: 0, length: 2))))

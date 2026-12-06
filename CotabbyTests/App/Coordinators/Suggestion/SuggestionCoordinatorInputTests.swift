@@ -55,19 +55,6 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
 
     // MARK: - Emoji picker priority
 
-    func test_emojiCaptureStandsTheSuggestionPipelineDown() {
-        let rig = retained(makeCoordinatorRig())
-        startVisibleSession(in: rig)
-        rig.coordinator.inlineCommandObserver = { _ in true }
-
-        let consumed = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: ":"))
-
-        XCTAssertFalse(consumed, "Consumption is the tap's job; the coordinator only stands down")
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
-        XCTAssertEqual(rig.overlayController.hideReasons.last, "Overlay hidden because the emoji picker is active.")
-    }
-
     // MARK: - Typing against a live session
 
     func test_typingTheExpectedCharactersAdvancesTheSession() {
@@ -160,27 +147,6 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
             ),
             " world",
             "Deleting the divergent character should be able to restore the dying tail without a model run"
-        )
-    }
-
-    func test_invalidatedCorrectionIsNotRememberedForRollback() {
-        let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Please recieve ")
-        ))
-        let context = rig.interactionState.materializeContext(from: rig.focusProvider.snapshot.context!)
-        let correction = rig.interactionState.startSession(
-            fullText: "receive", liveContext: context, latency: 0, kind: .correction(typoWord: "recieve")
-        )
-
-        rig.coordinator.invalidateActiveSuggestion(reason: "test")
-
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertNil(
-            rig.coordinator.suggestionAnchorCache.remainder(
-                identityKey: correction.baseContext.suggestionSessionIdentityKey,
-                precedingText: "Please recieve "
-            ),
-            "A correction replaces text; restoring it as a continuation would append the fixed word"
         )
     }
 

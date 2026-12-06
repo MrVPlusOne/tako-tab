@@ -15,7 +15,7 @@ import Foundation
 /// token):
 /// - Title: exact > prefix > word prefix > substring > fuzzy subsequence.
 /// - Keywords: same tiers, weighted below title so synonyms help without outranking direct hits.
-/// - Pane label: lets "emoji" surface the whole Emoji pane's items.
+/// - Pane label: lets "statistics" surface the whole Statistics pane's items.
 /// - Summary: catches descriptive phrasing ("too big", "on every keystroke").
 /// An item matches only when every token matches somewhere; token scores then sum, with a small
 /// cohesion bonus when all tokens hit the title. Ties keep declaration order so results stay stable.

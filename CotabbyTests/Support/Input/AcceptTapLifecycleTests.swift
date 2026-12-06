@@ -51,25 +51,12 @@ final class AcceptTapLifecycleTests: XCTestCase {
         var lifecycle = interceptingForSuggestion()
 
         XCTAssertEqual(
-            lifecycle.setReason(.emojiCapture, active: true, hasPermission: true),
+            lifecycle.setReason(.suggestion, active: true, hasPermission: true),
             .intercept(reenableParkedTap: false)
         )
     }
 
     // MARK: - Accept-key ownership
-
-    func test_onlyAVisibleSuggestionOwnsTheAcceptKey() {
-        var lifecycle = AcceptTapLifecycle()
-        _ = lifecycle.setReason(.emojiCapture, active: true, hasPermission: true)
-        XCTAssertFalse(lifecycle.ownsAcceptKeys, "A tap installed only for emoji capture must not claim the accept key")
-
-        _ = lifecycle.setReason(.suggestion, active: true, hasPermission: true)
-        XCTAssertTrue(lifecycle.ownsAcceptKeys)
-
-        _ = lifecycle.setReason(.suggestion, active: false, hasPermission: true)
-        XCTAssertFalse(lifecycle.ownsAcceptKeys)
-        XCTAssertEqual(lifecycle.phase, .intercepting, "Emoji capture still needs the tap")
-    }
 
     func test_ownershipEndsTheMomentTheTapIsNoLongerWanted() {
         var lifecycle = interceptingForSuggestion()
@@ -83,7 +70,7 @@ final class AcceptTapLifecycleTests: XCTestCase {
     func test_losingPermissionEndsOwnershipEvenWithAReasonSet() {
         var lifecycle = interceptingForSuggestion()
 
-        let effect = lifecycle.setReason(.emojiCapture, active: true, hasPermission: false)
+        let effect = lifecycle.setReason(.suggestion, active: true, hasPermission: false)
 
         guard case .scheduleIdleCheck = effect else {
             return XCTFail("Expected an idle check, got \(effect)")
@@ -163,7 +150,7 @@ final class AcceptTapLifecycleTests: XCTestCase {
         var lifecycle = interceptingForSuggestion()
         // Permission is revoked while the suggestion reason is still set.
         guard case .scheduleIdleCheck(let generation, _) =
-            lifecycle.setReason(.emojiCapture, active: false, hasPermission: false) else {
+            lifecycle.setReason(.suggestion, active: true, hasPermission: false) else {
             return XCTFail("Expected an idle check")
         }
 

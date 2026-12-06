@@ -64,7 +64,7 @@ final class MirrorOverlayRenderTests: XCTestCase {
             Rectangle().fill(Color.accentColor)
                 .frame(width: 1.5, height: 20)
                 .offset(x: caret.minX, y: lineOrigin.y)
-            MirrorOverlayView(layout: layout, customColor: nil, keycapLabel: nil, opacity: 1, isCorrection: false)
+            MirrorOverlayView(layout: layout, customColor: nil, keycapLabel: nil, opacity: 1)
                 .frame(width: layout.panelFrame.width, height: layout.panelFrame.height)
                 .offset(x: layout.panelFrame.minX, y: cardTop)
         }

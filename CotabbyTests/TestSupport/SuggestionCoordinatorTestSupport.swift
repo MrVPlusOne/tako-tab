@@ -163,16 +163,10 @@ final class RigOverlayController: SuggestionOverlayControlling {
 final class RigInserter: SuggestionInserting {
     var lastErrorMessage: String?
     var insertedChunks: [String] = []
-    var replacements: [(deleteCount: Int, text: String)] = []
     var shouldInsert = true
 
     func insert(_ suggestion: String) -> Bool {
         insertedChunks.append(suggestion)
-        return shouldInsert
-    }
-
-    func replace(deletingUTF16Count: Int, with text: String) -> Bool {
-        replacements.append((deletingUTF16Count, text))
         return shouldInsert
     }
 }
@@ -335,7 +329,7 @@ func makeCoordinatorRig(
         // Pinned to English: the replays assert English corrections, which must not follow the
         // locale of the machine running the tests.
         spellChecker: CurrentWordSpellChecker(language: "en"),
-        symSpellCorrector: SymSpellCorrector(preloadLanguage: nil),
+        wordLists: WordListStore(preloadLanguage: nil),
         qualityMetricsStore: SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make()),
         statusIndicator: statusIndicator,
         completionLog: completionLog,

@@ -1,7 +1,7 @@
 import Foundation
 import Logging
 
-/// Prepares one next-word continuation while a local word ending or correction is visible.
+/// Prepares one next-word continuation while a local word ending or history phrase is visible.
 /// The coordinator owns this short-lived work because it must coordinate the engine, permission
 /// gates, and editor publication. The pure plan owns the hypothetical text; no AX object is kept.
 extension SuggestionCoordinator {
@@ -20,7 +20,7 @@ extension SuggestionCoordinator {
         let followsPhrase = session.tail == .historyPhrase
         // Uncommitted lookahead is new work, so keep it on-device. The coordinator intentionally
         // has no endpoint URL; allowing all configured endpoints here would also send hypothetical
-        // corrections to hosted servers. Their already-returned phrases still use the same buffer.
+        // text to hosted servers. Their already-returned phrases still use the same buffer.
         // A word ending whose model decode can go on gets its next words from that decode (a refill
         // or the stream behind it), not from a second request with the completed word added.
         guard settingsSnapshot.selectedEngine != .openAICompatible,
@@ -80,16 +80,11 @@ extension SuggestionCoordinator {
         }
     }
 
-    /// The text the following words would come after: the corrected word, a history phrase, or a
-    /// lone word ending still untouched; nil for anything else.
+    /// The text the following words would come after: a history phrase, or a lone word ending still
+    /// untouched; nil for anything else.
     private func continuationPlan(
         after session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot, followsPhrase: Bool
     ) -> SuggestionContinuationPlan? {
-        if case let .correction(typo) = session.kind {
-            return TypoCorrectionReplacementPlanner.plan(precedingText: rawContext.precedingText,
-                expectedTypo: typo, correctedWord: session.fullText, requiresTrailingSpace: false)
-                .flatMap { SuggestionContinuationPlan.correcting($0, in: rawContext) }
-        }
         // A phrase may already be partly typed through; its words follow what is left of it.
         if followsPhrase {
             return SuggestionContinuationPlan.completing(String(session.fullText.dropFirst(session.consumedCharacterCount)), in: rawContext)
@@ -114,8 +109,7 @@ extension SuggestionCoordinator {
             finishUnavailableContinuation()
             return
         }
-        if !prepared.sourceSession.kind.isCorrection,
-           let active = interactionState.activeSession, prepared.belongs(to: active) {
+        if let active = interactionState.activeSession, prepared.belongs(to: active) {
             guard let raw = focusModel.snapshot.context,
                   SuggestionContinuationPlan.sameFocusedField(raw, prepared.plan.sourceSnapshot),
                   raw.trailingText == prepared.plan.sourceSnapshot.trailingText,

@@ -53,12 +53,6 @@ enum SuggestionRequestFactory {
         let length = SuggestionLength(tokenLimit: settings.suggestionTokenLimit)
         let completionLengthInstruction = length.promptInstruction
         let userName = activeUserName(settings: settings)
-        // Custom rules are hidden from users (CustomRulesCatalog.isUserFacingEnabled == false): the
-        // base-model OSS path cannot obey free-text instructions and the rule text leaks into output,
-        // so injection is suppressed on every engine. Stored rules survive untouched, so flipping the
-        // flag restores this. When enabled, the value is already normalized (trimmed/deduped/capped)
-        // by SuggestionSettingsModel.setRules.
-        let customRules = CustomRulesCatalog.isUserFacingEnabled ? settings.customRules : []
         // The settings model length-caps but does NOT trim whitespace (trimming on every keystroke
         // would prevent the user from typing a space at the end of a word in the editor). Do the
         // trim here, once per request, and collapse a whitespace-only body back to nil so renderers
@@ -109,7 +103,6 @@ enum SuggestionRequestFactory {
             // Apple's fallback request can use it because both eligible engines run on-device.
             trailingText: settings.selectedEngine == .openAICompatible ? "" : context.trailingText,
             maxSuffixCharacters: configuration.maxSuffixCharacters,
-            customRules: customRules,
             extendedContext: activeExtendedContext,
             languageInstruction: languageInstruction,
             visualContextSummary: boundedVisualContextSummary,
@@ -142,7 +135,6 @@ enum SuggestionRequestFactory {
             maxSuffixCharacters: configuration.maxSuffixCharacters,
             completionLengthInstruction: completionLengthInstruction,
             userName: userName,
-            customRules: customRules,
             extendedContext: activeExtendedContext,
             languageInstruction: languageInstruction,
             visualContextSummary: boundedVisualContextSummary,

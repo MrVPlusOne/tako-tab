@@ -39,26 +39,6 @@ struct SuggestionSettingsStore {
     static let defaultGhostTextOpacity: Double = 1.0
     static let ghostTextOpacityStep: Double = 0.1
 
-    /// New installs start with fades enabled; the renderer still yields to macOS Reduce Motion, so
-    /// this product default never overrides the user's accessibility preference.
-    static let defaultFadeInSuggestions = true
-
-    /// Duration in seconds of the suggestion fade-in ramp, surfaced as a Slow-to-Fast speed slider.
-    /// The band is narrow on purpose: below the floor the ramp is imperceptible (reads as an instant
-    /// snap), and above the ceiling the ghost text feels like it lags the caret rather than settling
-    /// in at it. 0.10s maps to the second-fastest slider tick: quick enough to feel responsive while
-    /// leaving one faster step for users who want a nearly instant appearance. Lower is a faster fade.
-    static let minimumFadeInDuration: Double = 0.05
-    static let maximumFadeInDuration: Double = 0.30
-    static let defaultFadeInDuration: Double = 0.10
-    static let fadeInDurationStep: Double = 0.05
-
-    /// `v0.6.1-beta` shipped the speed control with 0.05s as its default. Keep that value explicit:
-    /// the one-time migration below must distinguish the old default from a genuinely customized
-    /// duration without conflating the new default with the slider's minimum.
-    private static let previousDefaultFadeInDuration: Double = 0.05
-    private static let currentFadeInDurationDefaultRevision = 1
-
     /// Hard upper bound on the persisted Extended Context blob, in characters. Sized to match what the
     /// engines actually consume rather than what they can store: the OSS base path renders this as a
     /// budgeted "notes" section (`BaseCompletionPromptRenderer`, `maxChars` 1300) inside a 2400-char
@@ -104,7 +84,6 @@ struct SuggestionSettingsStore {
     private static let isGloballyEnabledDefaultsKey = "cotabbyGloballyEnabled"
     private static let pauseStateDefaultsKey = "cotabbySuggestionPauseState"
     private static let disabledAppRulesDefaultsKey = "cotabbyDisabledAppRules"
-    private static let perAppShortcutOverridesDefaultsKey = "cotabbyPerAppShortcutOverrides"
     private static let doubleTapFullAcceptanceDefaultsKey = "cotabbyDoubleTapAcceptsEntireSuggestion"
     private static let tabLeavesSingleLineFieldsDefaultsKey = "cotabbyTabLeavesSingleLineFields"
     private static let suggestInIntegratedTerminalsDefaultsKey = "cotabbySuggestInIntegratedTerminals"
@@ -119,10 +98,23 @@ struct SuggestionSettingsStore {
     private static let openAICompatibleModelNameDefaultsKey = "cotabbyOpenAICompatibleModelName"
     private static let openAICompatibleAPIModeDefaultsKey = "cotabbyOpenAICompatibleAPIMode"
     private static let suggestionTokenLimitDefaultsKey = "cotabbySuggestionTokenLimit"
-    /// The retired ghost size settings, removed from defaults on load (see `load`).
-    static let retiredGhostSizeDefaultsKeys = [
+    /// Retired settings, removed from defaults on load (see `load`) so nothing stale applies if a key
+    /// is ever reused: the ghost size settings (the ghost is drawn at the host's text size), and, from
+    /// the Dec 5, 2026 settings overhaul, Add Space After Accepting, Automatically Fix Typos and the
+    /// inline emoji picker (its switch, skin tone, people style and usage history).
+    static let retiredDefaultsKeys = [
         "cotabbyGhostTextSizeMultiplier", "cotabbyGhostFontSizeFloor", "cotabbyGhostFontSizeCeiling",
-        "cotabbyMatchesHostTextSize"
+        "cotabbyMatchesHostTextSize",
+        "cotabbyAddSpaceAfterAccept", "cotabbyAutomaticallyFixTypos",
+        "cotabbyEmojiPickerEnabled", "cotabbyPreferredEmojiSkinTone", "cotabbyPreferredEmojiGender", "cotabbyEmojiUsage",
+        "cotabbyStreamSuggestionsWhileGenerating", "cotabbyPredictAheadWhileTyping",
+        "cotabbyFadeInSuggestions", "cotabbyFadeInDurationSeconds", "cotabbyFadeInDurationDefaultRevision",
+        "cotabbyGhostTextBold", "cotabbyGhostTextItalic", "cotabbyMacroExpansionEnabled",
+        "cotabbyOfferTypoCorrections", "cotabbyEnabledSpellingDictionaryCodes", "cotabbyCustomRules",
+        "cotabbyAcceptanceGranularity", "cotabbyPerAppShortcutOverrides",
+        "cotabbyPowerBasedModelSwitchingEnabled", "cotabbyBatteryEngine", "cotabbyBatteryModelFilename",
+        "cotabbyBatteryEndpointModelName", "cotabbyPluggedInEngine", "cotabbyPluggedInModelFilename",
+        "cotabbyPluggedInEndpointModelName"
     ]
     /// The retired word-count length settings, read only to carry a saved choice over to the token
     /// limit (see `legacySuggestionTokenLimit`).
@@ -132,16 +124,12 @@ struct SuggestionSettingsStore {
     private static let surfaceContextEnabledDefaultsKey = "cotabbySurfaceContextEnabled"
     private static let fastModeEnabledDefaultsKey = "cotabbyFastModeEnabled"
     private static let suppressCompletionsOnTypoDefaultsKey = "cotabbySuppressCompletionsOnTypo"
-    private static let offerTypoCorrectionsDefaultsKey = "cotabbyOfferTypoCorrections"
-    private static let spellingDictionaryCodesDefaultsKey = "cotabbyEnabledSpellingDictionaryCodes"
-    private static let automaticallyFixTyposDefaultsKey = "cotabbyAutomaticallyFixTypos"
     private static let lowPowerModeAutoDisableDefaultsKey = "cotabbyLowPowerModeAutoDisableEnabled"
     /// Shared with `CotabbyApp` because SwiftUI's scene-level `@AppStorage` is what invalidates the
     /// `MenuBarExtra` insertion binding when the settings model writes this preference.
     static let menuBarIconVisibleDefaultsKey = "cotabbyMenuBarIconVisible"
     private static let mirrorPreferenceDefaultsKey = "cotabbyMirrorPreference"
     private static let userNameDefaultsKey = "cotabbyUserName"
-    private static let customRulesDefaultsKey = "cotabbyCustomRules"
     private static let extendedContextDefaultsKey = "cotabbyExtendedContext"
     private static let responseLanguagesDefaultsKey = "cotabbyResponseLanguages"
     /// Legacy single-select key, read once to migrate the previous value into `responseLanguages`.
@@ -150,20 +138,8 @@ struct SuggestionSettingsStore {
     private static let focusPollIntervalMillisecondsDefaultsKey = "cotabbyFocusPollIntervalMilliseconds"
     private static let multiLineEnabledDefaultsKey = "cotabbyMultiLineEnabled"
     private static let suggestWithinWordsDefaultsKey = "cotabbySuggestWithinWords"
-    private static let emojiPickerEnabledDefaultsKey = "cotabbyEmojiPickerEnabled"
-    private static let macroExpansionEnabledDefaultsKey = "cotabbyMacroExpansionEnabled"
-    private static let preferredEmojiSkinToneDefaultsKey = "cotabbyPreferredEmojiSkinTone"
-    private static let preferredEmojiGenderDefaultsKey = "cotabbyPreferredEmojiGender"
-    private static let addSpaceAfterAcceptDefaultsKey = "cotabbyAddSpaceAfterAccept"
-    private static let predictAheadWhileTypingDefaultsKey = "cotabbyPredictAheadWhileTyping"
     private static let nextWordOnlyWhileTypingDefaultsKey = "cotabbyNextWordOnlyWhileTyping"
-    private static let streamWhileGeneratingDefaultsKey = "cotabbyStreamSuggestionsWhileGenerating"
-    private static let fadeInSuggestionsDefaultsKey = "cotabbyFadeInSuggestions"
-    private static let ghostTextBoldDefaultsKey = "cotabbyGhostTextBold"
-    private static let ghostTextItalicDefaultsKey = "cotabbyGhostTextItalic"
     private static let tabAcceptSparksDefaultsKey = "cotabbyTabAcceptSparks"
-    private static let fadeInDurationSecondsDefaultsKey = "cotabbyFadeInDurationSeconds"
-    private static let fadeInDurationDefaultRevisionDefaultsKey = "cotabbyFadeInDurationDefaultRevision"
     private static let acceptanceKeyCodeDefaultsKey = "cotabbyAcceptanceKeyCode"
     private static let acceptanceKeyModifiersDefaultsKey = "cotabbyAcceptanceKeyModifiers"
     private static let acceptanceKeyLabelDefaultsKey = "cotabbyAcceptanceKeyLabel"
@@ -174,22 +150,14 @@ struct SuggestionSettingsStore {
     private static let globalToggleKeyCodeDefaultsKey = "cotabbyGlobalToggleKeyCode"
     private static let globalToggleKeyModifiersDefaultsKey = "cotabbyGlobalToggleKeyModifiers"
     private static let globalToggleKeyLabelDefaultsKey = "cotabbyGlobalToggleKeyLabel"
-    private static let acceptanceGranularityDefaultsKey = "cotabbyAcceptanceGranularity"
 
     private static let appleLanguageFallbackEnabledDefaultsKey = "cotabbyAppleLanguageFallbackEnabled"
     private static let keepFallbackModelLoadedDefaultsKey = "cotabbyKeepFallbackModelLoaded"
-    private static let powerModelSwitchingEnabledDefaultsKey = "cotabbyPowerBasedModelSwitchingEnabled"
-    private static let batteryEngineDefaultsKey = "cotabbyBatteryEngine"
-    private static let batteryModelFilenameDefaultsKey = "cotabbyBatteryModelFilename"
-    private static let batteryEndpointModelNameDefaultsKey = "cotabbyBatteryEndpointModelName"
-    private static let pluggedInEngineDefaultsKey = "cotabbyPluggedInEngine"
-    private static let pluggedInModelFilenameDefaultsKey = "cotabbyPluggedInModelFilename"
-    private static let pluggedInEndpointModelNameDefaultsKey = "cotabbyPluggedInEndpointModelName"
 
     /// Every persisted-preference key this store owns, in one place so `resetToDefaults` clears the
     /// full set. App state that is deliberately *not* a preference lives under other keys and is
     /// intentionally excluded: onboarding progress, the one-time login-item default flag, the lifetime
-    /// accepted-word count, emoji usage history, and the performance/quality metrics.
+    /// usage statistics and the performance metrics.
     /// `menuBarIconVisibleDefaultsKey` is also absent, so a reset leaves a hidden menu bar icon hidden.
     /// A new preference key must be added here and dirtied in
     /// `test_resetToDefaults_clearsAllKeysAndReloadsDefaults`, which only catches a missing key for
@@ -199,7 +167,6 @@ struct SuggestionSettingsStore {
         isGloballyEnabledDefaultsKey,
         pauseStateDefaultsKey,
         disabledAppRulesDefaultsKey,
-        perAppShortcutOverridesDefaultsKey,
         doubleTapFullAcceptanceDefaultsKey,
         tabLeavesSingleLineFieldsDefaultsKey,
         suggestInIntegratedTerminalsDefaultsKey,
@@ -220,14 +187,10 @@ struct SuggestionSettingsStore {
         surfaceContextEnabledDefaultsKey,
         fastModeEnabledDefaultsKey,
         suppressCompletionsOnTypoDefaultsKey,
-        offerTypoCorrectionsDefaultsKey,
-        spellingDictionaryCodesDefaultsKey,
-        automaticallyFixTyposDefaultsKey,
         CotabbyDebugOptions.recordingDefaultsKey,
         lowPowerModeAutoDisableDefaultsKey,
         mirrorPreferenceDefaultsKey,
         userNameDefaultsKey,
-        customRulesDefaultsKey,
         extendedContextDefaultsKey,
         responseLanguagesDefaultsKey,
         legacyResponseLanguageDefaultsKey,
@@ -235,20 +198,8 @@ struct SuggestionSettingsStore {
         focusPollIntervalMillisecondsDefaultsKey,
         multiLineEnabledDefaultsKey,
         suggestWithinWordsDefaultsKey,
-        emojiPickerEnabledDefaultsKey,
-        macroExpansionEnabledDefaultsKey,
-        preferredEmojiSkinToneDefaultsKey,
-        preferredEmojiGenderDefaultsKey,
-        addSpaceAfterAcceptDefaultsKey,
-        streamWhileGeneratingDefaultsKey,
-        predictAheadWhileTypingDefaultsKey,
         nextWordOnlyWhileTypingDefaultsKey,
-        fadeInSuggestionsDefaultsKey,
-        ghostTextBoldDefaultsKey,
-        ghostTextItalicDefaultsKey,
         tabAcceptSparksDefaultsKey,
-        fadeInDurationSecondsDefaultsKey,
-        fadeInDurationDefaultRevisionDefaultsKey,
         acceptanceKeyCodeDefaultsKey,
         acceptanceKeyModifiersDefaultsKey,
         acceptanceKeyLabelDefaultsKey,
@@ -259,16 +210,8 @@ struct SuggestionSettingsStore {
         globalToggleKeyCodeDefaultsKey,
         globalToggleKeyModifiersDefaultsKey,
         globalToggleKeyLabelDefaultsKey,
-        acceptanceGranularityDefaultsKey,
-        powerModelSwitchingEnabledDefaultsKey,
         appleLanguageFallbackEnabledDefaultsKey,
-        keepFallbackModelLoadedDefaultsKey,
-        batteryEngineDefaultsKey,
-        batteryModelFilenameDefaultsKey,
-        batteryEndpointModelNameDefaultsKey,
-        pluggedInEngineDefaultsKey,
-        pluggedInModelFilenameDefaultsKey,
-        pluggedInEndpointModelNameDefaultsKey
+        keepFallbackModelLoadedDefaultsKey
     ]
 
     // MARK: - Load
@@ -286,7 +229,6 @@ struct SuggestionSettingsStore {
             .flatMap { try? JSONDecoder().decode(SuggestionPauseState.self, from: $0) }
         let resolvedPauseState = persistedPauseState?.activeState()
         let resolvedDisabledAppRules = loadDisabledAppRules()
-        let resolvedPerAppShortcutOverrides = loadPerAppShortcutOverrides()
         // Off by default: a fast second Tab has always accepted one more word, and turning it into a
         // whole-suggestion accept is an opt-in change to that muscle memory.
         let resolvedDoubleTapAcceptsEntireSuggestion = bool(forKey: Self.doubleTapFullAcceptanceDefaultsKey, default: false)
@@ -332,20 +274,8 @@ struct SuggestionSettingsStore {
         // Defaults to false so the visual-context pipeline keeps running for existing users; opting
         // into fast mode turns it off.
         let resolvedFastModeEnabled = bool(forKey: Self.fastModeEnabledDefaultsKey, default: false)
-        // Hiding a completion on a misspelled current word and offering a fix remain the default
-        // behavior. Automatic replacement is deliberately opt-in because it mutates host-app text
-        // without a confirmation key.
+        // Hiding a completion on a misspelled current word is the default behavior.
         let resolvedSuppressCompletionsOnTypo = bool(forKey: Self.suppressCompletionsOnTypoDefaultsKey, default: true)
-        let resolvedOfferTypoCorrections = bool(forKey: Self.offerTypoCorrectionsDefaultsKey, default: true)
-        let resolvedEnabledSpellingDictionaryCodes: [String] = {
-            guard userDefaults.object(forKey: Self.spellingDictionaryCodesDefaultsKey) != nil else {
-                return SpellingDictionaryCatalog.defaultEnabledCodes
-            }
-            return SpellingDictionaryCatalog.normalize(
-                userDefaults.stringArray(forKey: Self.spellingDictionaryCodesDefaultsKey) ?? []
-            )
-        }()
-        let resolvedAutomaticallyFixTypos = bool(forKey: Self.automaticallyFixTyposDefaultsKey, default: false)
         // Off for a fresh install, so a normal user keeps nothing for debugging. The switch used to
         // be "Record completions", on by default, so an install that has run before (its
         // preferences were written back below) keeps recording until the user turns it off.
@@ -366,18 +296,6 @@ struct SuggestionSettingsStore {
             configuration.defaultUserName ?? ""
         } else {
             userDefaults.string(forKey: Self.userNameDefaultsKey) ?? ""
-        }
-
-        // Absent key means a fresh install: seed the baseline rules (currently empty — rules are
-        // opt-in). A present (even empty) value means the user has touched their rules — including
-        // clearing them — so we honor it verbatim. Note: the unconditional persist below writes the
-        // seeded value back, so the absent/present distinction only matters on the very first launch;
-        // if `defaultRules` is ever made non-empty, seed before that first write or existing users
-        // (already holding `[]`) won't receive the new defaults.
-        let resolvedCustomRules: [String] = if userDefaults.object(forKey: Self.customRulesDefaultsKey) == nil {
-            CustomRulesCatalog.defaultRules
-        } else {
-            CustomRulesCatalog.normalize(userDefaults.stringArray(forKey: Self.customRulesDefaultsKey) ?? [])
         }
 
         let resolvedExtendedContext = Self.normalizedExtendedContext(
@@ -408,38 +326,6 @@ struct SuggestionSettingsStore {
         // Preserve word-completion behavior for existing installs while allowing users to wait
         // until a word boundary before a new suggestion is generated.
         let resolvedSuggestWithinWords = bool(forKey: Self.suggestWithinWordsDefaultsKey, default: true)
-        let resolvedEmojiPickerEnabled = bool(forKey: Self.emojiPickerEnabledDefaultsKey, default: true)
-        let resolvedMacroExpansionEnabled = bool(forKey: Self.macroExpansionEnabledDefaultsKey, default: true)
-        let resolvedPreferredEmojiSkinTone = rawValue(forKey: Self.preferredEmojiSkinToneDefaultsKey, default: EmojiSkinTone.neutral)
-        let resolvedPreferredEmojiGender = rawValue(forKey: Self.preferredEmojiGenderDefaultsKey, default: EmojiGender.neutral)
-        // Defaults to false so the WYSIWYG accept behavior is unchanged for existing installs; the
-        // trailing space is opt-in from Settings.
-        let resolvedAddSpaceAfterAccept = bool(forKey: Self.addSpaceAfterAcceptDefaultsKey, default: false)
-        // Missing keys opt existing installations into prediction reuse; an explicit false survives reload.
-        let resolvedPredictAheadWhileTyping = bool(forKey: Self.predictAheadWhileTypingDefaultsKey, default: true)
-        // Streaming is opt-in; prediction reuse works independently when a user hides partials.
-        let resolvedStreamSuggestionsWhileGenerating = bool(forKey: Self.streamWhileGeneratingDefaultsKey, default: false)
-        // Defaults to true: the gentle fade-in is the intended out-of-box feel. Users who prefer
-        // ghost text to snap in instantly can turn it off, and the overlay suppresses it under
-        // Reduce Motion regardless. Existing installs (no key) get the fade on the next launch.
-        let resolvedFadeInSuggestions = bool(forKey: Self.fadeInSuggestionsDefaultsKey, default: Self.defaultFadeInSuggestions)
-        let persistedFadeInDurationSeconds: Double? =
-            if userDefaults.object(forKey: Self.fadeInDurationSecondsDefaultsKey) == nil {
-                nil
-            } else {
-                Self.clampedFadeInDuration(userDefaults.double(forKey: Self.fadeInDurationSecondsDefaultsKey))
-            }
-        let fadeInDurationDefaultRevision =
-            userDefaults.object(forKey: Self.fadeInDurationDefaultRevisionDefaultsKey) as? Int ?? 0
-        // `load` writes defaults back, so key presence alone cannot tell us whether someone changed
-        // the slider in v0.6.1-beta. That was the only public build with this setting, and it seeded
-        // 0.05s. On the first launch after this revision, move only that old-default value (or a truly
-        // absent value) to 0.10s. A non-default duration is a real selection and survives unchanged.
-        // The revision marker makes this one-shot, so choosing the fastest 0.05s tick afterward sticks.
-        let resolvedFadeInDurationSeconds = Self.resolvedFadeInDuration(
-            persisted: persistedFadeInDurationSeconds,
-            appliedDefaultRevision: fadeInDurationDefaultRevision
-        )
 
         let resolvedAcceptanceKeyCode = CGKeyCode(
             userDefaults.object(forKey: Self.acceptanceKeyCodeDefaultsKey) as? Int
@@ -488,23 +374,9 @@ struct SuggestionSettingsStore {
         )
         let resolvedGlobalToggleKeyLabel = userDefaults.string(forKey: Self.globalToggleKeyLabelDefaultsKey)
             ?? Self.disabledKeyLabel
-        // Default `.word` preserves the pre-feature behavior for existing installs that have no
-        // value persisted yet. Invalid persisted values fall back to `.word` rather than crashing
-        // so a hand-edited UserDefault can't strand the user.
-        let resolvedAcceptanceGranularity = rawValue(forKey: Self.acceptanceGranularityDefaultsKey, default: AcceptanceGranularity.word)
-
-        let resolvedPowerBasedModelSwitchingEnabled = bool(forKey: Self.powerModelSwitchingEnabledDefaultsKey, default: false)
         // On by default: falling back is what Cotabby has always done for unsupported languages.
         let resolvedAppleLanguageFallbackEnabled = bool(forKey: Self.appleLanguageFallbackEnabledDefaultsKey, default: true)
         let resolvedKeepsFallbackModelLoaded = bool(forKey: Self.keepFallbackModelLoadedDefaultsKey, default: false)
-        let resolvedBatteryEngine = rawValue(forKey: Self.batteryEngineDefaultsKey, default: SuggestionEngineKind.llamaOpenSource)
-        let resolvedBatteryModelFilename = userDefaults.string(forKey: Self.batteryModelFilenameDefaultsKey) ?? ""
-        let resolvedBatteryEndpointModelName = userDefaults
-            .string(forKey: Self.batteryEndpointModelNameDefaultsKey) ?? ""
-        let resolvedPluggedInEngine = rawValue(forKey: Self.pluggedInEngineDefaultsKey, default: SuggestionEngineKind.llamaOpenSource)
-        let resolvedPluggedInModelFilename = userDefaults.string(forKey: Self.pluggedInModelFilenameDefaultsKey) ?? ""
-        let resolvedPluggedInEndpointModelName = userDefaults
-            .string(forKey: Self.pluggedInEndpointModelNameDefaultsKey) ?? ""
 
         let data = SuggestionSettingsData(
             general: SuggestionGeneralSettings(
@@ -520,13 +392,6 @@ struct SuggestionSettingsStore {
                 openAICompatibleBaseURL: resolvedOpenAICompatibleBaseURL,
                 openAICompatibleModelName: resolvedOpenAICompatibleModelName,
                 openAICompatibleAPIMode: resolvedOpenAICompatibleAPIMode,
-                isPowerBasedModelSwitchingEnabled: resolvedPowerBasedModelSwitchingEnabled,
-                batteryEngine: resolvedBatteryEngine,
-                batteryModelFilename: resolvedBatteryModelFilename,
-                batteryEndpointModelName: resolvedBatteryEndpointModelName,
-                pluggedInEngine: resolvedPluggedInEngine,
-                pluggedInModelFilename: resolvedPluggedInModelFilename,
-                pluggedInEndpointModelName: resolvedPluggedInEndpointModelName,
                 isAppleLanguageFallbackEnabled: resolvedAppleLanguageFallbackEnabled,
                 keepsFallbackModelLoaded: resolvedKeepsFallbackModelLoaded
             ),
@@ -536,25 +401,17 @@ struct SuggestionSettingsStore {
                 focusPollIntervalMilliseconds: resolvedFocusPollIntervalMilliseconds,
                 isMultiLineEnabled: resolvedMultiLineEnabled,
                 suggestWithinWords: resolvedSuggestWithinWords,
-                addSpaceAfterAccept: resolvedAddSpaceAfterAccept,
-                streamSuggestionsWhileGenerating: resolvedStreamSuggestionsWhileGenerating,
-                predictAheadWhileTyping: resolvedPredictAheadWhileTyping,
-                showsNextWordOnlyWhileTyping: bool(forKey: Self.nextWordOnlyWhileTypingDefaultsKey, default: true),
-                acceptanceGranularity: resolvedAcceptanceGranularity
+                showsNextWordOnlyWhileTyping: bool(forKey: Self.nextWordOnlyWhileTypingDefaultsKey, default: true)
             ),
             context: SuggestionContextSettings(
                 isSurfaceContextEnabled: resolvedSurfaceContextEnabled,
                 isFastModeEnabled: resolvedFastModeEnabled,
                 userName: resolvedUserName,
-                customRules: resolvedCustomRules,
                 responseLanguages: resolvedResponseLanguages,
                 extendedContext: resolvedExtendedContext
             ),
             correction: SuggestionCorrectionSettings(
-                suppressCompletionsOnTypo: resolvedSuppressCompletionsOnTypo,
-                offerTypoCorrections: resolvedOfferTypoCorrections,
-                enabledSpellingDictionaryCodes: resolvedEnabledSpellingDictionaryCodes,
-                automaticallyFixTypos: resolvedAutomaticallyFixTypos
+                suppressCompletionsOnTypo: resolvedSuppressCompletionsOnTypo
             ),
             presentation: SuggestionPresentationSettings(
                 showIndicator: resolvedShowIndicator,
@@ -563,19 +420,8 @@ struct SuggestionSettingsStore {
                 ghostTextOpacity: resolvedGhostTextOpacity,
                 isMenuBarIconVisible: resolvedMenuBarIconVisible,
                 mirrorPreference: resolvedMirrorPreference,
-                fadeInSuggestions: resolvedFadeInSuggestions,
-                fadeInDurationSeconds: resolvedFadeInDurationSeconds,
-                // Missing keys read as false: plain suggestions stay the default for every install.
-                isGhostTextBold: userDefaults.bool(forKey: Self.ghostTextBoldDefaultsKey),
-                isGhostTextItalic: userDefaults.bool(forKey: Self.ghostTextItalicDefaultsKey),
                 showsTabAcceptSparks: userDefaults.bool(forKey: Self.tabAcceptSparksDefaultsKey),
                 showDevelopmentDebugOverlays: userDefaults.bool(forKey: Self.showDevelopmentDebugOverlaysDefaultsKey)
-            ),
-            inlineFeatures: SuggestionInlineFeatureSettings(
-                isEmojiPickerEnabled: resolvedEmojiPickerEnabled,
-                isMacroExpansionEnabled: resolvedMacroExpansionEnabled,
-                preferredEmojiSkinTone: resolvedPreferredEmojiSkinTone,
-                preferredEmojiGender: resolvedPreferredEmojiGender
             ),
             shortcuts: SuggestionShortcutSettings(
                 acceptance: SuggestionShortcutBindingSettings(
@@ -592,7 +438,6 @@ struct SuggestionSettingsStore {
                     modifiers: resolvedGlobalToggleKeyModifiers,
                     label: resolvedGlobalToggleKeyLabel
                 ),
-                perAppOverrides: resolvedPerAppShortcutOverrides,
                 tabLeavesSingleLineFields: resolvedTabLeavesSingleLineFields
             )
         )
@@ -616,57 +461,31 @@ struct SuggestionSettingsStore {
         saveSurfaceContextEnabled(data.isSurfaceContextEnabled)
         saveFastModeEnabled(data.isFastModeEnabled)
         saveSuppressCompletionsOnTypo(data.suppressCompletionsOnTypo)
-        saveOfferTypoCorrections(data.offerTypoCorrections)
-        saveEnabledSpellingDictionaryCodes(data.enabledSpellingDictionaryCodes)
-        saveAutomaticallyFixTypos(data.automaticallyFixTypos)
         saveDebugRecordingEnabled(data.isDebugRecordingEnabled)
         saveLowPowerModeAutoDisableEnabled(data.isLowPowerModeAutoDisableEnabled)
         saveMenuBarIconVisible(data.isMenuBarIconVisible)
         saveMirrorPreference(data.mirrorPreference)
         saveUserName(data.userName)
-        saveCustomRules(data.customRules)
         saveExtendedContext(data.extendedContext)
         saveResponseLanguages(data.responseLanguages)
         saveDebounceMilliseconds(data.debounceMilliseconds)
         saveFocusPollIntervalMilliseconds(data.focusPollIntervalMilliseconds)
         saveMultiLineEnabled(data.isMultiLineEnabled)
         saveSuggestWithinWords(data.suggestWithinWords)
-        saveEmojiPickerEnabled(data.isEmojiPickerEnabled)
-        saveMacroExpansionEnabled(data.isMacroExpansionEnabled)
-        savePreferredEmojiSkinTone(data.preferredEmojiSkinTone)
-        savePreferredEmojiGender(data.preferredEmojiGender)
-        saveAddSpaceAfterAccept(data.addSpaceAfterAccept)
-        saveStreamSuggestionsWhileGenerating(data.streamSuggestionsWhileGenerating)
-        savePredictAheadWhileTyping(data.predictAheadWhileTyping)
         saveShowsNextWordOnlyWhileTyping(data.showsNextWordOnlyWhileTyping)
-        saveFadeInSuggestions(data.fadeInSuggestions)
-        saveGhostTextBold(data.isGhostTextBold)
-        saveGhostTextItalic(data.isGhostTextItalic)
         saveTabAcceptSparks(data.showsTabAcceptSparks)
-        saveFadeInDurationSeconds(data.fadeInDurationSeconds)
         saveAcceptanceKey(data.shortcuts.acceptance)
         saveFullAcceptance(data.shortcuts.fullAcceptance)
         saveGlobalToggleKey(data.shortcuts.globalToggle)
-        savePerAppShortcutOverrides(data.perAppShortcutOverrides)
         saveTabLeavesSingleLineFields(data.tabLeavesSingleLineFields)
-        saveAcceptanceGranularity(data.acceptanceGranularity)
-        savePowerBasedModelSwitchingEnabled(data.isPowerBasedModelSwitchingEnabled)
         saveAppleLanguageFallbackEnabled(data.isAppleLanguageFallbackEnabled)
         saveKeepsFallbackModelLoaded(data.keepsFallbackModelLoaded)
-        saveBatteryEngine(data.batteryEngine)
-        saveBatteryModelFilename(data.batteryModelFilename)
-        saveBatteryEndpointModelName(data.batteryEndpointModelName)
-        savePluggedInEngine(data.pluggedInEngine)
-        savePluggedInModelFilename(data.pluggedInModelFilename)
-        savePluggedInEndpointModelName(data.pluggedInEndpointModelName)
 
         // The custom indicator icon feature was removed; scrub any previously-persisted PNG so
         // users who picked one in an older build get the default cat icon back automatically.
         userDefaults.removeObject(forKey: "cotabbyCustomIndicatorImageData")
-        // The ghost is always drawn at the size of the text before the caret. The size multiplier,
-        // its floor and ceiling and the Match Original Text Size switch that once adjusted it are
-        // gone, and so are the values they stored: nothing stale applies if a key is ever reused.
-        for key in Self.retiredGhostSizeDefaultsKeys {
+        // Settings that were removed take their stored values with them (`retiredDefaultsKeys`).
+        for key in Self.retiredDefaultsKeys {
             userDefaults.removeObject(forKey: key)
         }
 
@@ -761,18 +580,6 @@ struct SuggestionSettingsStore {
         userDefaults.set(enabled, forKey: Self.tabLeavesSingleLineFieldsDefaultsKey)
     }
 
-    /// Removing the key for an empty list keeps reset state identical to a fresh install.
-    func savePerAppShortcutOverrides(_ overrides: [PerAppShortcutOverride]) {
-        guard !overrides.isEmpty else {
-            userDefaults.removeObject(forKey: Self.perAppShortcutOverridesDefaultsKey)
-            return
-        }
-
-        if let data = try? JSONEncoder().encode(overrides) {
-            userDefaults.set(data, forKey: Self.perAppShortcutOverridesDefaultsKey)
-        }
-    }
-
     func saveShowIndicator(_ show: Bool) {
         let mode: ActivationIndicatorMode = show ? .fieldEdgeIcon : .hidden
         userDefaults.set(mode.rawValue, forKey: Self.selectedIndicatorModeDefaultsKey)
@@ -823,34 +630,6 @@ struct SuggestionSettingsStore {
         userDefaults.set(enabled, forKey: Self.keepFallbackModelLoadedDefaultsKey)
     }
 
-    func savePowerBasedModelSwitchingEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.powerModelSwitchingEnabledDefaultsKey)
-    }
-
-    func saveBatteryEngine(_ engine: SuggestionEngineKind) {
-        userDefaults.set(engine.rawValue, forKey: Self.batteryEngineDefaultsKey)
-    }
-
-    func saveBatteryModelFilename(_ filename: String) {
-        userDefaults.set(filename, forKey: Self.batteryModelFilenameDefaultsKey)
-    }
-
-    func saveBatteryEndpointModelName(_ modelName: String) {
-        userDefaults.set(modelName, forKey: Self.batteryEndpointModelNameDefaultsKey)
-    }
-
-    func savePluggedInEngine(_ engine: SuggestionEngineKind) {
-        userDefaults.set(engine.rawValue, forKey: Self.pluggedInEngineDefaultsKey)
-    }
-
-    func savePluggedInModelFilename(_ filename: String) {
-        userDefaults.set(filename, forKey: Self.pluggedInModelFilenameDefaultsKey)
-    }
-
-    func savePluggedInEndpointModelName(_ modelName: String) {
-        userDefaults.set(modelName, forKey: Self.pluggedInEndpointModelNameDefaultsKey)
-    }
-
     func saveSuggestionTokenLimit(_ tokenLimit: Int) {
         userDefaults.set(SuggestionLength(tokenLimit: tokenLimit).tokenLimit, forKey: Self.suggestionTokenLimitDefaultsKey)
     }
@@ -879,21 +658,6 @@ struct SuggestionSettingsStore {
         userDefaults.set(enabled, forKey: Self.suppressCompletionsOnTypoDefaultsKey)
     }
 
-    func saveOfferTypoCorrections(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.offerTypoCorrectionsDefaultsKey)
-    }
-
-    func saveEnabledSpellingDictionaryCodes(_ codes: [String]) {
-        userDefaults.set(
-            SpellingDictionaryCatalog.normalize(codes),
-            forKey: Self.spellingDictionaryCodesDefaultsKey
-        )
-    }
-
-    func saveAutomaticallyFixTypos(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.automaticallyFixTyposDefaultsKey)
-    }
-
     func saveDebugRecordingEnabled(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: CotabbyDebugOptions.recordingDefaultsKey)
     }
@@ -912,10 +676,6 @@ struct SuggestionSettingsStore {
 
     func saveUserName(_ name: String) {
         userDefaults.set(name, forKey: Self.userNameDefaultsKey)
-    }
-
-    func saveCustomRules(_ rules: [String]) {
-        userDefaults.set(rules, forKey: Self.customRulesDefaultsKey)
     }
 
     func saveResponseLanguages(_ languages: [String]) {
@@ -946,64 +706,12 @@ struct SuggestionSettingsStore {
         userDefaults.set(enabled, forKey: Self.suggestWithinWordsDefaultsKey)
     }
 
-    func saveEmojiPickerEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.emojiPickerEnabledDefaultsKey)
-    }
-
-    func saveMacroExpansionEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.macroExpansionEnabledDefaultsKey)
-    }
-
-    func savePreferredEmojiSkinTone(_ tone: EmojiSkinTone) {
-        userDefaults.set(tone.rawValue, forKey: Self.preferredEmojiSkinToneDefaultsKey)
-    }
-
-    func savePreferredEmojiGender(_ gender: EmojiGender) {
-        userDefaults.set(gender.rawValue, forKey: Self.preferredEmojiGenderDefaultsKey)
-    }
-
-    func saveAddSpaceAfterAccept(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.addSpaceAfterAcceptDefaultsKey)
-    }
-
-    func savePredictAheadWhileTyping(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.predictAheadWhileTypingDefaultsKey)
-    }
-
     func saveShowsNextWordOnlyWhileTyping(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.nextWordOnlyWhileTypingDefaultsKey)
     }
 
-    func saveStreamSuggestionsWhileGenerating(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.streamWhileGeneratingDefaultsKey)
-    }
-
-    func saveFadeInSuggestions(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.fadeInSuggestionsDefaultsKey)
-    }
-
-    func saveGhostTextBold(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.ghostTextBoldDefaultsKey)
-    }
-
-    func saveGhostTextItalic(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.ghostTextItalicDefaultsKey)
-    }
-
     func saveTabAcceptSparks(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.tabAcceptSparksDefaultsKey)
-    }
-
-    func saveFadeInDurationSeconds(_ seconds: Double) {
-        userDefaults.set(seconds, forKey: Self.fadeInDurationSecondsDefaultsKey)
-        let persistedRevision =
-            userDefaults.object(forKey: Self.fadeInDurationDefaultRevisionDefaultsKey) as? Int ?? 0
-        if persistedRevision < Self.currentFadeInDurationDefaultRevision {
-            userDefaults.set(
-                Self.currentFadeInDurationDefaultRevision,
-                forKey: Self.fadeInDurationDefaultRevisionDefaultsKey
-            )
-        }
     }
 
     func saveAcceptanceKey(_ binding: SuggestionShortcutBindingSettings) {
@@ -1058,10 +766,6 @@ struct SuggestionSettingsStore {
         userDefaults.set(binding.label, forKey: labelKey)
     }
 
-    func saveAcceptanceGranularity(_ granularity: AcceptanceGranularity) {
-        userDefaults.set(granularity.rawValue, forKey: Self.acceptanceGranularityDefaultsKey)
-    }
-
     // MARK: - Disabled-app rule decoding
 
     private func loadDisabledAppRules() -> [DisabledApplicationRule] {
@@ -1096,42 +800,6 @@ struct SuggestionSettingsStore {
         }
 
         return sortedByDisplayName(Array(rulesByBundleIdentifier.values))
-    }
-
-    // MARK: - Per-app shortcut override decoding
-
-    private func loadPerAppShortcutOverrides() -> [PerAppShortcutOverride] {
-        guard let data = userDefaults.data(forKey: Self.perAppShortcutOverridesDefaultsKey),
-              let decoded = try? JSONDecoder().decode([PerAppShortcutOverride].self, from: data)
-        else {
-            return []
-        }
-
-        return Self.sanitizedPerAppShortcutOverrides(decoded)
-    }
-
-    /// Normalizes identity fields and deduplicates rows while preserving explicitly tracked apps.
-    private static func sanitizedPerAppShortcutOverrides(
-        _ overrides: [PerAppShortcutOverride]
-    ) -> [PerAppShortcutOverride] {
-        var byBundle: [String: PerAppShortcutOverride] = [:]
-
-        for override in overrides {
-            guard let normalizedBundleIdentifier = normalizedBundleIdentifier(override.bundleIdentifier) else {
-                continue
-            }
-            byBundle[normalizedBundleIdentifier] = PerAppShortcutOverride(
-                bundleIdentifier: normalizedBundleIdentifier,
-                displayName: normalizedDisplayName(
-                    override.displayName,
-                    fallbackBundleIdentifier: normalizedBundleIdentifier
-                ),
-                acceptance: override.acceptance,
-                fullAcceptance: override.fullAcceptance
-            )
-        }
-
-        return sortedByDisplayName(Array(byBundle.values))
     }
 
     // MARK: - Pure value normalizers (shared with the facade's setters)
@@ -1179,26 +847,6 @@ struct SuggestionSettingsStore {
         }
 
         return min(maximumGhostTextOpacity, max(minimumGhostTextOpacity, value))
-    }
-
-    static func clampedFadeInDuration(_ value: Double) -> Double {
-        guard value.isFinite else {
-            return defaultFadeInDuration
-        }
-
-        return min(maximumFadeInDuration, max(minimumFadeInDuration, value))
-    }
-
-    /// Applies a product-default change once while keeping a person's non-default selection stable.
-    /// After the revision is recorded, even the old 0.05s value is treated as an intentional choice.
-    private static func resolvedFadeInDuration(persisted: Double?, appliedDefaultRevision: Int) -> Double {
-        guard appliedDefaultRevision < currentFadeInDurationDefaultRevision else {
-            return persisted ?? defaultFadeInDuration
-        }
-        guard let persisted else {
-            return defaultFadeInDuration
-        }
-        return persisted == previousDefaultFadeInDuration ? defaultFadeInDuration : persisted
     }
 
     /// Clears the retired plain-backtick default once for existing installs while preserving any
@@ -1262,4 +910,3 @@ protocol ApplicationScopedSetting {
 }
 
 extension DisabledApplicationRule: ApplicationScopedSetting {}
-extension PerAppShortcutOverride: ApplicationScopedSetting {}

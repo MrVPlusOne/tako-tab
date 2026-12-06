@@ -1,12 +1,13 @@
 import Foundation
 import NaturalLanguage
 
-/// Selects one enabled spelling dictionary from the text surrounding the current typo.
+/// Selects one word list, among those of the user's languages, from the text around the current
+/// word.
 ///
-/// The resolver is deliberately conservative. A wrong dictionary can produce a fluent but
-/// destructive correction, while returning `nil` simply falls back to `NSSpellChecker`. When only
-/// one dictionary is enabled, the user's explicit choice wins without detection. With several
-/// enabled dictionaries, Natural Language must identify one with sufficient confidence.
+/// The resolver is deliberately conservative. A wrong list can finish a word in the wrong
+/// language, while returning `nil` simply leaves the word to the model. When the user writes in one
+/// listed language, it wins without detection. With several, Natural Language must identify one
+/// with sufficient confidence.
 nonisolated struct SpellingLanguageResolver: Sendable {
     /// Enough recent prose for reliable language identification without repeatedly scanning a large
     /// editor buffer on the typing path.
@@ -15,8 +16,8 @@ nonisolated struct SpellingLanguageResolver: Sendable {
     /// hypothesis keeps cases such as "hello" from selecting an arbitrary enabled dictionary.
     private static let minimumConfidence: Double = 0.55
 
-    /// Returns the one enabled dictionary appropriate for `precedingText`, or `nil` when the
-    /// language is ambiguous and native spell-check should rank the correction instead.
+    /// Returns the one list appropriate for `precedingText`, or `nil` when the language is
+    /// ambiguous.
     func resolve(
         precedingText: String,
         currentWord: String,

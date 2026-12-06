@@ -29,7 +29,7 @@ struct HomePaneView: View {
     /// The panes offered as quick links. Power, engine, and permissions already live in the
     /// status row above, so the grid covers the everyday customization surfaces.
     private static let quickLinkCategories: [SettingsCategory] = [
-        .appearance, .writing, .shortcuts, .emoji, .apps, .performance
+        .suggestions, .appearance, .shortcuts, .apps, .statistics, .debug
     ]
 
     private static let maximumSearchResults = 12
@@ -360,7 +360,7 @@ struct HomePaneView: View {
                 "See it in action",
                 caption: "Hover a card to watch it play."
             )
-            OnboardingFeatureShowcase(autoplay: false, showsMacroReference: true)
+            OnboardingFeatureShowcase(autoplay: false)
         }
     }
 

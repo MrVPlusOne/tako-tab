@@ -60,7 +60,7 @@ struct PreparedContinuation {
 
     func belongs(to session: ActiveSuggestionSession) -> Bool {
         sourceSession.baseContext == session.baseContext
-            && sourceSession.fullText == session.fullText && sourceSession.kind == session.kind
+            && sourceSession.fullText == session.fullText
     }
 
     /// Commitment changes which text is expected next; it never restarts the request, and a

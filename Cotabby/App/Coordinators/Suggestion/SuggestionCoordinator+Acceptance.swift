@@ -33,18 +33,13 @@ extension SuggestionCoordinator {
     /// a repeat neither completes a pending double tap nor arms a new one. Without this, holding
     /// Accept Word past the first repeat (repeats arrive well inside the window) took everything.
     ///
-    /// The focused app is resolved from the same focus snapshot the input monitor used to classify
-    /// this press, so an app with its own Accept Entire Suggestion binding keeps it here too.
-    ///
     /// `isPlainTab` marks a press of Tab without modifiers. With `tabLeavesSingleLineFields` on, such
     /// a press in a single-line field is handed back to the host instead of accepting, so Tab moves
     /// to the next form field as it would without Cotabby. While a double tap of the same key
     /// accepts the whole suggestion, the press keeps accepting instead: handing the first Tab to the
     /// host would leave no second press, and so no way at all to accept everything in that field.
     func acceptForWordAcceptKeyPress(isAutorepeat: Bool, isPlainTab: Bool = false) -> Bool {
-        let doubleTapApplies = settingsSnapshot.isDoubleTapFullAcceptanceActive(
-            forBundleIdentifier: focusModel.snapshot.bundleIdentifier
-        )
+        let doubleTapApplies = settingsSnapshot.doubleTapAcceptsEntireSuggestion
         if isPlainTab, !doubleTapApplies, settingsSnapshot.tabLeavesSingleLineFields, tabMovesFocusInFocusedField {
             doubleTapAcceptanceState.reset()
             return passTabThrough(reason: "Tab left to the host in a single-line field")
@@ -56,17 +51,15 @@ extension SuggestionCoordinator {
         }
 
         let now = doubleTapUptimeProvider()
-        if let session = interactionState.activeSession, !session.kind.isCorrection,
+        if let session = interactionState.activeSession,
            doubleTapAcceptanceState.consumeDoubleTap(of: .init(session: session), at: now) {
             return acceptSuggestion(fullText: true, keyName: "double-tap")
         }
 
         let accepted = acceptCurrentSuggestion()
-        // Arm only when this press left a continuation with text still to accept. An exhausted
-        // suggestion hands Tab to the post-exhaustion window instead, and a correction commits as
-        // a unit, so neither has a "rest" for a second press to take.
-        if accepted, let advanced = interactionState.activeSession, !advanced.kind.isCorrection,
-           !advanced.isExhausted {
+        // Arm only when this press left text still to accept. An exhausted suggestion hands Tab to
+        // the post-exhaustion window instead, so it has no "rest" for a second press to take.
+        if accepted, let advanced = interactionState.activeSession, !advanced.isExhausted {
             doubleTapAcceptanceState.recordWordAccept(of: .init(session: advanced), at: now)
         } else {
             doubleTapAcceptanceState.reset()
@@ -121,20 +114,7 @@ extension SuggestionCoordinator {
             return handleAcceptWithoutActiveSession(keyName: keyName)
         }
 
-        // Corrections commit as a unit: Tab and the full-accept key both swap the typo'd word for
-        // the corrected one in one gesture. Partial acceptance would be incoherent because the
-        // corrected word and the typo can disagree on prefix length, so route to a dedicated path
-        // before the continuation preparation below.
-        if activeSession.kind.isCorrection {
-            return acceptCorrection(session: activeSession, keyName: keyName, rawContext: rawContext)
-        }
-
-        // `acceptEntireSuggestion` forces the full-acceptance path so the dedicated full-accept key
-        // stays a per-press override. `acceptCurrentSuggestion` honors the user-selected
-        // granularity for the primary accept key — the granularity enum is intentionally limited to
-        // partial modes (`.word`, `.phrase`), since whole-suggestion acceptance is exclusively the
-        // dedicated full-accept key's job.
-        let primaryGranularity = settingsSnapshot.acceptanceGranularity
+        // `acceptEntireSuggestion` forces the full-acceptance path; the accept key takes one word.
         // A presentation the overlay is still holding (pixel caret read, lagging host caret) leaves
         // `overlayState` naming the pre-accept tail for a few tens of milliseconds. Hand the held
         // text to validation so a rapid second Tab accepts the tail Cotabby is about to paint
@@ -151,8 +131,7 @@ extension SuggestionCoordinator {
             preparation = interactionState.prepareAcceptance(
                 from: rawContext,
                 overlayState: overlayState,
-                heldPresentationText: heldPresentationText,
-                granularity: primaryGranularity
+                heldPresentationText: heldPresentationText
             )
         }
 
@@ -173,11 +152,7 @@ extension SuggestionCoordinator {
         case let .ready(preparedLiveContext, preparedSession, preparedAcceptedChunk):
             liveContext = preparedLiveContext
             sessionForAcceptance = preparedSession
-            // With "add space after accepting" on, a word-ending accept also takes the suggestion's
-            // own following space so the trailing space lands now instead of with the next accept.
-            // This is what makes the setting fire on every word, not only the final one that
-            // exhausts the suggestion (which `insertionTextApplyingAutoSpace` still covers).
-            acceptedChunk = autoSpaceAdjustedChunk(preparedAcceptedChunk, session: preparedSession)
+            acceptedChunk = preparedAcceptedChunk
 
         case let .invalid(reason):
             return passTabThrough(reason: reason)
@@ -193,11 +168,7 @@ extension SuggestionCoordinator {
             precedingText: sessionForAcceptance.precedingTextAtCaret
         )
 
-        let insertionText = insertionTextApplyingAutoSpace(
-            insertionChunk: insertionChunk,
-            acceptedChunk: acceptedChunk,
-            session: sessionForAcceptance
-        )
+        let insertionText = insertionChunk
 
         // An empty chunk means the accepted span was entirely a boundary space the field already
         // supplies: advance the session without synthesizing a keystroke.
@@ -221,7 +192,9 @@ extension SuggestionCoordinator {
         completionLog?.noteAccepted(acceptedChunk, from: sessionForAcceptance)
         // A Tab that inserted text is a keystroke spent; what it saved is judged once the user
         // has moved on (`TabKeystrokeSavings`).
-        qualityMetricsStore.recordKeystroke()
+        qualityMetricsStore.recordKeystroke(in: UsageApp(
+            bundleIdentifier: liveContext.bundleIdentifier, name: liveContext.applicationName
+        ))
         // Planned from the ghost as it is drawn now, before the advance or hide below moves it. The
         // inserted chunk, not the accepted one: the overlay already advanced past a space the user
         // typed, which the insertion leaves out too (`advanceInline` below gets the same chunk).
@@ -341,42 +314,6 @@ extension SuggestionCoordinator {
         }
     }
 
-    /// Applies the opt-in "add a space after accepting" setting to the chunk being accepted, by
-    /// extending a word-ending chunk to also take the suggestion's own following space. The whole
-    /// flow (insertion text, session advance, overlay) then runs on the extended chunk, so the space
-    /// is consumed from the buffered suggestion rather than synthesized: the session stays in
-    /// lockstep with the field and the reconciler's existing rule drops the next chunk's now-leading
-    /// space, so there is no double space. See `acceptanceChunkConsumingTrailingSpace`.
-    private func autoSpaceAdjustedChunk(_ chunk: String, session: ActiveSuggestionSession) -> String {
-        guard settingsSnapshot.addSpaceAfterAccept else {
-            return chunk
-        }
-        return SuggestionSessionReconciler.acceptanceChunkConsumingTrailingSpace(
-            chunk,
-            remainingText: session.predictedRemainingText
-        )
-    }
-
-    /// Appends the trailing space for the *final* accept of a suggestion — the one case
-    /// `autoSpaceAdjustedChunk` cannot cover, because an exhausting accept has no following
-    /// suggestion whitespace to consume. Fires only when this accept exhausts the suggestion
-    /// (predicted the same way `commitAcceptedChunk` decides it). Here the inserted text grows by a
-    /// synthesized space, but the session tears down on exhaustion, so it never disturbs the
-    /// consumed-suffix reconciliation a still-live session relies on. Whether the space actually
-    /// lands (vs. being suppressed after punctuation, whitespace, or a space-less script) is the
-    /// reconciler's rule.
-    private func insertionTextApplyingAutoSpace(
-        insertionChunk: String,
-        acceptedChunk: String,
-        session: ActiveSuggestionSession
-    ) -> String {
-        guard settingsSnapshot.addSpaceAfterAccept,
-              session.advancing(by: acceptedChunk.count).isExhausted else {
-            return insertionChunk
-        }
-        return SuggestionSessionReconciler.insertionChunkAppendingTrailingSpace(insertionChunk)
-    }
-
     /// Runs acceptance bookkeeping one runloop hop after the consuming tap callback returns.
     ///
     /// While ghost text is visible the accept tap gates every keyDown system-wide, and the whole
@@ -465,83 +402,6 @@ extension SuggestionCoordinator {
         return passTabThrough(
             reason: "Key passed through because no valid suggestion was ready."
         )
-    }
-
-    /// Commits a native correction by replacing the trailing typo with the corrected word in one
-    /// suppressed synthetic burst (backspaces + insert). Returns true so the active accept tap
-    /// consumes the key; false routes the key back to the host via `passTabThrough`.
-    ///
-    /// The delete length is recomputed from the LIVE current word, not the value captured when the
-    /// correction was offered, so a keystroke that slipped in between can never make us delete the
-    /// wrong number of characters: if the live word no longer matches what we offered to fix, we
-    /// pass the key through instead of guessing.
-    private func acceptCorrection(
-        session: ActiveSuggestionSession,
-        keyName: String,
-        rawContext: FocusedInputSnapshot
-    ) -> Bool {
-        // Confirm the live field still ends with the exact word we offered to correct (tolerating
-        // one trailing space the user pressed after it). Comparing the word itself, not just its
-        // length, closes the window where a keystroke between the last AX poll and this Tab swapped
-        // in a different same-length word; if it diverged, pass the key through rather than delete
-        // the wrong text.
-        guard correctionSessionMatches(session, rawContext: rawContext),
-              case let .correction(typoWord) = session.kind,
-              let replacement = TypoCorrectionReplacementPlanner.plan(
-                  precedingText: rawContext.precedingText,
-                  expectedTypo: typoWord,
-                  correctedWord: session.fullText,
-                  requiresTrailingSpace: false
-              ) else {
-            return passTabThrough(reason: "Key passed through because the word to correct changed.")
-        }
-
-        guard suggestionInserter.replace(
-            deletingUTF16Count: replacement.deletingUTF16Count,
-            with: replacement.replacementText
-        ) else {
-            let message = suggestionInserter.lastErrorMessage ?? "Correction insertion failed."
-            cancelPredictionWork()
-            retireSuggestion(reason: "Overlay hidden because correction insertion failed.", clearDiagnostics: true)
-            logStage(
-                "correction-insert-failed",
-                workID: currentWorkID,
-                generation: session.baseContext.generation,
-                message: message,
-                normalizedOutput: replacement.replacementText
-            )
-            return false
-        }
-
-        lastAcceptanceAt = ProcessInfo.processInfo.systemUptime
-        focusModel.invalidateTransientCaretCaches()
-        // A replacement deletes text: what the field will read is unknown until it publishes.
-        textInTransit.forget()
-        if preparedContinuation == nil { prepareContinuation(after: session, rawContext: rawContext) }
-        cancelPredictionWork(preservingContinuation: true)
-        let hasPreparedContinuation = markPreparedContinuationCommitted(after: session)
-        latestGenerationNumber = session.baseContext.generation
-        retireSuggestion(
-            reason: "Overlay hidden because \(keyName) accepted a typo correction.",
-            preservingContinuation: hasPreparedContinuation
-        )
-        let workID = currentWorkID
-        deferAcceptanceBookkeeping { [weak self] in
-            self?.logStage(
-                "\(keyName)-accepted-correction",
-                workID: workID,
-                generation: session.baseContext.generation,
-                message: "Replaced the user's last word with the corrected version.",
-                normalizedOutput: replacement.replacementText
-            )
-        }
-        // Replacement publishes asynchronously through Accessibility, just like accepting a
-        // completion. Wait for that edit before predicting, or a fast engine can offer the same
-        // correction again. Keep the same bounded Tab handoff used after a final word accept so
-        // a second quick Tab can accept the next word instead of moving focus out of the editor.
-        armPostExhaustionAcceptance()
-        schedulePredictionAfterHostPublishDelay(requiresTextChange: true)
-        return true
     }
 
     /// Whether Tab in the focused field should move focus rather than accept: a field the host lays
@@ -755,7 +615,7 @@ extension SuggestionCoordinator {
         CotabbyLogger.suggestion.debug("Invalidating active suggestion: \(reason)")
         // The dying session is exactly what a backspace-rollback wants restored a moment later;
         // remember it, with its decode state, before the state is torn down.
-        if let session = interactionState.activeSession, !session.kind.isCorrection {
+        if let session = interactionState.activeSession {
             suggestionAnchorCache.record(
                 identityKey: session.baseContext.suggestionSessionIdentityKey,
                 precedingText: session.baseContext.precedingText,
@@ -814,7 +674,6 @@ extension SuggestionCoordinator {
         at caretRect: CGRect,
         context: FocusedInputContext,
         isRightToLeft: Bool = false,
-        isCorrection: Bool = false,
         pendingInsertion: String = ""
     ) {
         statusIndicator?.hide()
@@ -839,7 +698,6 @@ extension SuggestionCoordinator {
             isRightToLeft: isRightToLeft,
             focusChangeSequence: context.focusChangeSequence,
             focusedInputIdentityKey: context.focusedInputIdentityKey,
-            isCorrection: isCorrection,
             resolvedFieldStyle: context.resolvedFieldStyle,
             hostTextMetrics: context.hostTextMetrics,
             isWebContentField: context.isWebContentField,
@@ -855,15 +713,15 @@ extension SuggestionCoordinator {
         // An identical text/geometry update is a no-op: an old visible panel must not satisfy a
         // new input's timing measurement. Inline advances record through the same helper below.
         if overlayPresenter.present(text: text, geometry: geometry, previousState: overlayState) {
-            recordSuggestionPresentation(context: context, isCorrection: isCorrection)
+            recordSuggestionPresentation(context: context)
         }
     }
 
     /// Records an accepted presentation state update, including the cheap inline-tail path. The
     /// controller publishes state synchronously, before any optional opacity animation completes;
     /// this is submission latency, not a compositor timestamp or a judgment of useful text.
-    private func recordSuggestionPresentation(context: FocusedInputContext, isCorrection: Bool = false) {
-        if overlayState.isVisible, !isCorrection, let session = interactionState.activeSession {
+    private func recordSuggestionPresentation(context: FocusedInputContext) {
+        if overlayState.isVisible, let session = interactionState.activeSession {
             completionLog?.noteDisplayed(session)
         }
         if CotabbyDebugOptions.isEnabled, overlayState.isVisible,
@@ -878,8 +736,7 @@ extension SuggestionCoordinator {
                 "stage": "first-presentation",
                 "request_id": .string(latestRequestID ?? "req_none"),
                 "input_kind": .string(measurement.inputKind),
-                "input_to_first_presentation_ms": .stringConvertible(measurement.milliseconds),
-                "is_correction": .stringConvertible(isCorrection)
+                "input_to_first_presentation_ms": .stringConvertible(measurement.milliseconds)
             ])
         }
     }

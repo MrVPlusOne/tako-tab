@@ -40,7 +40,7 @@ final class FocusSessionWalkThrottle<Value> {
 
     // A `@MainActor` class with stored properties takes the isolated-deinit back-deploy path on
     // dealloc, which over-releases and aborts app-hosted test runs; releasing value types needs
-    // no main-actor hop. Same workaround as `EmojiUsageStore` and `SystemMetricsStore`.
+    // no main-actor hop. Same workaround as `SystemMetricsStore`.
     nonisolated deinit {}
 
     /// Runs `walk` only when the throttle window has elapsed or the focused field changed; otherwise

@@ -1,7 +1,7 @@
 import Foundation
 
-/// Immutable exact-prefix vocabulary, built alongside each SymSpell dictionary off the main actor.
-/// Correction edit distance has no role here: every returned word starts with the typed letters.
+/// Immutable exact-prefix vocabulary, built from one bundled word list off the main actor
+/// (`WordListStore`). Every returned word starts with the typed letters.
 /// A sorted array permits bounded binary-search lookups without scanning 80,000 words per pause.
 nonisolated struct WordPrefixIndex: Sendable {
     struct Candidate: Equatable, Sendable {

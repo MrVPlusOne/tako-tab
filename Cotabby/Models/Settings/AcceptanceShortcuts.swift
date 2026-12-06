@@ -39,13 +39,6 @@ extension SuggestionShortcutBindingSettings {
     }
 }
 
-extension ShortcutResolver.ResolvedBinding {
-    /// False for an app whose override is Disable, or that inherits an unbound global shortcut.
-    var isBound: Bool {
-        keyCode != SuggestionSettingsStore.disabledKeyCode
-    }
-}
-
 /// What occupies the Accept Entire Suggestion slot. The slot holds exactly one shortcut, which is
 /// why this is an enum rather than a key plus a "double tap" flag: a one-press key and the double
 /// tap cannot both be set.

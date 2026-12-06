@@ -2,19 +2,18 @@ import AppKit
 import SwiftUI
 
 /// File overview:
-/// "About" detail pane: the version header with the update check, the support call to action,
-/// project links, uninstall instructions, and an Acknowledgements sheet listing the third-party
-/// packages Cotabby ships with.
+/// "About" detail pane: the version header, the credit to Cotabby, project links, uninstall
+/// instructions, and an Acknowledgements sheet listing the third-party packages Cotabby ships with.
 struct AboutPaneView: View {
-    let appUpdateManager: AppUpdateManager
-
     @State private var isShowingAcknowledgements = false
 
     var body: some View {
         SettingsPaneScaffold {
-            Section { aboutHeader.settingsItem(.checkForUpdates) }
-            Section("Support") { supportRow.settingsItem(.support) }
-            Section("Resources") { resourceRows }
+            Section { aboutHeader }
+            Section("Resources") {
+                creditRow.settingsItem(.basedOnCotabby)
+                resourceRows
+            }
             Section("Uninstall") { uninstallText.settingsItem(.uninstall) }
         }
         .sheet(isPresented: $isShowingAcknowledgements) {
@@ -45,43 +44,16 @@ struct AboutPaneView: View {
             }
 
             Spacer(minLength: 12)
-
-            Button {
-                appUpdateManager.checkForUpdates()
-            } label: {
-                Label("Check for Updates", systemImage: "arrow.triangle.2.circlepath")
-            }
         }
         .padding(.vertical, 4)
     }
 
+    /// Tako Tab is a fork of Cotabby: one line credits it and links to it.
     @ViewBuilder
-    private var supportRow: some View {
-        // Stack the support copy and the call-to-action vertically so the button sits below the
-        // paragraphs instead of competing with them on the right edge of the row. `LabeledContent`
-        // placed the value column next to the label, which made the wall of text visually compete
-        // with a small button — the natural reading order is paragraphs first, then action.
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(
-                    "Cotabby started from a simple belief: AI should run on your device, "
-                    + "respect your privacy, and remain open to everyone."
-                )
-
-                Text(
-                    "We're building Cotabby in our spare time, one release at a time. "
-                    + "If Cotabby has helped you, your support helps us keep improving it."
-                )
-            }
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-
-            if let supportURL = URL(string: "https://ko-fi.com/cotabby") {
-                Link(destination: supportURL) {
-                    Label("Support Cotabby", systemImage: "heart.fill")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.blue)
+    private var creditRow: some View {
+        if let cotabbyURL = URL(string: "https://github.com/FuJacob/Cotabby") {
+            Link(destination: cotabbyURL) {
+                Label("Based on Cotabby by Jacob Fu", systemImage: "heart")
             }
         }
     }

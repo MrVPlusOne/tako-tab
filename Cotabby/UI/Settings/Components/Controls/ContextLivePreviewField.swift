@@ -5,7 +5,7 @@ import SwiftUI
 /// The Context pane's live-preview field, and the shared identity that lets the real pipeline drive it.
 ///
 /// Cotabby never completes inside its own UI (`FocusTracker` blocks capture whenever Cotabby is the
-/// focused app, so completions can never appear in the settings search field, the Extended Context
+/// focused app, so completions can never appear in the settings search field, the Words and Names to Know
 /// editor, menus, and so on). The live preview is the single sanctioned exception: it is a real,
 /// native editable text view, tagged with `ContextLivePreview.accessibilityIdentifier`, and
 /// `FocusTracker` lifts its self-capture rule for that one element only. Typing in it is therefore a

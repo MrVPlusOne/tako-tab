@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// File overview:
-/// "Shortcuts" detail pane: how much one accept press takes (the Mode picker), the Accept Word,
-/// Accept Entire Suggestion, and Toggle Cotabby keybindings, and whether Tab is handed back to
-/// single-line fields.
+/// "Shortcuts" detail pane: the Accept Word, Accept Entire Suggestion, and Toggle Cotabby
+/// keybindings, and whether Tab is handed back to single-line fields.
 struct ShortcutsPaneView: View {
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
 
@@ -14,11 +13,6 @@ struct ShortcutsPaneView: View {
 
     var body: some View {
         SettingsPaneScaffold {
-            Section("Mode") {
-                AcceptanceModePickerView(suggestionSettings: suggestionSettings)
-                    .settingsItem(.acceptanceMode)
-            }
-
             Section("Keys") {
                 LabeledContent {
                     KeybindRow(
@@ -181,10 +175,8 @@ struct ShortcutsPaneView: View {
     private var fullAcceptanceDescription: String {
         let wordKey = suggestionSettings.acceptanceKeyLabel
         if suggestionSettings.isDoubleTapFullAcceptanceActive {
-            // The first press of the pair follows the Mode picker above, so name what it inserts.
-            let singlePress = suggestionSettings.acceptanceGranularity == .phrase ? "phrase" : "word"
             return "Press \(wordKey) twice quickly to insert the whole suggestion. "
-                + "A single press still inserts the next \(singlePress)."
+                + "A single press still inserts the next word."
         }
         if suggestionSettings.doubleTapRecordingKey != nil {
             return "Insert the whole remaining suggestion at once. For a double tap, click Change and press \(wordKey) twice."

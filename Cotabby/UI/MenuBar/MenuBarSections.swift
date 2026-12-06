@@ -32,9 +32,10 @@ struct MenuBarUsageStats: Equatable {
     let counters: SuggestionQualityMetricsStore.Counters
 
     var line: String {
-        guard counters.tabPressesJudged > 0, let share = counters.savedShare else { return "No Tab presses judged yet" }
-        var parts = ["\(counters.keystrokesSaved.formatted()) keystrokes saved (\(Self.percent(share)))"]
-        if let kept = counters.tabKeptRate {
+        let total = counters.total
+        guard total.tabPressesJudged > 0, let share = total.savedShare else { return "No Tab presses judged yet" }
+        var parts = ["\(total.keystrokesSaved.formatted()) keystrokes saved (\(Self.percent(share)))"]
+        if let kept = total.tabKeptRate {
             parts.append("\(Self.percent(kept)) of Tabs kept")
         }
         return parts.joined(separator: " · ")

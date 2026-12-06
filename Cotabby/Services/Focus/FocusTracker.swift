@@ -331,7 +331,7 @@ final class FocusTracker {
         // Cotabby never completes inside its own UI, with one sanctioned exception: the Context pane's
         // live-preview field, tagged with a known AX identifier so the user can exercise the real
         // pipeline against their settings. Every other element in Cotabby's own windows (search field,
-        // Extended Context editor, menus) stays blocked, so this cannot leak completions into Settings.
+        // Words and Names to Know editor, menus) stays blocked, so this cannot leak completions into Settings.
         // The identifier AX read is an autoclosure, so it runs only when Cotabby itself is focused.
         if !SelfCaptureGate.allowsCapture(
             focusedBundleIdentifier: application.bundleIdentifier,

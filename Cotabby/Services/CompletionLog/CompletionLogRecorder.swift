@@ -34,6 +34,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     /// `recordID` is nil when debug recording is off: the suggestion is only judged, not stored.
     private struct Pending {
         let recordID: String?
+        let app: UsageApp
         let precedingText: String
         let createdAt: Date
         var displayed: String
@@ -46,7 +47,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     /// Called with what a suggestion's Tab presses saved, once the text the user kept after it is
     /// known (`SuggestionQualityMetricsStore.recordJudgedTabs`). Suggestions without a Tab press
     /// are not reported.
-    var onTabsJudged: ((TabKeystrokeSavings) -> Void)?
+    var onTabsJudged: ((TabKeystrokeSavings, UsageApp) -> Void)?
 
     init(
         store: CompletionLogStore,
@@ -78,7 +79,8 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         dropExpiredPending(now: now)
         let id = isEnabled ? storeRecord(request, result: result, shownText: shownText, hiddenReason: hiddenReason, now: now) : nil
         pending[fieldKey, default: []].append(Pending(
-            recordID: id, precedingText: context.precedingText, createdAt: now, displayed: shownText ?? ""
+            recordID: id, app: UsageApp(bundleIdentifier: context.bundleIdentifier, name: context.applicationName),
+            precedingText: context.precedingText, createdAt: now, displayed: shownText ?? ""
         ))
     }
 
@@ -257,7 +259,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     private func finish(_ entry: Pending, kept: String, recordsKeptText: Bool = true) {
         if recordsKeptText, let recordID = entry.recordID { store.update(recordID) { $0.outcome.typedNext = kept } }
         guard !entry.tabbed.isEmpty else { return }
-        onTabsJudged?(TabKeystrokeSavings(displayed: entry.displayed, tabbed: entry.tabbed, kept: kept))
+        onTabsJudged?(TabKeystrokeSavings(displayed: entry.displayed, tabbed: entry.tabbed, kept: kept), entry.app)
     }
 
     nonisolated static func fieldKey(_ elementIdentifier: String, _ focusChangeSequence: UInt64) -> String {

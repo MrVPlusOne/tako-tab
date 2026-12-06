@@ -52,7 +52,6 @@ final class FoundationModelPromptRendererTests: XCTestCase {
     /// Empty optional strings behave exactly like nil: no dangling headers or subordination lines.
     func test_sessionInstructions_emptyOptionalInputsAddNothing() {
         let request = CotabbyTestFixtures.suggestionRequest(
-            customRules: ["", "  \n "],
             extendedContext: "",
             languageInstruction: ""
         )
@@ -67,9 +66,8 @@ final class FoundationModelPromptRendererTests: XCTestCase {
     /// directly after it, while user-authored style rules and notes come last, each followed by a
     /// subordination line so they cannot override the output contract. Rules are trimmed and blank
     /// rules dropped.
-    func test_sessionInstructions_orderLanguageThenExamplesThenRulesThenNotes() {
+    func test_sessionInstructions_orderLanguageThenExamplesThenNotes() {
         let request = CotabbyTestFixtures.suggestionRequest(
-            customRules: ["  Keep it casual  ", "", "Use British spelling"],
             extendedContext: "Glossary: meow = cat sound",
             languageInstruction: "Write in French."
         )
@@ -78,10 +76,6 @@ final class FoundationModelPromptRendererTests: XCTestCase {
             + ["Write in French."]
             + Self.exampleLines
             + [
-                "Your style preferences:",
-                "- Keep it casual",
-                "- Use British spelling",
-                "Apply these only when they fit the continuation naturally; never break the rules above.",
                 "Reference notes from the user:",
                 "Glossary: meow = cat sound",
                 "Use these notes only when they fit the continuation naturally; never break the rules above."

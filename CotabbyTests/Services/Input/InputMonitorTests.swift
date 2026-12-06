@@ -116,25 +116,6 @@ final class InputMonitorTests: XCTestCase {
         }
     }
 
-    /// Regression: while an emoji `:query` capture is open, the observer must keep routing the accept
-    /// key (Tab) to `onEvent` even when a ghost suggestion is concurrently visible (which makes the
-    /// accept tap own the accept keys). The emoji commit fires from this observer pass; suppressing the
-    /// key here let a late async suggestion steal the first Tab, so the emoji never landed on the first
-    /// try and only worked once the suggestion had cleared.
-    func test_observerRoutesAcceptKeyToEmojiObserverWhileCapturingDespiteVisibleSuggestion() {
-        let monitor = makeMonitor()
-        // Staged directly: `setCaptureInterceptionActive` would install a real CGEvent tap.
-        _ = monitor.acceptTapLifecycle.setReason(.emojiCapture, active: true, hasPermission: true)
-        _ = monitor.acceptTapLifecycle.setReason(.suggestion, active: true, hasPermission: true)
-        let delivered = recordKinds(on: monitor, accepts: false)
-
-        let captured = monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: Self.tab))
-
-        // Tab with no printable characters classifies as `.other`, never as acceptance.
-        XCTAssertEqual(captured?.kind, .other)
-        XCTAssertEqual(delivered(), [.other])
-    }
-
     func test_observerTreatsBarePrintableAcceptKeyAsTypingWhenConsumingTapIsInactive() {
         let monitor = makeMonitor()
         monitor.acceptanceBindingProvider = { (0, []) }
@@ -246,50 +227,5 @@ final class InputMonitorTests: XCTestCase {
 
         XCTAssertEqual(monitor.handleAcceptKeyDown(InputMonitorKeyEvent(keyCode: Self.tab)), .consume)
         XCTAssertEqual(delivered(), [.fullAcceptance])
-        XCTAssertFalse(monitor.isWordAcceptKey(InputMonitorKeyEvent(keyCode: Self.tab)))
-    }
-
-    func test_isWordAcceptKey_matchesOnlyTheConfiguredWordAcceptBinding() {
-        let monitor = makeMonitor()
-        monitor.fullAcceptanceBindingProvider = { (Self.backtick, []) }
-
-        XCTAssertTrue(monitor.isWordAcceptKey(InputMonitorKeyEvent(keyCode: Self.tab)))
-        XCTAssertFalse(monitor.isWordAcceptKey(InputMonitorKeyEvent(keyCode: Self.backtick)), "full-accept key")
-        XCTAssertFalse(monitor.isWordAcceptKey(InputMonitorKeyEvent(keyCode: 36)), "Return")
-    }
-
-    // MARK: - Emoji capture decider
-
-    func test_emojiDeciderResolvesKeysBeforeAcceptLogic() {
-        let cases: [(decider: InputMonitorAcceptTapDecision, expected: InputMonitorAcceptTapDecision, delivered: [CapturedInputEvent.Kind])] = [
-            // A capture consumes navigation keys that are not accept keys at all.
-            (.consume, .consume, []),
-            // A capture can let the accept key through even though the accept path would consume it.
-            (.passThrough, .passThrough, []),
-            // No capture active: the normal accept-key path decides.
-            (.notHandled, .consume, [.acceptance])
-        ]
-
-        for testCase in cases {
-            let monitor = makeMonitor()
-            let deciderResult = testCase.decider
-            monitor.inlineCommandKeyDecider = { _ in deciderResult }
-            monitor.shouldConsumeAcceptKeyProvider = { true }
-            let delivered = recordKinds(on: monitor, accepts: true)
-
-            let decision = monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: Self.tab))
-
-            XCTAssertEqual(decision, testCase.expected, "decider=\(testCase.decider)")
-            XCTAssertEqual(delivered(), testCase.delivered, "decider=\(testCase.decider)")
-        }
-    }
-
-    func test_withoutEmojiDeciderResolveMatchesAcceptLogic() {
-        let monitor = makeMonitor()
-        monitor.shouldConsumeAcceptKeyProvider = { true }
-        _ = recordKinds(on: monitor, accepts: true)
-
-        XCTAssertEqual(monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: Self.tab)), .consume)
-        XCTAssertEqual(monitor.resolveAcceptKeyDown(InputMonitorKeyEvent(keyCode: 125)), .notHandled)
     }
 }

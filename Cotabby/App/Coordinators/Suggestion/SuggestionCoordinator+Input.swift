@@ -90,7 +90,7 @@ extension SuggestionCoordinator {
             return
         }
 
-        // After accepting a correction there may be no visible session, but its following words
+        // After accepting a word ending there may be no visible session, but its following words
         // can still be generating. Retire that work on focus changes too; active-tail reconciliation
         // cannot protect this interval because the source offer has already been consumed.
         if let prepared = preparedContinuation,
@@ -218,22 +218,6 @@ extension SuggestionCoordinator {
         // Any input answers the status mark: the user has moved on from what it said.
         statusIndicator?.hide()
         noteTypingForScreenText()
-        // Give the emoji picker first look at every keystroke so it can drive its trigger state
-        // machine. When a capture is involved, the picker owns the interaction: the suggestion
-        // pipeline stands down and any lingering ghost text is cleared so it does not show behind the
-        // panel. Consumption still happens through the active tap's `inlineCommandKeyDecider`.
-        if inlineCommandObserver?(event) == true {
-            suggestionPresentationTiming.clear()
-            if overlayState.isVisible || interactionState.activeSession != nil || preparedContinuation != nil || typingPrediction != nil {
-                cancelPredictionWork()
-                clearSuggestion(clearDiagnostics: true)
-                hideOverlay(reason: "Overlay hidden because the emoji picker is active.")
-            }
-            // The picker owns input now; a deferred screen-context change must not predict under it.
-            settleDeferredScreenContextChange()
-            return false
-        }
-
         if let disabledReason = currentDisabledReason(focusSnapshot: focusModel.snapshot) {
             disablePredictions(reason: disabledReason)
             return false
@@ -339,7 +323,7 @@ extension SuggestionCoordinator {
     /// rhythm, and a dismissed suggestion's words.
     private func noteInput(_ event: CapturedInputEvent) {
         noteTextInTransit(for: event)
-        if Self.isTypingKeystroke(event) { qualityMetricsStore.recordKeystroke() }
+        if Self.isTypingKeystroke(event) { qualityMetricsStore.recordKeystroke(in: usageApp) }
         if event.kind == .textMutation { holdFollowingWordsWhileTyping() }
         guard let raw = focusModel.snapshot.context else { return }
         if event.kind == .textMutation {
@@ -353,6 +337,11 @@ extension SuggestionCoordinator {
                                    precedingText: context.precedingText, trailingText: context.trailingText,
                                    completion: session.remainingText, at: ProcessInfo.processInfo.systemUptime)
         }
+    }
+
+    /// The app the focused field belongs to, for the per-app usage counts.
+    private var usageApp: UsageApp? {
+        focusModel.snapshot.context.map { UsageApp(bundleIdentifier: $0.bundleIdentifier, name: $0.applicationName) }
     }
 
     /// Whether `event` is a key typing the text takes, for the keystrokes-saved counters: a
@@ -455,7 +444,7 @@ extension SuggestionCoordinator {
     /// through an input method), which then follows it as typing does.
     private func continuesSuggestion(_ event: CapturedInputEvent) -> Bool {
         guard event.kind == .textMutation, !event.characters.isEmpty,
-              let session = interactionState.activeSession, !session.kind.isCorrection else { return false }
+              let session = interactionState.activeSession else { return false }
         return session.predictedRemainingText.hasPrefix(event.characters)
     }
 
@@ -548,9 +537,9 @@ extension SuggestionCoordinator {
     /// We now snapshot the AX state at keystroke time (focused element identity, preceding text,
     /// selection) and poll `focusModel` until the snapshot actually moves on. The poll is capped
     /// at `HostPublishPollSchedule.waitCeilingMilliseconds` so a silent host can't hang the
-    /// pipeline. Ordinary input can fall back to the latest snapshot; correction callers require
-    /// changed text and abandon the refresh on timeout so stale AX cannot repeatedly correct the
-    /// same word.
+    /// pipeline. Ordinary input can fall back to the latest snapshot; following-word callers
+    /// require changed text and abandon the refresh on timeout so stale AX cannot predict from the
+    /// text before the edit.
     /// `schedulePrediction()` internally `replaceDebouncedWork`s, so back-to-back keystrokes
     /// still collapse cleanly. Starting a poll retires the previous one, which adds the missing
     /// outer coalescing layer: only the newest keystroke's polling chain may keep reading AX.
@@ -649,7 +638,7 @@ extension SuggestionCoordinator {
             )
 
         case .abandonAtCeiling:
-            // Release any queued Tab now instead of accepting a second copy of the correction.
+            // Release any queued Tab now instead of accepting a second copy of what was accepted.
             releasePostExhaustionAcceptanceWindow()
             cancelPreparedContinuation()
 

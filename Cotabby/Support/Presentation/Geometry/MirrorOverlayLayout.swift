@@ -16,7 +16,7 @@ struct MirrorOverlayLayout: Equatable {
     /// Final panel frame in screen coordinates. The caller passes this directly to `NSPanel.setFrame`.
     let panelFrame: CGRect
 
-    /// The face the card draws in, the user's bold and italic applied: the host's own face when the
+    /// The face the card draws in: the host's own face when the
     /// caller resolved it (a trusted caret), so the repeated text before the caret sits under the
     /// host's letters, else the system face at the host's size when known, or a fixed one. The caret-derived size of the inline
     /// ghost is not used on its own: an estimated caret's height is often why the card is up.
@@ -40,12 +40,6 @@ struct MirrorOverlayLayout: Equatable {
     /// Reading direction of the host text. `MirrorOverlayView` flips its layout direction from it,
     /// so the keycap lands on the leading side of the suggestion the way an RTL reader expects.
     let isRightToLeft: Bool
-
-    /// The user's bold/italic suggestion style (Settings → Appearance), already applied to `font`:
-    /// the card's width is measured in the styled face, and a bold suggestion measured as regular
-    /// would be cut short by the trailing ellipsis.
-    let isBold: Bool
-    let isItalic: Bool
 
     private enum Metrics {
         /// Font size for the suggestion in the card when the host's is unknown. Sized for
@@ -96,8 +90,6 @@ struct MirrorOverlayLayout: Equatable {
         showsAcceptanceHint: Bool,
         hostFontSize: CGFloat? = nil,
         hostFont: NSFont? = nil,
-        isBold: Bool = false,
-        isItalic: Bool = false,
         reason: CompletionRenderMode.MirrorReason
     ) -> MirrorOverlayLayout {
         let normalizedSuggestion = normalizedDisplayText(suggestion)
@@ -114,9 +106,7 @@ struct MirrorOverlayLayout: Equatable {
         // its own fixed size, so its width reservation below is intentionally left unscaled.
         let hostSize = hostFontSize.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
         let fontSize = hostSize.map(GhostFontSizeLimits.legible) ?? Metrics.fontSize
-        let font = GhostFontStyler.styled(
-            hostFont ?? NSFont.systemFont(ofSize: fontSize), bold: isBold, italic: isItalic
-        )
+        let font = hostFont ?? NSFont.systemFont(ofSize: fontSize)
         let contextWidth = measuredWidth(of: caretContext, font: font)
         let measuredTextWidth = contextWidth + measuredWidth(of: normalizedSuggestion, font: font)
         let keycapReservation = showsAcceptanceHint ? Metrics.keycapReservation : 0
@@ -173,9 +163,7 @@ struct MirrorOverlayLayout: Equatable {
             caretContext: caretContext,
             suggestionText: normalizedSuggestion,
             highlightedPrefix: highlightedPrefix,
-            isRightToLeft: geometry.isRightToLeft,
-            isBold: isBold,
-            isItalic: isItalic
+            isRightToLeft: geometry.isRightToLeft
         )
     }
 

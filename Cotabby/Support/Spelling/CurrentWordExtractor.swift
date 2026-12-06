@@ -2,7 +2,7 @@ import Foundation
 
 /// File overview:
 /// Pure helper that pulls the trailing natural-language word out of the text before the caret.
-/// `CaretWordContext.committedWord` uses it to recognize the word a typo correction may replace.
+/// `CaretWordContext.committedWord` uses it to recognize the word the typo pause checks.
 ///
 /// We intentionally do not lean on `NSLinguisticTagger` or `NLTokenizer` here. Both pull in language
 /// detection that is overkill for the "is the cursor inside or just after a word" question. A
@@ -66,43 +66,5 @@ nonisolated enum CurrentWordExtractor {
         }
 
         return true
-    }
-}
-
-/// The exact synthetic edit needed to replace one verified trailing typo.
-///
-/// Keeping this as a value type lets the coordinator validate first and perform side effects second.
-/// That separation matters for Accessibility-backed editors, where the field may change between the
-/// original correction offer and the eventual edit.
-struct TypoCorrectionReplacement: Equatable, Sendable {
-    let deletingUTF16Count: Int
-    let replacementText: String
-}
-
-/// Builds a fail-closed replacement from the latest text before the caret.
-///
-/// Both accepted green corrections and automatic post-Space fixes use this planner. Centralizing the
-/// word-match and delimiter-preservation rules prevents the two paths from drifting and accidentally
-/// deleting a different word after the user continues typing.
-enum TypoCorrectionReplacementPlanner {
-    static func plan(
-        precedingText: String,
-        expectedTypo: String,
-        correctedWord: String,
-        requiresTrailingSpace: Bool
-    ) -> TypoCorrectionReplacement? {
-        let normalizedCorrection = correctedWord.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedCorrection.isEmpty,
-              normalizedCorrection != expectedTypo,
-              let live = CaretWordContext.committedWord(in: precedingText),
-              live.word == expectedTypo,
-              !requiresTrailingSpace || live.delimiter == " " else {
-            return nil
-        }
-
-        return TypoCorrectionReplacement(
-            deletingUTF16Count: ((expectedTypo + live.delimiter) as NSString).length,
-            replacementText: normalizedCorrection + live.delimiter
-        )
     }
 }

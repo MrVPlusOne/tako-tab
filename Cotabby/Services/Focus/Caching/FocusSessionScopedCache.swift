@@ -19,7 +19,7 @@ final class FocusSessionScopedCache<Value> {
 
     // A `@MainActor` class with stored properties takes the isolated-deinit back-deploy path on
     // dealloc, which over-releases and aborts app-hosted test runs; releasing value types needs
-    // no main-actor hop. Same workaround as `EmojiUsageStore` and `SystemMetricsStore`.
+    // no main-actor hop. Same workaround as `SystemMetricsStore`.
     nonisolated deinit {}
 
     /// Returns the cached value for `key` within the current focus session, computing and storing

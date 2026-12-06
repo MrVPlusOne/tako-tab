@@ -4,7 +4,7 @@ import Foundation
 /// The pure decision behind Cotabby's "never complete inside our own UI" rule and its single
 /// sanctioned exception. It is kept free of Accessibility objects and timer state so the invariant
 /// that matters most here can be unit-tested directly: completions must never leak into Cotabby's own
-/// settings surfaces (search field, Extended Context editor, menus) except the one live-preview box.
+/// settings surfaces (search field, Words and Names to Know editor, menus) except the one live-preview box.
 ///
 /// `FocusTracker` owns the AX reads; it hands the focused element's bundle and identifier to this type
 /// and lets it answer yes/no.

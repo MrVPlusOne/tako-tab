@@ -65,7 +65,7 @@ final class SuggestionChineseUnitTests: SuggestionCoordinatorRigTestCase {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: Self.preceding),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                suggestionTokenLimit: 8, debounceMilliseconds: 1, streamSuggestionsWhileGenerating: false
+                suggestionTokenLimit: 8, debounceMilliseconds: 1
             )
         ))
         rig.engine.partialTexts = ["个模", "个模型，然后"]

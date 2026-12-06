@@ -71,18 +71,12 @@ extension EngineAndModelPaneView {
                 } label: {
                     SettingsRowLabel(
                         title: "Fallback Model",
-                        description: suggestionSettings.isPowerBasedModelSwitchingEnabled
-                            ? "Set automatically by power source. Turn off power-based switching in the " +
-                                "Power section to choose it here."
-                            : "The downloaded model used when Apple Intelligence can't handle the " +
-                                "language. It is also your Open Source engine's model.",
+                        description: "The downloaded model used when Apple Intelligence can't handle the " +
+                            "language. It is also your Open Source engine's model.",
                         systemImage: "shippingbox"
                     )
                 }
-                // Disabled under power-based switching for the same reason as the Open Source
-                // picker: the power profiles own the selected model and would revert a pick here.
-                .disabled(!suggestionSettings.isAppleLanguageFallbackEnabled
-                    || suggestionSettings.isPowerBasedModelSwitchingEnabled)
+                .disabled(!suggestionSettings.isAppleLanguageFallbackEnabled)
                 .settingsItem(.appleLanguageFallbackModel)
             }
         }

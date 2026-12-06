@@ -22,10 +22,6 @@ struct GhostTextPreview: View {
     let opacity: Double
     /// Preview point size (`baseFontSize` in Settings).
     let fontSize: CGFloat
-    /// The user's suggestion style, applied to the ghost half only: the typed half shows the host's
-    /// own text, which the setting never changes.
-    var isBold: Bool = false
-    var isItalic: Bool = false
 
     /// Representative size for the preview: typical small-to-medium text-field text, where most
     /// users encounter ghost text in practice.
@@ -39,8 +35,6 @@ struct GhostTextPreview: View {
     var body: some View {
         let sample = Text(typedText).foregroundStyle(.primary)
             + Text(ghostText)
-                .fontWeight(isBold ? .bold : .regular)
-                .italic(isItalic)
                 .foregroundStyle(ghostColor.opacity(opacity))
 
         return sample

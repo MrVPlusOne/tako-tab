@@ -2,11 +2,10 @@ import AppKit
 
 /// File overview:
 /// The borderless floating panel every Cotabby overlay near the caret is drawn in: ghost text and
-/// the card, the field-edge icon, the emoji picker, the macro preview and the debug overlays.
+/// the card, the field-edge icon, the Tab sparks and the debug overlays.
 ///
-/// A non-activating panel that can never become key or main lets Cotabby draw (and, for the
-/// interactive ones, take clicks) beside the caret without pulling keyboard focus out of the app
-/// the user is typing in. The shared configuration keeps the panel on every Space and over
+/// A non-activating panel that can never become key or main lets Cotabby draw beside the caret
+/// without pulling keyboard focus out of the app the user is typing in. The shared configuration keeps the panel on every Space and over
 /// fullscreen apps, out of the window cycle, and free of AppKit's own show/hide animation so an
 /// overlay reads as ink at the caret rather than a window being presented.
 final class NonActivatingPanel: NSPanel {
@@ -24,16 +23,6 @@ final class NonActivatingPanel: NSPanel {
         let panel = make(contentSize: contentSize, level: level)
         panel.ignoresMouseEvents = true
         panel.hasShadow = false
-        return panel
-    }
-
-    /// A panel the user can click. Mouse-down is still delivered with `canBecomeKey` false, and
-    /// `hidesOnDeactivate` is off because Cotabby is never the active app while the user types.
-    static func makeInteractive(contentSize: CGSize) -> NonActivatingPanel {
-        let panel = make(contentSize: contentSize, level: aboveStatusBarLevel)
-        panel.ignoresMouseEvents = false
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
         return panel
     }
 

@@ -18,12 +18,6 @@ extension SuggestionCoordinator {
             ) { buffered = prediction }
         }
         // A partial's session is open, so its window already holds back the word still being decoded.
-        // Animated streaming shows that word as it forms, so its session is not open; there the word
-        // that may still grow is left out of the buffer instead, or a Tab that stops the stream would
-        // later offer a fragment (`ag` of `world ag`) as a word. What is shown stays.
-        if !isFinal, settingsSnapshot.streamSuggestionsWhileGenerating {
-            buffered = SuggestionUnits.settled(buffered, keepingAtLeast: SuggestionUnits.next(in: visibleText).count)
-        }
         return buffered
     }
 
@@ -48,9 +42,9 @@ extension SuggestionCoordinator {
                            modelTokens: [GenerationTrace.Token] = [],
                            reachedTokenLimit: Bool = false, tail: SuggestionTail = .ended) -> ActiveSuggestionSession {
         let fullText = bufferedCompletionText(prediction, visibleText: visibleText, context: context, isFinal: isFinal)
-        // A partial is still growing unless streaming shows its words as they form; a final result
-        // may continue only if it ran to the budget and nothing after the seam check was dropped.
-        let isOpen = isFinal ? reachedTokenLimit && fullText == prediction : !settingsSnapshot.streamSuggestionsWhileGenerating
+        // A partial is still growing; a final result may continue only if it ran to the budget and
+        // nothing after the seam check was dropped.
+        let isOpen = isFinal ? reachedTokenLimit && fullText == prediction : true
         return ActiveSuggestionSession(
             baseContext: context, fullText: fullText,
             initialVisibleCharacterCount: wordEndingOnly || fullText != visibleText ? visibleText.count : nil,
@@ -100,10 +94,10 @@ extension SuggestionCoordinator {
     func localWordCompletion(context: FocusedInputContext) -> String? {
         guard context.trailingText.first?.isLetter != true,
               let prefix = CaretWordContext.unfinishedWord(in: context.precedingText) else { return nil }
-        let languages = SpellingDictionaryCatalog.languages(for: settingsSnapshot.enabledSpellingDictionaryCodes)
+        let languages = SpellingDictionaryCatalog.languages(forResponseLanguages: settingsSnapshot.responseLanguages)
         let language = spellingLanguageResolver.resolve(precedingText: context.precedingText,
                                                        currentWord: prefix, enabledLanguages: languages)
-        let candidates = language.map { symSpellCorrector.completionCandidates(for: prefix, language: $0) } ?? []
+        let candidates = language.map { wordLists.completionCandidates(for: prefix, language: $0) } ?? []
         return WordCompletionFallback.suffix(for: prefix, references: completionReferenceWords(context: context),
                                              dictionaryCandidates: candidates, locale: language?.caseLocale)
     }

@@ -23,8 +23,7 @@ nonisolated enum CaretWordContext {
         return String(word)
     }
 
-    /// Deliberately bounded: after another whitespace character the writer has moved on.
-    /// Sentence punctuation is preserved verbatim by the replacement planner. A period is
+    /// Deliberately bounded: after another whitespace character the writer has moved on. A period is
     /// excluded here because a dotted identifier or URL is indistinguishable at this boundary.
     static func committedWord(in text: String) -> CommittedWord? {
         var body = text

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shared keybinding controls used by global and per-app settings.
+/// The keybinding row of the Shortcuts pane.
 struct KeybindRow: View {
     let label: String
     /// Whether anything is bound, which decides if Clear is offered. Passed in rather than derived

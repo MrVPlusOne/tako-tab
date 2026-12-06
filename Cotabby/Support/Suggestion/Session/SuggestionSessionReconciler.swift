@@ -35,9 +35,7 @@ enum SuggestionSessionReconciler {
         _ typedCharacters: String,
         session: ActiveSuggestionSession
     ) -> ActiveSuggestionSession? {
-        // A correction replaces an existing word; matching its first letters is not acceptance
-        // of an append-only tail. Only continuations can advance optimistically from key events.
-        guard !session.kind.isCorrection, typedCharacters.isDirectTextMutation else {
+        guard typedCharacters.isDirectTextMutation else {
             return nil
         }
 
@@ -360,64 +358,6 @@ enum SuggestionSessionReconciler {
         // legitimately starts with a newline (e.g. a full-accept spanning a line break) is not
         // silently dropped when the field happens to end in a space or tab.
         return String(chunk.drop(while: { $0.unicodeScalars.allSatisfy(CharacterSet.whitespaces.contains) }))
-    }
-
-    /// Appends a single trailing space to the text inserted by an accept that *exhausts* the
-    /// suggestion, so the user can keep typing the next word without reaching for the space bar.
-    ///
-    /// The caller gates this on exhaustion: only the final chunk of a suggestion is eligible. A
-    /// mid-suggestion word accept is already followed by the next chunk's own leading space, so a
-    /// space here would double it. The space is also suppressed unless the inserted text ends on a
-    /// finished word — a letter or digit that is not a space-less-script (CJK, Thai, ...) glyph.
-    /// Trailing punctuation (`done.`, `(yes)`, `really?!`) and existing whitespace already mark a
-    /// boundary, and space-less scripts never separate words with spaces, so for all of those the
-    /// chunk is returned untouched. This is the opt-in counterpart to the WYSIWYG default that
-    /// `insertionChunk` documents: the space is a deliberate convenience the user enabled, not a
-    /// separator silently synthesized behind a suggestion they never saw.
-    static func insertionChunkAppendingTrailingSpace(_ chunk: String) -> String {
-        guard let last = chunk.last,
-              last.isAcceptanceWordCharacter,
-              !SuggestionUnits.isSpaceless(last) else {
-            return chunk
-        }
-        return chunk + " "
-    }
-
-    /// Extends a word-ending accepted chunk to also take the suggestion's *own* following horizontal
-    /// whitespace, so when "add space after accepting" is on the trailing space lands with this
-    /// accept rather than arriving only on the next one. This is what makes the setting fire on every
-    /// word of a multi-word suggestion, not just the final chunk that exhausts it.
-    ///
-    /// Only whitespace the model already placed after the word is consumed — never a synthesized
-    /// character — so the session stays in lockstep with the live field: the extended chunk is still
-    /// an exact prefix of the buffered suggestion, and the next chunk simply loses the leading space
-    /// this one absorbed, so no double space is produced. The chunk is returned unchanged when it
-    /// does not end on a finished word, ends on a space-less script, or the suggestion's next
-    /// character is not horizontal whitespace (punctuation stays attached to the model's own layout;
-    /// a newline must not be swallowed as a space; and the end-of-suggestion case is handled at
-    /// exhaustion by `insertionChunkAppendingTrailingSpace` instead).
-    ///
-    /// `remainingText` is the session's full remaining tail, which begins with `chunk`; the
-    /// whitespace examined is what follows it.
-    static func acceptanceChunkConsumingTrailingSpace(_ chunk: String, remainingText: String) -> String {
-        guard let last = chunk.last,
-              last.isAcceptanceWordCharacter,
-              !SuggestionUnits.isSpaceless(last) else {
-            return chunk
-        }
-        let remainder = remainingText.dropFirst(chunk.count)
-        let trailingSpace = remainder.prefix(while: { $0 == " " || $0 == "\t" })
-        return trailingSpace.isEmpty ? chunk : chunk + trailingSpace
-    }
-
-    /// Counts word-like tokens so punctuation-only accepts do not inflate productivity metrics.
-    static func acceptedWordCount(in text: String) -> Int {
-        text
-            .split(whereSeparator: { $0.isWhitespace })
-            .filter { token in
-                token.unicodeScalars.contains(where: { CharacterSet.alphanumerics.contains($0) })
-            }
-            .count
     }
 
     /// True when a freshly generated suggestion only reproduces the chunk the user just fully

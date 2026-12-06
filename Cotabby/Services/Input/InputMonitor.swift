@@ -122,13 +122,6 @@ final class InputMonitor {
     /// date/time disclosure click. No pointer event is consumed or modified.
     var onPointerDown: (@MainActor (CGPoint) -> Void)?
 
-    /// While an inline-command capture (emoji picker or macro preview) is active, its controller
-    /// decides per key whether the active tap should swallow it (navigation, the commit key, Escape)
-    /// or let it reach the field (query characters). `.notHandled` means no capture is active, so the accept tap falls through
-    /// to its normal accept-key logic. The decision is computed by the observer pass for the same
-    /// event, so this closure is a fast, side-effect-free read.
-    var inlineCommandKeyDecider: (@MainActor (InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision)?
-
     /// Reads the current word-accept binding atomically at event time.
     var acceptanceBindingProvider: @MainActor () -> (keyCode: CGKeyCode, modifiers: ShortcutModifierMask) = {
         (48, [])
@@ -172,8 +165,7 @@ final class InputMonitor {
     ///
     /// Internal instead of private so unit tests can stage tap ownership and exercise observer
     /// routing without installing global event taps. Production only mutates it through
-    /// `setAcceptInterceptionActive(_:)`, `setCaptureInterceptionActive(_:)`, and the timers
-    /// those arm.
+    /// `setAcceptInterceptionActive(_:)` and the timers it arms.
     var acceptTapLifecycle = AcceptTapLifecycle()
 
     /// Dedicated consuming tap for the global-toggle hotkey. Lives independently of the accept tap
@@ -245,12 +237,6 @@ final class InputMonitor {
     /// something to accept.
     func setAcceptInterceptionActive(_ active: Bool) {
         setAcceptTapReason(.suggestion, active: active)
-    }
-
-    /// Emoji-capture reason for the active tap. The emoji controller calls this when a `:query`
-    /// capture opens or closes, so the tap can consume navigation and commit keys for the duration.
-    func setCaptureInterceptionActive(_ active: Bool) {
-        setAcceptTapReason(.emojiCapture, active: active)
     }
 
     private func setAcceptTapReason(_ reason: AcceptTapLifecycle.Reasons, active: Bool) {
@@ -590,7 +576,7 @@ final class InputMonitor {
                 flags: event.flags,
                 isAutorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             )
-            switch resolveAcceptKeyDown(keyEvent) {
+            switch handleAcceptKeyDown(keyEvent) {
             case .consume:
                 return nil
             case .notHandled, .passThrough:
@@ -600,20 +586,6 @@ final class InputMonitor {
         default:
             return Unmanaged.passUnretained(event)
         }
-    }
-
-    /// Testable resolution of a keydown at the active tap: the emoji decider wins while a capture is
-    /// open, otherwise the suggestion accept-key logic decides. `.notHandled` from the emoji decider
-    /// means no capture is active, so the accept-key path takes over. Mirrors `handleAcceptTap`'s
-    /// keydown branch without CoreGraphics event allocation.
-    func resolveAcceptKeyDown(_ keyEvent: InputMonitorKeyEvent) -> InputMonitorAcceptTapDecision {
-        if let inlineCommandKeyDecider {
-            let decision = inlineCommandKeyDecider(keyEvent)
-            if decision != .notHandled {
-                return decision
-            }
-        }
-        return handleAcceptKeyDown(keyEvent)
     }
 
     /// Testable accept-tap path for semantic key snapshots.
@@ -666,16 +638,7 @@ final class InputMonitor {
     }
 
     private func routeObserverKeyDown(_ keyEvent: InputMonitorKeyEvent) -> CapturedInputEvent? {
-        // While an emoji capture is open, the accept key must reach the observer's `onEvent` so the
-        // emoji controller can commit on it. The emoji commit fires from the listen-only observer pass
-        // (the accept tap only swallows the key afterward), so suppressing the accept key here — which
-        // we do whenever a ghost suggestion is concurrently visible (`ownsAcceptKeys`) —
-        // would freeze the emoji controller out of its own commit key and route Tab to the suggestion
-        // accept path instead. Excluding capture from acceptance recognition keeps the emoji picker's
-        // "first look at every keystroke" invariant intact even when a suggestion overlay is showing.
-        let recognizesAcceptance = acceptTapLifecycle.ownsAcceptKeys
-            && !acceptTapLifecycle.reasons.contains(.emojiCapture)
-        let capturedEvent = classify(keyEvent: keyEvent, recognizesAcceptance: recognizesAcceptance)
+        let capturedEvent = classify(keyEvent: keyEvent, recognizesAcceptance: acceptTapLifecycle.ownsAcceptKeys)
         // Trace-level so it is free at the default floor; under `-cotabby-debug` every observed key
         // lands in the JSONL stream, which is how a "why did the ghost vanish" report gets answered.
         // Metadata only: this monitor sees every field, secure ones included, and the secure-field
@@ -753,13 +716,6 @@ final class InputMonitor {
         return CapturedInputEvent(kind: .other, keyCode: keyCode, characters: characters, flags: flags)
     }
 
-    /// True when the key matches the user's configured word-accept binding (keyCode + modifiers),
-    /// using the same match the suggestion accept path uses. The emoji picker commits on this key so
-    /// its commit stays consistent with accepting a suggestion word instead of hardcoding Tab/Return.
-    func isWordAcceptKey(_ keyEvent: InputMonitorKeyEvent) -> Bool {
-        acceptanceKind(for: keyEvent) == .acceptance
-    }
-
     private func acceptanceKind(for keyEvent: InputMonitorKeyEvent) -> CapturedInputEvent.Kind? {
         let eventModifiers = ShortcutModifierMask(eventFlags: keyEvent.flags)
 
@@ -783,7 +739,6 @@ final class InputMonitor {
 }
 
 extension InputMonitor: SuggestionInputMonitoring {}
-extension InputMonitor: InlineCommandInputIntercepting {}
 
 private extension CapturedInputEvent.Kind {
     /// Acceptance is the one event family that must be handled by the consuming tap, not the

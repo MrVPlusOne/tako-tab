@@ -35,7 +35,6 @@ final class SuggestionPresentationModelsTests: XCTestCase {
             isRightToLeft: true,
             focusChangeSequence: 9,
             focusedInputIdentityKey: 77,
-            isCorrection: true,
             resolvedFieldStyle: ResolvedFieldStyle(fontName: "Helvetica", fontPointSize: 13, colorHex: "336699"),
             hostTextMetrics: hostTextMetrics,
             isWebContentField: true,

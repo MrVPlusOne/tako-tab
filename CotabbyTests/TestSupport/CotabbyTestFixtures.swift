@@ -144,7 +144,6 @@ enum CotabbyTestFixtures {
         maxSuffixCharacters: Int = 192,
         completionLengthInstruction: String = "Return only the next few words.",
         userName: String? = nil,
-        customRules: [String] = [],
         extendedContext: String? = nil,
         languageInstruction: String? = nil,
         visualContextSummary: String? = nil,
@@ -180,7 +179,6 @@ enum CotabbyTestFixtures {
             maxSuffixCharacters: maxSuffixCharacters,
             completionLengthInstruction: completionLengthInstruction,
             userName: userName,
-            customRules: customRules,
             extendedContext: extendedContext,
             languageInstruction: languageInstruction,
             visualContextSummary: visualContextSummary,
@@ -278,29 +276,20 @@ enum CotabbyTestFixtures {
         suggestionTokenLimit: Int = 16,
         isSurfaceContextEnabled: Bool = true,
         userName: String = "",
-        customRules: [String] = [],
         extendedContext: String = "",
         responseLanguages: [String] = [],
         debounceMilliseconds: Int = 50,
         focusPollIntervalMilliseconds: Int = 50,
         isMultiLineEnabled: Bool = false,
         suggestWithinWords: Bool = true,
-        addSpaceAfterAccept: Bool = false,
-        streamSuggestionsWhileGenerating: Bool = false,
-        predictAheadWhileTyping: Bool = true,
         // Off unlike the app, so a test reads the whole window right after a key; tests of the
         // next-word hold turn it on.
         showsNextWordOnlyWhileTyping: Bool = false,
         isFastModeEnabled: Bool = false,
         mirrorPreference: MirrorPreference = .auto,
-        acceptanceGranularity: AcceptanceGranularity = .word,
         suppressCompletionsOnTypo: Bool = false,
-        offerTypoCorrections: Bool = false,
-        enabledSpellingDictionaryCodes: [String] = SpellingDictionaryCatalog.defaultEnabledCodes,
-        automaticallyFixTypos: Bool = false,
         doubleTapAcceptsEntireSuggestion: Bool = false,
-        tabLeavesSingleLineFields: Bool = false,
-        fullAcceptanceOverrideBundleIdentifiers: Set<String> = []
+        tabLeavesSingleLineFields: Bool = false
     ) -> SuggestionSettingsSnapshot {
         SuggestionSettingsSnapshot(
             isGloballyEnabled: isGloballyEnabled,
@@ -312,27 +301,18 @@ enum CotabbyTestFixtures {
             suggestionTokenLimit: suggestionTokenLimit,
             isSurfaceContextEnabled: isSurfaceContextEnabled,
             userName: userName,
-            customRules: customRules,
             extendedContext: extendedContext,
             responseLanguages: responseLanguages,
             debounceMilliseconds: debounceMilliseconds,
             focusPollIntervalMilliseconds: focusPollIntervalMilliseconds,
             isMultiLineEnabled: isMultiLineEnabled,
             suggestWithinWords: suggestWithinWords,
-            addSpaceAfterAccept: addSpaceAfterAccept,
-            streamSuggestionsWhileGenerating: streamSuggestionsWhileGenerating,
-            predictAheadWhileTyping: predictAheadWhileTyping,
             showsNextWordOnlyWhileTyping: showsNextWordOnlyWhileTyping,
             isFastModeEnabled: isFastModeEnabled,
             mirrorPreference: mirrorPreference,
-            acceptanceGranularity: acceptanceGranularity,
             suppressCompletionsOnTypo: suppressCompletionsOnTypo,
-            offerTypoCorrections: offerTypoCorrections,
-            enabledSpellingDictionaryCodes: enabledSpellingDictionaryCodes,
-            automaticallyFixTypos: automaticallyFixTypos,
             doubleTapAcceptsEntireSuggestion: doubleTapAcceptsEntireSuggestion,
-            tabLeavesSingleLineFields: tabLeavesSingleLineFields,
-            fullAcceptanceOverrideBundleIdentifiers: fullAcceptanceOverrideBundleIdentifiers
+            tabLeavesSingleLineFields: tabLeavesSingleLineFields
         )
     }
 }

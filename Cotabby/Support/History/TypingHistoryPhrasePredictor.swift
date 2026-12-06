@@ -178,7 +178,7 @@ nonisolated struct TypingHistoryPhrasePredictor: Sendable {
             weakestCount = min(weakestCount, count)
             ids.append(nextID)
             isFirstStep = false
-            if token.last?.isPhraseSentenceTerminator == true { break }
+            if token.last?.isSentenceTerminator == true { break }
         }
 
         let visible = output.trimmingCharacters(in: .whitespacesAndNewlines)

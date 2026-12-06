@@ -145,16 +145,11 @@ final class LlamaSuggestionEvalTests: XCTestCase {
             )
         }
 
-        // Mirrors the coordinator's typo gate with the shipping defaults (suppress on typo, offer
-        // corrections, no automatic fixing): a misspelled current word shows no continuation, and a
-        // correction offer is not a continuation either.
-        let typoDecision = TypoGate.resolve(
-            precedingText: evalCase.precedingText,
-            settings: TypoGate.Settings(suppressCompletionsOnTypo: true, offerTypoCorrections: true, automaticallyFixTypos: false),
-            isTypo: { spellChecker.isTypo($0) },
-            bestCorrection: { spellChecker.bestCorrection(for: $0) }
-        )
-        if typoDecision != .proceed {
+        // Mirrors the coordinator's typo pause with the shipping default: a misspelled current word
+        // shows no continuation.
+        if TypoGate.suppresses(
+            precedingText: evalCase.precedingText, suppressCompletionsOnTypo: true, isTypo: { spellChecker.isTypo($0) }
+        ) {
             return LlamaEvalCaseResult(
                 evalCase: evalCase,
                 shownText: nil,
