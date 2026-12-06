@@ -14,9 +14,10 @@ name: Build
 on:
   pull_request:
     branches: [main]
-  # Workers push their branches under jiayi/ so a change is checked here before it lands on main.
+  # Not on jiayi/ branches: Tests compiles the same scheme there, and the fork's free macOS
+  # runners are few, so an extra macOS job per push only makes other runs queue.
   push:
-    branches: [main, "jiayi/**"]
+    branches: [main]
   workflow_dispatch:
 
 # Cancel older runs for the same ref when a new commit arrives. Without this,

@@ -180,6 +180,40 @@ Intelligence drift evaluation remains opt-in and excluded from CI. Run Python to
 `python3 -m unittest discover -s scripts/tests` and lint with `swiftlint --strict`. Clean
 `build/DerivedData` after validation; do not run concurrent builds in the same checkout.
 
+### Targeted tests while working, the full suite on CI
+
+The full suite takes about 3 minutes on an Apple silicon Mac, and a few test classes take most of
+it, so while iterating run only the classes your change touches. Build once, then rerun just those
+classes:
+
+```sh
+xcodebuild build-for-testing \
+  -workspace build/cotabby-dependencies/Cotabby.xcworkspace -scheme Cotabby \
+  -destination 'platform=macOS' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
+xcodebuild test-without-building \
+  -workspace build/cotabby-dependencies/Cotabby.xcworkspace -scheme Cotabby \
+  -destination 'platform=macOS' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO \
+  -only-testing:CotabbyTests/SuggestionSessionReconciliationTests \
+  -only-testing:CotabbyTests/SuggestionCoordinatorAcceptanceTests
+```
+
+Pick the test classes that mirror the files you changed (tests follow the production layout),
+plus the classes of their direct callers when you change a shared interface.
+
+For the full suite, push the branch to a `jiayi/` branch on the fork instead of running it
+locally: Tests, Lint and XcodeGen run there on every push (and on demand from the Actions
+tab), and a change lands on `main` only after that branch's runs are green. A run takes about 5
+minutes, build included, since CI runs the test classes in parallel, plus any wait for a free
+runner when several branches push at once. Follow the runs with
+`gh run list --repo MrVPlusOne/tako-tab --branch <branch>` and `gh run watch <run-id>`.
+
+CI's runners cannot cover everything. A handful of tests skip there and run only on a developer
+Mac: the live Accessibility tests (which also need the test host granted Accessibility), the
+caret tests behind `TEST_RUNNER_COTABBY_LIVE_FOCUS_TESTS=1`, the Apple Intelligence tests, the
+host-font registry tests that look for installed apps, and every model-backed eval. Run those
+locally when your change touches what they cover, along with the end-to-end ghost check and any
+check that needs the installed app.
+
 ### Local Autocomplete Evaluations
 
 The ordinary test suite checks deterministic request, cache, token-boundary, and scoring rules
@@ -329,11 +363,13 @@ in the actual diff and validation output.
 
 ## CI Expectations
 
-PRs into `main` run:
+PRs into `main` and pushes to `main` run the checks below; pushes to `jiayi/` branches run all but
+Build, whose compile the Tests run already covers:
 
 - Build: `xcodebuild` compile check
 - Tests: `xcodebuild test`
 - Lint: SwiftLint warnings surfaced as GitHub annotations
+- XcodeGen: the committed project matches `project.yml`
 
 If CI fails because of your change, fix the root cause in the same PR. If the failure is unrelated
 infrastructure noise, note that clearly in the PR description.

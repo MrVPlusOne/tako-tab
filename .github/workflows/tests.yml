@@ -65,6 +65,9 @@ jobs:
         # FoundationModelDriftEvalTests is excluded here: it drives the real on-device Apple
         # Intelligence model (absent on CI runners) and is non-deterministic. It self-skips via
         # RUN_FM_EVAL too, but skipping it explicitly keeps the CI intent visible.
+        # Parallel testing runs test classes in several test-host clones, which halves the test
+        # time on the runner (about 2 minutes instead of 4). Tests that persist settings already
+        # use private suites (IsolatedUserDefaults), so the clones do not share state.
         run: |
           xcodebuild test \
             -workspace build/cotabby-dependencies/Cotabby.xcworkspace \
@@ -72,6 +75,7 @@ jobs:
             -destination 'platform=macOS' \
             -derivedDataPath build/DerivedData \
             -skip-testing:CotabbyTests/FoundationModelDriftEvalTests \
+            -parallel-testing-enabled YES \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Clean build cache
