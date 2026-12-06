@@ -148,13 +148,11 @@ extension SuggestionCoordinator {
         replayParkedResultIfPublished()
 
         if interactionState.activeSession != nil {
-            // A text the field only passes through on its way (a space typed and deleted before
-            // either published) is not the user's edit: reconciling against it dropped a suggestion
-            // made for the text the field goes on to read.
-            if case let .reads(expected) = textInTransit.target(livePrecedingText: focusedContext.precedingText),
-               !SuggestionPlacement.normalized(expected).hasPrefix(SuggestionPlacement.normalized(focusedContext.precedingText)) {
-                return
-            }
+            // A text the field only passes through on its way to what the recorded keys leave (a
+            // space typed and deleted, a letter deleted and typed again) is not the user's edit:
+            // reconciling against it dropped a suggestion made for the text the field goes on to
+            // read. The keys themselves already moved the session; the end of the way reconciles.
+            if textInTransit.isInTransit(livePrecedingText: focusedContext.precedingText) { return }
             reconcileActiveSession(with: snapshot)
             return
         }

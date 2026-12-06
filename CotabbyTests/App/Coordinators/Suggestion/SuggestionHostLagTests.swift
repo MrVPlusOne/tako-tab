@@ -492,6 +492,23 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         XCTAssertFalse(rig.engine.requests.contains { $0.prefixText.hasSuffix("cats ") })
     }
 
+    /// A suggestion shows at "I like cats" while a Backspace and the "s" typed again are still in
+    /// transit (after a Tab, say). The Backspace's publish, "I like cat", is a text the field only
+    /// passes through, though the final text starts with it: the suggestion is kept, not reconciled
+    /// against it and dropped (model checking #27).
+    func testASuggestionIsNotDroppedOnAPrefixTheFieldOnlyPassesThrough() async {
+        let rig = makeLaggingRig(precedingText: "I like cats", tokenLimit: 6)
+        rig.coordinator.textInTransit.note(.deleteOne, publishedPrecedingText: "I like cats")
+        rig.coordinator.textInTransit.note(.insert("s"), publishedPrecedingText: "I like cats")
+        let session = startVisibleSession(in: rig, fullText: " and dogs")
+
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I like cat"))
+        XCTAssertEqual(rig.interactionState.activeSession?.fullText, session.fullText, "kept through the Backspace's publish")
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I like cats"))
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " and dogs")
+        XCTAssertTrue(rig.overlayController.state.isVisible)
+    }
+
     // MARK: - Helpers
 
     private func makeLaggingRig(precedingText: String, tokenLimit: Int) -> CoordinatorRig {
