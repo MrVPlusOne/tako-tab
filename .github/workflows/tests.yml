@@ -17,8 +17,10 @@ name: Tests
 on:
   pull_request:
     branches: [main]
+  # Workers push their branches under jiayi/ so a change is checked here before it lands on main.
   push:
-    branches: [main]
+    branches: [main, "jiayi/**"]
+  workflow_dispatch:
 
 concurrency:
   group: tests-${{ github.ref }}

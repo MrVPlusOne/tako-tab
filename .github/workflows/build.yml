@@ -14,8 +14,10 @@ name: Build
 on:
   pull_request:
     branches: [main]
+  # Workers push their branches under jiayi/ so a change is checked here before it lands on main.
   push:
-    branches: [main]
+    branches: [main, "jiayi/**"]
+  workflow_dispatch:
 
 # Cancel older runs for the same ref when a new commit arrives. Without this,
 # force-pushes and rapid pushes leave a backlog of stale builds consuming
