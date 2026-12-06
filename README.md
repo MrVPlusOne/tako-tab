@@ -1,10 +1,20 @@
 <p align="center">
-  <img height="150" alt="Tako Tab icon" src=".github/assets/readme/tako-tab-icon.png" />
+  <img height="140" alt="Tako Tab icon" src=".github/assets/readme/tako-tab-icon.png" />
 </p>
 
 <h1 align="center">Tako Tab</h1>
 
-<p align="center"><em>Screen-aware, local-first AI autocomplete for macOS. A fork of <a href="https://github.com/FuJacob/cotabby">Cotabby</a>.</em></p>
+<p align="center"><em>Screen-aware, local-first AI autocomplete for macOS.</em></p>
+
+<p align="center">
+  <a href="https://mrvplusone.github.io/tako-tab/"><strong>Landing page</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/MrVPlusOne/tako-tab/releases/latest/download/Tako-Tab.dmg"><strong>Download Tako-Tab.dmg</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/MrVPlusOne/tako-tab/releases">Releases</a>
+  &nbsp;·&nbsp;
+  <a href="#install">Install guide</a>
+</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" /></a>
@@ -14,233 +24,138 @@
 
 ---
 
-Tako Tab is a personal fork of [Cotabby](https://github.com/FuJacob/cotabby), the open-source macOS
-autocomplete by [@FuJacob](https://github.com/FuJacob) and its maintainers. Cotabby does the hard
-platform work: following the focused text field through Accessibility, drawing ghost text beside the
-caret in almost any app, running models on the Mac, and inserting what you accept. Tako Tab keeps all
-of that and reworks what the model sees, how a suggestion behaves while you type, and how its quality
-is measured, aimed at writing in English and Chinese with a small local model.
+Tako Tab brings inline ghost-text autocomplete to almost any text field on your Mac, powered by a small local model that reads what is on your screen. Press `Tab` to accept a word at a time, or just keep typing to steer it in a new direction.
 
-It is named after Tako, the maintainer's cat, who peeks over the Tab key in its icon. It installs as
-its own app (`com.mrvplusone.takotab`), next to an official Cotabby without sharing its settings or
-permissions. For signed releases, Homebrew and the full feature tour, use
-[Cotabby](https://cotabby.app).
+It is a fork of [Cotabby](https://github.com/FuJacob/cotabby) (by [@FuJacob](https://github.com/FuJacob) and its maintainers) that reworks screen context, suggestion stability, typing feel, and local quality measurement, built for everyday writing in English and Chinese. Named after Tako, the maintainer's cat, who peeks over the Tab key in the icon.
 
-## What this fork changes
+## See It in Action
 
-**The screen is context.** Tako Tab reads the text around the field you are typing in from a screen
-capture (Vision OCR, in Chinese and English) and puts it before what you typed, ordered so the lines
-nearest the field come last and the field's own text is left out. Screen text is read in at typing
-pauses and held steady while you type, so it never delays a suggestion or takes back one that is
-shown. It reaches the model as it was read (Cotabby's sanitizer is removed), within a token budget.
-Clipboard context is removed.
-
-**A suggestion is a window you walk through.** The ghost shows a fixed number of tokens ahead of the
-caret (8 by default). `Tab` takes one word, and typing the same letters works too. A shown word never
-changes: as you accept, the model continues from its own last token to refill the window, with the
-prompt frozen for that suggestion, so a refill can never disagree with what you saw. The first word
-appears as soon as it is decoded, and the prompt cache survives typing, retyped words and cancelled
-reads.
-
-**Smaller rules that matter while writing:**
-
-- A `Tab` never takes punctuation that ends a word; the punctuation leads the next piece, and the
-  ghost underlines exactly what the next `Tab` takes.
-- Chinese input methods work: a suggestion appears after the input method commits, words are counted
-  by segmentation, and Chinese on screen is read.
-- A seam guard hides a suggestion that would join a word mid-way or start with a typo, while words
-  from the screen and the document count as known.
-- Code editors with their own completion (VS Code, Cursor, Xcode, JetBrains IDEs and others) are off
-  by default, and the menu bar can switch Tako Tab off for the current app.
-- A redesigned menu bar menu: accepted-word stats, aligned controls, and a typed or stepped token
-  count.
-- Fresh installs default to Qwen3.5 2B Base: on real failure cases it was as accurate as the 4B and
-  Gemma 4 models, with the fastest first word (26 ms median on an M4 Max).
-
-**Quality is measured on real typing, locally.** With Debug recording on (off by default), Tako Tab
-keeps a completion log on the Mac: each suggestion's exact prompt, screen capture, token timings and
-the text you kept afterwards. The Recent Completions window colors every piece of a suggestion by
-what happened to it (kept, taken then deleted, or never taken), and Settings shows the share of
-Tabbed words you kept. Failed completions become an evaluation set that `scripts/phrase_eval.py`
-replays against other models, prompts and screen budgets, and stored captures can be replayed
-through the OCR pipeline.
-
-**End-to-end tests of what you see.** A ghost test types coherent sentences, in process with the
-real model or with real keystrokes against the installed app, and fails on missing or one-word
-ghosts, shown words that change, and `Tab`s that insert anything other than what was shown.
-
-**Removed:** the certainty cutoff, the clipboard reader, the screen-text sanitizer, and update checks
-(Sparkle is compiled out; the fork has no releases).
-
-## What it keeps from Cotabby
-
-Tako Tab adds AI autocomplete to almost any text field on your Mac. As you type, a gray suggestion appears inline next to your cursor. Press `Tab` to accept it a word at a time, or keep typing to ignore it.
-
-The default Apple Intelligence and Open Source engines run on your Mac. No account or telemetry is
-required. An optional OpenAI-compatible engine can connect to a server you configure.
-
-### Cotabby's demo
+### Context-aware suggestions
+Tako Tab reads the text around your cursor with on-device OCR, so replies pick up specific details, metrics, names, and terms straight from the screen without delaying or clearing a suggestion while you type.
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=p3TIgxQFQGE"><strong>Watch on YouTube →</strong></a>
+  <img src="gifs/context-awareness.gif" alt="Tako Tab reading an ML post-training chat thread and metrics card on screen to suggest a context-aware reply" width="720" /><br />
+  <sub><em>Real screen capture · Tako Tab + Gemma 4 E4B (demo app window).</em></sub>
 </p>
 
-<div align="center">
+### Stable, steerable typing
+Suggestions stream in word by word inside a steady window ahead of your cursor. Shown words never jump or rewrite underneath you: `Tab` takes the underlined word and seamlessly refills the tail. Want to change direction? Type a few words and the suggestion adapts immediately to match your prefix.
 
-|  |  |
-|:---:|:---:|
-| <img src="gifs/slack.gif" alt="Cotabby emoji autocomplete demo" width="400" height="225" /> | <img src="gifs/imessage.gif" alt="Cotabby autocomplete demo" width="400" height="225" /> |
-| <img src="gifs/autocorrect.gif" alt="Cotabby autocorrect demo" width="400" height="225" /> | <img src="gifs/macros.gif" alt="Cotabby inline macros demo" width="400" height="225" /> |
+<p align="center">
+  <img src="gifs/stable-steering.gif" alt="Tako Tab accepting words with Tab and adapting immediately when steered while drafting a NeurIPS rebuttal" width="720" /><br />
+  <sub><em>Real screen capture · Tako Tab + Gemma 4 E4B (demo app window).</em></sub>
+</p>
 
-</div>
+## What Tako Tab Improves Over Cotabby
 
-### Features
+Cotabby handles the hard macOS foundation: tracking focused fields, drawing inline ghost text across apps, and running models on-device. Tako Tab builds on that foundation with a focus on everyday writing feel:
 
-- **Ghost-text autocomplete** — AI suggestions inline in almost any macOS text field; `Tab` accepts a word at a time
-- **Emoji autocomplete** — type `:rocket:` and accept it without leaving the field
-- **Inline macros** — type `/` for quick math, unit and currency conversion, dates, and random values
-- **One-key autocorrect** — fix a likely typo with a single keystroke
-- **Prediction controls** — choose how many tokens a suggestion shows, whether to predict ahead, and whether to suggest within words
-- **Optional screen context** — control visual context independently of the local prediction settings
+- **Suggestions use what's on your screen** -- reads the text around your cursor in the background so replies pick up real details without ever stalling or clearing what you see.
+- **Words never jump under you; type to steer** -- suggestions stream in word by word, `Tab` advances cleanly without rewriting shown words, and typing something else adapts right away.
+- **Clear word and punctuation boundaries** -- a thin underline shows exactly what the next `Tab` inserts, and `Tab` never grabs trailing punctuation at the end of a word.
+- **Built for English and Chinese, including input methods** -- handles IME composition smoothly (including committing English letters with `Return`), segments Chinese words properly, and reads both languages on screen.
+- **Off in code editors by default** -- stays out of VS Code, Cursor, Xcode, JetBrains IDEs, Zed, and other editors with their own completion, with a one-click per-app switch and compact stateful icon in the menu bar.
+- **See what you actually kept** -- opt-in Debug recording tracks which suggestions you kept vs. deleted afterward, alongside accurate ghost sizing in Safari and Chrome (including zoomed pages).
 
-## Privacy
+> Also included from Cotabby: inline emoji autocomplete (`:rocket:`), `/` inline macros (quick math, conversions, dates), one-key autocorrect, and optional OpenAI-compatible endpoints.
+>
+> Tako Tab installs as its own app (`com.mrvplusone.takotab`) next to an official Cotabby install without sharing settings or permissions. Looking for notarized releases and Homebrew? Use upstream [Cotabby](https://cotabby.app).
 
-Privacy is the whole point, so the default engines keep generation on your Mac:
+## Privacy & Engines
 
-- Apple Intelligence and Open Source generation run on-device.
-- The optional OpenAI-compatible engine sends a bounded request only to the endpoint you configure;
-  that endpoint can be loopback, on your local network, or a public HTTPS service.
-- No analytics, no telemetry, no crash reporting.
-- A normal install never writes what you type to disk. Two opt-in features do, locally: typing
-  history (encrypted, used as writing samples) and Debug recording (the completion log, with
-  prompts and screen captures, under `~/Library/Application Support/Tako Tab`).
-- Apart from a configured endpoint, the network is used only for model downloads, not suggestion
-  generation. Tako Tab has no update checks.
+Everything runs locally by default: no account, no analytics, no telemetry, and no background update checks (Sparkle is compiled out).
 
-## Engines
+| Engine | Runs on | Notes |
+| --- | --- | --- |
+| **Open Source** *(default)* | Your Mac (in-process `llama.cpp`) | Works on macOS 14+. **Gemma 4 E4B** *(recommended, ~5.0 GB)* for best quality; fall back to **Qwen3.5 2B** (~1.6 GB) only if Gemma is too slow on your hardware. Also includes **Qwen3.5 4B** (~3.1 GB), **Qwen3.5 0.8B** (~0.8 GB), or any local `.gguf`. |
+| **Apple Intelligence** | Your Mac (Apple FoundationModels) | Built into macOS 26+ on supported Macs; nothing to download. |
+| **OpenAI-compatible** *(optional)* | Your configured endpoint | Connects to Ollama, a LAN host, or an HTTPS service you choose. Credentials are stored in Keychain. |
 
-Tako Tab generates suggestions in three ways. You choose which in Settings → Engine:
-
-- **Apple Intelligence** — Apple's model, built into macOS 26 or later on supported Macs. Nothing to download.
-- **Open Source** — a small AI model you download that runs entirely on your Mac. Works on any supported Mac (macOS 14+), with or without Apple Intelligence.
-- **OpenAI-compatible** — a completion or chat endpoint you configure, including local Ollama,
-  another LAN host, or a public HTTPS service. Endpoint credentials are stored in Keychain.
-
-If your Mac supports Apple Intelligence, that's the easiest place to start. Otherwise, use the Open Source engine and pick one of the built-in models:
-
-| Model          | Size    | Good for                          |
-| -------------- | ------- | --------------------------------- |
-| Qwen3.5 0.8B | ~0.8 GB | Older or low-memory Macs; fastest |
-| Qwen3.5 2B | ~1.6 GB | Fast, good for most writing (default) |
-| Qwen3.5 4B | ~3.1 GB | Best balance                      |
-| Gemma 4 E4B  | ~5.0 GB | Best quality                      |
-
-Download any of them straight from the menu bar.
+- **Password and secure fields** are always blocked from reading, generation, and insertion.
+- **Nothing you type is written to disk** unless you opt into Typing History (encrypted locally) or Debug recording (local completion log under `~/Library/Application Support/Tako Tab`).
+- **Permissions:** **Accessibility** (required) reads the focused field and inserts accepted text. **Screen Recording** (optional, recommended) enables screen-aware context and pixel-accurate ghost placement; captures are read in memory and discarded unless Debug recording is on.
 
 <details>
-<summary><strong>Advanced:</strong> model files, custom models, and how generation works</summary>
+<summary><strong>Built-in model files & custom GGUFs</strong></summary>
 
 <br />
 
-Under the hood, the Open Source engine runs local GGUF *base* models in-process through [llama.cpp](https://github.com/ggerganov/llama.cpp) (via [CotabbyInference](https://github.com/FuJacob/cotabbyinference)). Instead of prompting an instruction-tuned chat model, Tako Tab treats the model as a pure text continuer and conditions it on your name, writing style, language, and on-screen context.
+The Open Source engine runs local GGUF *base* models via [llama.cpp](https://github.com/ggerganov/llama.cpp) and [CotabbyInference](https://github.com/FuJacob/cotabbyinference) as pure text continuers conditioned on your screen context and writing style.
 
-| Model          | File                             | Size    | Source                                                                       |
-| -------------- | -------------------------------- | ------- | ---------------------------------------------------------------------------- |
-| Qwen3.5 0.8B | `Qwen3.5-0.8B-Base.i1-Q6_K.gguf` | ~0.8 GB | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-0.8B-Base-i1-GGUF) |
-| Qwen3.5 2B | `Qwen3.5-2B-Base.i1-Q6_K.gguf`   | ~1.6 GB | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF)   |
-| Qwen3.5 4B | `Qwen3.5-4B-Base.i1-Q5_K_M.gguf` | ~3.1 GB | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-4B-Base-i1-GGUF)   |
-| Gemma 4 E4B  | `gemma-4-E4B.i1-Q4_K_M.gguf`     | ~5.0 GB | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E4B-i1-GGUF)       |
+| Model | File | Size | Notes | Source |
+| --- | --- | --- | --- | --- |
+| **Gemma 4 E4B** *(recommended)* | `gemma-4-E4B.i1-Q4_K_M.gguf` | ~5.0 GB | Best quality; start here | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E4B-i1-GGUF) |
+| Qwen3.5 2B | `Qwen3.5-2B-Base.i1-Q6_K.gguf` | ~1.6 GB | Fall back here only if Gemma 4 E4B is too slow on your Mac | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF) |
+| Qwen3.5 4B | `Qwen3.5-4B-Base.i1-Q5_K_M.gguf` | ~3.1 GB | Mid-size alternative | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-4B-Base-i1-GGUF) |
+| Qwen3.5 0.8B | `Qwen3.5-0.8B-Base.i1-Q6_K.gguf` | ~0.8 GB | Older or low-memory Macs | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-0.8B-Base-i1-GGUF) |
 
-**Bring your own model.** Any GGUF small enough to run on-device works. Drop a `.gguf` file into the models folder and refresh the model list from the menu bar. Browse the [unsloth GGUF collection](https://huggingface.co/unsloth) for more variants — smaller quants (`Q3_K_M`, `Q4_K_S`) trade quality for size; larger models give better completions at the cost of memory and per-token latency.
-
-For the full suggestion pipeline, see [ARCHITECTURE.md](ARCHITECTURE.md).
+Drop any `.gguf` into the models folder (available from the menu bar Model menu) and rescan to use your own model.
 
 </details>
 
+## Shortcuts
+
+- **`Tab`** -- accept the next underlined word (switchable to whole phrases in Settings -> Acceptance Mode).
+- **`` ` `` (backtick)** -- accept the full visible suggestion.
+- **`Esc`** or keep typing -- dismiss or steer the suggestion.
+
+Every shortcut is rebindable in Settings -> Shortcuts.
+
+---
+
 ## Install
 
-**Compatibility:** macOS 14.0 or later. The Apple Intelligence engine needs macOS 26 or later on a supported Mac; on older systems, use the Open Source engine.
+**Download:** [Tako-Tab.dmg](https://github.com/MrVPlusOne/tako-tab/releases/latest/download/Tako-Tab.dmg) (macOS 14 or later; built for Apple silicon and Intel, tested on Apple silicon).
 
-Tako Tab has no releases; build it from source with Xcode and an Apple Development certificate (a
-free Personal Team works):
+1. Open `Tako-Tab.dmg` and drag **Tako Tab** into **Applications**.
+2. Because Tako Tab isn't notarized by Apple (which requires a paid developer account), macOS blocks the first open: click **Done**, then open **System Settings -> Privacy & Security -> Open Anyway**.
+3. Follow the onboarding prompts to grant **Accessibility** (required) and **Screen Recording** (recommended for screen-aware context), then download **Gemma 4 E4B** (recommended; fall back to **Qwen3.5 2B** only if Gemma feels too slow on your Mac).
+
+The [latest release notes](https://github.com/MrVPlusOne/tako-tab/releases/latest) walk through first launch and permissions in detail.
+
+<details>
+<summary><strong>How it works under the hood</strong></summary>
+
+<br />
+
+- **Screen context:** On-device Vision OCR (Chinese and English) captures the window during typing pauses, excludes the focused input field, groups columns so the text right above the cursor comes last, and passes raw text to the model (upstream's sanitizer and clipboard reader are removed).
+- **Stable window & refills:** Shows a fixed token window (8 tokens by default), streaming each finished word as it decodes (~28 ms median to the first word with Gemma 4 E4B on an M4 Max). Refills continue directly from the model's last token with the prompt frozen, while the KV cache survives retyped words and cancelled reads.
+- **Output hygiene & testing:** A seam guard catches typos and awkward mid-word joins while treating on-screen words as known. Debug recording logs exact prompts, token timings, and post-hoc kept/deleted outcomes into a local replay harness (`scripts/phrase_eval.py`), backed by real-keystroke end-to-end ghost tests and a TLA+ model of the suggestion state machine.
+
+</details>
+
+<details>
+<summary><strong>Build from source & local development</strong></summary>
+
+<br />
+
+Requires Xcode, Command Line Tools, and an Apple Development signing identity (a free Personal Team works). Apple silicon is strongly recommended for local model speed.
 
 ```bash
-git clone https://github.com/MrVPlusOne/cotabby.git tako-tab
+git clone https://github.com/MrVPlusOne/tako-tab.git
 cd tako-tab
 scripts/dev-setup.sh          # writes your signing team to Config/Signing.local.xcconfig
 COTABBY_SIGNING_IDENTITY="Apple Development: you@example.com (XXXXXXXXXX)" \
   scripts/build_and_run.sh verify Release
 ```
 
-The script builds the **Tako Tab** scheme, signs it with your certificate so permissions survive
-rebuilds, and installs it as `~/Library/Application Support/Tako Tab/Development/Tako Tab.app`. Every
-checkout installs to that same path, because macOS asks again for screen-capture approval for each
-new app location; run builds from there rather than copying the app elsewhere.
+This builds the **Tako Tab** scheme, signs it with your certificate so macOS permissions survive rebuilds, and installs it as `~/Library/Application Support/Tako Tab/Development/Tako Tab.app`. Every checkout installs to that same path so macOS does not re-prompt for screen-capture approval.
 
-## Using Tako Tab
-
-Start typing in almost any text field. When a gray suggestion appears:
-
-- **`Tab`** — accept the next word. (Prefer whole phrases? Switch this in Settings → Acceptance Mode.)
-- **`` ` `` (backtick)** — accept the entire suggestion at once.
-- **`Esc`**, or just keep typing — dismiss it.
-
-Every shortcut is rebindable under Settings → Shortcuts.
-
-## Permissions
-
-Tako Tab works inside other apps, so macOS asks for a few permissions. Each one maps to a specific feature, and Tako Tab walks you through them on first launch:
-
-- **Accessibility** — read the text and cursor position in the field you're typing in, notice your typing so it knows when to suggest, detect the accept keys, and insert what you accept.
-- **Screen Recording** *(optional, but it is what makes Tako Tab screen-aware)* — capture the window around your cursor for screen context, and to match the ghost text's font, size, and position to the app's own text where the app doesn't report them. Leave it off and everything else still works.
-
-Tako Tab blocks generation, presentation, and insertion in password and other secure fields.
-
-## Local Development
-
-Requires Xcode and Command Line Tools. Apple Silicon is strongly recommended for local model performance. For setup, build, test, and contribution workflow details, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+To open the pinned dependency workspace in Xcode:
 
 ```bash
-git clone https://github.com/MrVPlusOne/cotabby.git tako-tab
-cd tako-tab
 scripts/prepare_cotabby_workspace.sh
 open build/cotabby-dependencies/Cotabby.xcworkspace
 ```
 
-Use the **Tako Tab** scheme for local work. The workspace pins every package, including
-CotabbyInference, to the exact revisions CI and releases build; preparation is automatic there.
+Use the **Tako Tab** scheme for local app runs (`Cotabby` is kept as the unit-test host and CI compile target). See [ARCHITECTURE.md](ARCHITECTURE.md) for the suggestion pipeline and [CONTRIBUTING.md](CONTRIBUTING.md) for build and test details. General improvements not specific to this fork belong upstream in [Cotabby](https://github.com/FuJacob/cotabby).
 
-If you want to understand the runtime and suggestion pipeline before contributing, read [ARCHITECTURE.md](ARCHITECTURE.md).
+</details>
 
-## Contributing
+## Credits & License
 
-Changes that are not specific to this fork belong upstream in [Cotabby](https://github.com/FuJacob/cotabby). See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, build, and PR guidelines, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations. For a tour of the runtime and suggestion pipeline, read [ARCHITECTURE.md](ARCHITECTURE.md).
+Tako Tab is maintained by [@MrVPlusOne](https://github.com/MrVPlusOne) as a fork of [Cotabby](https://github.com/FuJacob/cotabby), originally created by [@FuJacob](https://github.com/FuJacob) and maintained with [@akramj13](https://github.com/akramj13) (previously [@jam-cai](https://github.com/jam-cai)).
 
-## Acknowledgments
+Built on [llama.cpp](https://github.com/ggerganov/llama.cpp), [CotabbyInference](https://github.com/FuJacob/cotabbyinference), [LaunchAtLogin](https://github.com/sindresorhus/LaunchAtLogin-Modern), [swift-log](https://github.com/apple/swift-log), Apple's FoundationModels/Vision/Accessibility frameworks, [GitHub gemoji](https://github.com/github/gemoji), and [SymSpell](https://github.com/wolfgarbe/SymSpell) (MIT; frequency dictionaries from Google Ngrams CC BY 3.0 and SCOWL/Hunspell).
 
-- [llama.cpp](https://github.com/ggerganov/llama.cpp), [CotabbyInference](https://github.com/FuJacob/cotabbyinference), [Sparkle](https://github.com/sparkle-project/Sparkle), and [swift-log](https://github.com/apple/swift-log) for runtime, updates, and logging.
-- [LaunchAtLogin](https://github.com/sindresorhus/LaunchAtLogin-Modern) for macOS login-item integration.
-- Apple's FoundationModels, Accessibility, SwiftUI, and AppKit for on-device generation and macOS integration.
-- [GitHub gemoji](https://github.com/github/gemoji) and Hugging Face for the emoji data and downloadable models.
-- [SymSpell](https://github.com/wolfgarbe/SymSpell) by Wolf Garbe (MIT) for multilingual autocorrect; frequency dictionaries derive from [Google Ngrams](https://books.google.com/ngrams) (CC BY 3.0) and licensed SCOWL/Hunspell word lists.
-- Everyone who filed issues, tested prereleases, and sent pull requests.
-
-## Created by
-
-Tako Tab is maintained by <a href="https://github.com/MrVPlusOne">@MrVPlusOne</a>.
-
-Cotabby was originally created by <a href="https://github.com/FuJacob">@FuJacob</a>.
-
-Cotabby's active maintainers:
-- <a href="https://github.com/FuJacob">@FuJacob</a>
-- <a href="https://github.com/akramj13">@akramj13</a>
-
-Cotabby's previous maintainers:
-- <a href="https://github.com/jam-cai">@jam-cai</a>
-
-
-## License
-
-Tako Tab, like Cotabby, is licensed under the [GNU Affero General Public License v3.0](LICENSE). You can use, study, modify, and redistribute the app, but if you distribute a modified version or make one available to users over a network, you must provide the corresponding source code under the same license.
-
-Third-party dependencies, emoji data, and downloadable model weights keep their own licenses and usage terms. Bundled third-party notices (SymSpell and the autocorrect frequency dictionary) are reproduced in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Licensed under the [GNU Affero General Public License v3.0](LICENSE). Third-party notices are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
