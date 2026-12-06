@@ -410,6 +410,17 @@ is a regression even when its own log counters improve.
 Run targeted tests for changed pure logic when available. If validation fails, report the exact
 failure and distinguish a successful build-for-testing step from actual test execution.
 
+The suite runs on a Mac someone is using. Tests that need real AppKit fields read over
+Accessibility (`FocusSnapshotResolverLiveTests`, `AXHelperTests`, `AXTextGeometryResolverTests`)
+host them in `TestHostWindow`: ordered in, so Accessibility sees them, but transparent and
+click-through, so nothing appears on screen. Any new test that needs a real window uses it too.
+They also skip before opening anything unless the test host is trusted for Accessibility
+(`TestHostWindow.requireTrustedHost`); a host built in DerivedData usually is not, so to run them on
+purpose, when the focus or Accessibility code changes, grant that `Cotabby.app` Accessibility first.
+The two caret-geometry tests that read the system-wide focused element bring the test host to the
+front and take the keyboard, so they run only with `TEST_RUNNER_COTABBY_LIVE_FOCUS_TESTS=1`; ask
+whoever uses the Mac first.
+
 ## Git And Worktree Safety
 
 - The worktree may already contain user edits. Never revert unrelated changes.

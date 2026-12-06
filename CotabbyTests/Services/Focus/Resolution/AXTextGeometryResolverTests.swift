@@ -18,13 +18,8 @@ final class AXTextGeometryResolverTests: XCTestCase {
         let field = NSTextField(string: text)
         field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
 
-        // Host in an off-screen window so AX queries work.
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 100),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false
-        )
+        // Host in a real but invisible window so AX queries work (see `TestHostWindow`).
+        let window = TestHostWindow.make(contentRect: NSRect(x: 0, y: 0, width: 400, height: 100))
         window.contentView?.addSubview(field)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(field)
@@ -35,6 +30,7 @@ final class AXTextGeometryResolverTests: XCTestCase {
     // MARK: - Branch 1: Optimistic BoundsForRange
 
     func test_resolveCaretRect_returnsRealGeometry_forNativeTextField() throws {
+        try TestHostWindow.requireSystemFocusOptIn()
         let (field, window) = makeTextField(text: "Hello world")
         defer { window.orderOut(nil) }
 
@@ -72,6 +68,7 @@ final class AXTextGeometryResolverTests: XCTestCase {
     // MARK: - Fallback chain: non-nil result even at position 0
 
     func test_resolveCaretRect_returnsResult_atCaretPositionZero() throws {
+        try TestHostWindow.requireSystemFocusOptIn()
         let (field, window) = makeTextField(text: "Test")
         defer { window.orderOut(nil) }
 

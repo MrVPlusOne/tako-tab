@@ -23,16 +23,12 @@ final class AXHelperTests: XCTestCase {
         if let element = Self.fieldElement {
             return element
         }
+        try TestHostWindow.requireTrustedHost()
 
         if Self.window == nil {
-            let window = NSWindow(
-                contentRect: NSRect(x: 120, y: 120, width: 420, height: 200),
-                styleMask: [.titled],
-                backing: .buffered,
-                defer: false
+            let window = TestHostWindow.make(
+                contentRect: NSRect(x: 120, y: 120, width: 420, height: 200), title: "Tako Tab AXHelper test host"
             )
-            window.isReleasedWhenClosed = false
-            window.title = "Cotabby AXHelper test host"
             let textView = NSTextView(frame: NSRect(x: 10, y: 10, width: 400, height: 180))
             textView.string = "The quick brown fox jumps over the lazy dog"
             textView.font = NSFont(name: "Helvetica", size: 13) ?? NSFont.systemFont(ofSize: 13)

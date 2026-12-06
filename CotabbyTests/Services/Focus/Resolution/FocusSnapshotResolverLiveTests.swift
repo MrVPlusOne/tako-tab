@@ -21,16 +21,12 @@ final class FocusSnapshotResolverLiveTests: XCTestCase {
         if let text = Self.textElement, let secure = Self.secureElement {
             return (text, secure)
         }
+        try TestHostWindow.requireTrustedHost()
 
         if Self.window == nil {
-            let window = NSWindow(
-                contentRect: NSRect(x: 160, y: 160, width: 460, height: 240),
-                styleMask: [.titled],
-                backing: .buffered,
-                defer: false
+            let window = TestHostWindow.make(
+                contentRect: NSRect(x: 160, y: 160, width: 460, height: 240), title: "Tako Tab resolver test host"
             )
-            window.isReleasedWhenClosed = false
-            window.title = "Cotabby resolver test host"
             let textView = NSTextView(frame: NSRect(x: 10, y: 60, width: 440, height: 170))
             textView.string = Self.bodyText
             textView.font = NSFont(name: "Helvetica", size: 13) ?? NSFont.systemFont(ofSize: 13)
@@ -227,13 +223,8 @@ final class FocusSnapshotResolverCredentialLiveTests: XCTestCase {
         searchField: Bool = false,
         textField: NSTextField? = nil
     ) throws -> AXUIElement {
-        let window = NSWindow(
-            contentRect: NSRect(x: 220, y: 220, width: 360, height: 80),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false
-        )
-        window.isReleasedWhenClosed = false
+        try TestHostWindow.requireTrustedHost()
+        let window = TestHostWindow.make(contentRect: NSRect(x: 220, y: 220, width: 360, height: 80))
         let frame = NSRect(x: 10, y: 28, width: 300, height: 24)
         let field = textField ?? (searchField ? NSSearchField(frame: frame) : NSTextField(frame: frame))
         field.frame = frame
