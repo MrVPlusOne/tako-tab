@@ -599,6 +599,7 @@ def run(args):
             "COTABBY_PHRASE_EVAL": "1", "COTABBY_PHRASE_MODE": args.mode, "COTABBY_PHRASE_CONTEXT": args.context,
             "COTABBY_PHRASE_OUTPUT": str(output), "COTABBY_PHRASE_LABEL": args.label,
             "COTABBY_PHRASE_WORKERS": str(workers),
+            "COTABBY_PHRASE_ENGINE": getattr(args, "engine", "llama"),
             "COTABBY_PHRASE_PROMPT_VARIANT": getattr(args, "prompt_variant", "production"),
             "COTABBY_PHRASE_PROFILE": getattr(args, "profile", "plain"),
             "COTABBY_PHRASE_SPLIT": args.split, "COTABBY_PHRASE_SPLIT_SEED": str(args.split_seed),
@@ -809,6 +810,8 @@ def main():
         command.add_argument("--context", choices=("none", "screen", "paired"), default="paired")
         command.add_argument("--screen-chars", type=int,
                              help="Replay with each screen text cut to its last N characters, nearest the field")
+        command.add_argument("--engine", choices=("llama", "apple"), default="llama",
+                             help="apple replays the checkpoints through Apple Intelligence (macOS 26; use --workers 1)")
         command.add_argument("--workers", type=int, choices=(1, 2, 3), default=3,
                              help="Independent inference workers (default: 3); use 1 for uncontended latency")
         command.add_argument("--per-category", type=int, help="N scenarios per selected category; corpus order for all, hash order within a split")

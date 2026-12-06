@@ -49,7 +49,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         }
         let configuration = options.configuration
         let settings = CotabbyTestFixtures.settingsSnapshot(
-            selectedEngine: .llamaOpenSource, suggestionTokenLimit: options.tokenLimit,
+            selectedEngine: options.engine, suggestionTokenLimit: options.tokenLimit,
             isSurfaceContextEnabled: options.promptVariant != "content-only",
             userName: options.profile == "personalized" && options.promptVariant != "content-only" ? "Alex" : "",
             responseLanguages: options.profile == "personalized" && options.promptVariant != "content-only" ? ["English"] : [],
@@ -59,6 +59,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
             child -> (String, String)? in
             child.label.map { ($0, String(describing: child.value)) }
         })
+        configurationRecord["engine"] = options.engine.rawValue
         configurationRecord["promptVariant"] = options.promptVariant
         configurationRecord["profile"] = options.profile
         configurationRecord["tokenLimit"] = String(options.tokenLimit)
@@ -101,7 +102,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
             for (workerIndex, indices) in shards.enumerated() {
                 let manager = managers[workerIndex]
                 group.addTask { @MainActor in
-                    let engine = LlamaSuggestionEngine(runtimeManager: manager)
+                    let engine = try Self.makeEngine(options.engine, manager: manager)
                     let spellChecker = CurrentWordSpellChecker()
                     for index in indices {
                         try Task.checkCancellation()
@@ -229,7 +230,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
 
     private func observe(
         _ checkpoint: PhrasePredictionScorer.Checkpoint, scenario: PhrasePredictionCorpus.ScreenScenario,
-        condition: PhrasePredictionScorer.ContextCondition, engine: LlamaSuggestionEngine,
+        condition: PhrasePredictionScorer.ContextCondition, engine: any SuggestionGenerating,
         spellChecker: CurrentWordSpellChecker, settings: SuggestionSettingsSnapshot,
         configuration: SuggestionConfiguration, promptVariant: String,
         history: ReplayHistory.Provider? = nil
@@ -310,6 +311,18 @@ final class PhrasePredictionEvalTests: XCTestCase {
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    /// The local model by default; `COTABBY_PHRASE_ENGINE=apple` replays the same checkpoints
+    /// through Apple Intelligence instead, to compare it with the local models on the same cases.
+    private static func makeEngine(_ kind: SuggestionEngineKind, manager: LlamaRuntimeManager) throws -> any SuggestionGenerating {
+        guard kind == .appleIntelligence else { return LlamaSuggestionEngine(runtimeManager: manager) }
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            return FoundationModelSuggestionEngine(availabilityService: FoundationModelAvailabilityService())
+        }
+        #endif
+        throw Options.invalid("Apple Intelligence needs macOS 26")
+    }
+
     /// Test-host configuration is a short-lived value, separate from the app's saved settings.
     /// Invalid filters fail loudly instead of silently reporting an empty or different suite.
     @MainActor
@@ -328,6 +341,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         let splitSeed: UInt32
         let screenPerCategory: Int
         let configuration: SuggestionConfiguration
+        let engine: SuggestionEngineKind
         let workers: Int
         let output: URL
         let label: String
@@ -356,6 +370,12 @@ final class PhrasePredictionEvalTests: XCTestCase {
                 throw Self.invalid("Workers must be 1, 2, or 3")
             }
             self.workers = workers
+            switch environment["COTABBY_PHRASE_ENGINE"] ?? "llama" {
+            case "llama": engine = .llamaOpenSource
+            // The system model serves one request at a time, so parallel workers would only queue.
+            case "apple" where workers == 1: engine = .appleIntelligence
+            default: throw Self.invalid("Engine must be llama, or apple with one worker")
+            }
             split = environment["COTABBY_PHRASE_SPLIT"] ?? "all"
             guard ["all", "screen", "heldout"].contains(split) else {
                 throw Self.invalid("Split must be all, screen, or heldout")

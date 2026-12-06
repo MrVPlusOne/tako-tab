@@ -123,6 +123,15 @@ struct MenuBarView: View {
         }
     }
 
+    private var blockingDownload: BlockingModelDownload? {
+        BlockingModelDownload.current(
+            engine: suggestionSettings.selectedEngine,
+            runtimeState: runtimeModel.state,
+            selectedModelFilename: runtimeModel.selectedModelFilename,
+            downloads: modelDownloadManager.catalogDownloads
+        )
+    }
+
     // MARK: - Quick controls
 
     /// Session-level preferences that users reach for mid-work: where Cotabby runs, what it reads,
@@ -130,6 +139,15 @@ struct MenuBarView: View {
     @ViewBuilder
     private var controlsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let download = blockingDownload {
+                MenuBarModelDownloadCard(
+                    download: download,
+                    onResume: { modelDownloadManager.download(download.model) }
+                )
+
+                Divider()
+            }
+
             activationSection
 
             Divider()

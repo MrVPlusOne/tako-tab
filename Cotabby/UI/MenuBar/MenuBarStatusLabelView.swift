@@ -13,6 +13,9 @@ struct MenuBarStatusLabelView: View {
     /// The app the user is working in. The label is drawn as a static image, so it can only follow
     /// observed objects; state fed by `onReceive` never reaches it.
     @ObservedObject var externalApplication: ExternalApplicationModel
+    /// Observed so the icon shows while suggestions wait on a model download.
+    @ObservedObject var runtimeModel: RuntimeBootstrapModel
+    @ObservedObject var modelDownloadManager: ModelDownloadManager
 
     var body: some View {
         // One image per state, all on the same canvas, so the status item never changes width
@@ -26,7 +29,7 @@ struct MenuBarStatusLabelView: View {
     }
 
     private enum Status {
-        case suggesting, offInApp, paused, disabled
+        case suggesting, offInApp, paused, disabled, downloadingModel
 
         /// Tako over the Tab key; the key's symbol tells the state.
         var iconName: String {
@@ -34,6 +37,7 @@ struct MenuBarStatusLabelView: View {
             case .suggesting: "MenuBarCatIcon"
             case .offInApp: "MenuBarCatIconOffInApp"
             case .paused, .disabled: "MenuBarCatIconPaused"
+            case .downloadingModel: "MenuBarCatIconDownloading"
             }
         }
 
@@ -44,15 +48,27 @@ struct MenuBarStatusLabelView: View {
             case .offInApp: "Tako Tab off in this app"
             case .paused: "Tako Tab paused"
             case .disabled: "Tako Tab disabled"
+            case .downloadingModel: "Tako Tab waiting for its model to download"
             }
         }
     }
 
     /// Global disable wins over a temporary pause because it remains in effect after the pause ends.
+    /// A pending model download comes next: until it finishes nothing suggests in any app.
     private var status: Status {
         if !suggestionSettings.isGloballyEnabled { return .disabled }
         if suggestionSettings.isTemporarilyPaused { return .paused }
+        if blockingDownload != nil { return .downloadingModel }
         return isOffInCurrentApplication ? .offInApp : .suggesting
+    }
+
+    private var blockingDownload: BlockingModelDownload? {
+        BlockingModelDownload.current(
+            engine: suggestionSettings.selectedEngine,
+            runtimeState: runtimeModel.state,
+            selectedModelFilename: runtimeModel.selectedModelFilename,
+            downloads: modelDownloadManager.catalogDownloads
+        )
     }
 
     /// Off by the same rules the menu's "Suggest in" switch shows: the app is on the disabled list,

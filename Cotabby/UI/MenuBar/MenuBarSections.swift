@@ -45,6 +45,81 @@ struct MenuBarUsageStats: Equatable {
     }
 }
 
+/// The model download suggestions are waiting on: which model, its progress, and that nothing is
+/// suggested until it finishes. Paused and failed transfers get the button that restarts them.
+struct MenuBarModelDownloadCard: View {
+    let download: BlockingModelDownload
+    let onResume: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: isFailed ? "exclamationmark.triangle.fill" : "arrow.down.circle.fill")
+                    .foregroundStyle(isFailed ? Color.orange : Color.blue)
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if let actionTitle {
+                    Button(actionTitle, action: onResume)
+                        .font(.caption)
+                        .buttonStyle(.borderless)
+                }
+            }
+            // A failed transfer has no progress to show; the bar would only animate as if working.
+            if !isFailed {
+                ModelDownloadProgressBar(state: download.state)
+            }
+            Text(detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var isFailed: Bool {
+        if case .failed = download.state { return true }
+        return false
+    }
+
+    private var title: String {
+        switch download.state {
+        case .failed: "\(download.model.displayName) download failed"
+        case .paused: "\(download.model.displayName) download paused"
+        default: "Downloading \(download.model.displayName)"
+        }
+    }
+
+    private var actionTitle: String? {
+        switch download.state {
+        case .failed: "Retry"
+        case .paused: "Resume"
+        default: nil
+        }
+    }
+
+    /// The transfer's numbers, then what they mean: Tako Tab suggests nothing until the model is there.
+    private var detail: String {
+        var parts: [String] = []
+        switch download.state {
+        case .downloading(let progress, let speed, let eta):
+            parts = [progress.map(Self.percent), speed, eta.map { "ETA \($0)" }].compactMap { $0 }
+        case .paused(let progress):
+            parts = [progress.map(Self.percent)].compactMap { $0 }
+        case .failed(let message):
+            parts = [message]
+        case .idle, .downloaded:
+            break
+        }
+        parts.append("Suggestions start once the model has downloaded.")
+        return parts.joined(separator: " · ")
+    }
+
+    private static func percent(_ fraction: Double) -> String {
+        "\(Int((fraction * 100).rounded()))%"
+    }
+}
+
 /// A single permission row with a checkmark/x indicator and an inline "Grant" button.
 ///
 /// The row measures the Grant button in screen coordinates so callers can anchor AppKit overlays

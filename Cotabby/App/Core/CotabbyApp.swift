@@ -40,7 +40,9 @@ struct CotabbyApp: App {
         } label: {
             MenuBarStatusLabelView(
                 suggestionSettings: appDelegate.suggestionSettings,
-                externalApplication: appDelegate.focusModel.externalApplication
+                externalApplication: appDelegate.focusModel.externalApplication,
+                runtimeModel: appDelegate.runtimeModel,
+                modelDownloadManager: appDelegate.modelDownloadManager
             )
         }
         .menuBarExtraStyle(.window)
