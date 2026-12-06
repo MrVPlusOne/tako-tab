@@ -1,8 +1,9 @@
 import XCTest
 @testable import Cotabby
 
-/// Tests for the lifetime suggestion-quality counters: accumulation, the acceptance rate, the
-/// suppression-recovery reclassification, and durable persistence under a stable defaults key.
+/// Tests for the lifetime suggestion-quality counters: accumulation, keystrokes saved and the Tab
+/// kept rate, the suppression-recovery reclassification, and durable persistence under a stable
+/// defaults key.
 @MainActor
 final class SuggestionQualityMetricsStoreTests: XCTestCase {
     /// Persisted-blob key, mirrored from the production constant so a silent rename fails here.
@@ -15,14 +16,12 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         store.recordGenerated()
         store.recordGenerated()
         store.recordShown()
-        store.recordAcceptedSuggestion()
         store.recordSuppressed(reason: "lowConfidence")
         store.recordSuppressed(reason: "lowConfidence")
         store.recordSuppressed(reason: "seamMisspelling")
 
         XCTAssertEqual(store.counters.generated, 2)
         XCTAssertEqual(store.counters.shown, 1)
-        XCTAssertEqual(store.counters.acceptedSuggestions, 1)
         XCTAssertEqual(store.counters.suppressedByReason, ["lowConfidence": 2, "seamMisspelling": 1])
         XCTAssertEqual(store.counters.suppressedTotal, 3)
         XCTAssertNotNil(store.counters.firstRecordedAt)
@@ -38,42 +37,46 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         XCTAssertEqual(store.counters.firstRecordedAt, first)
     }
 
-    func testAcceptanceRate() {
+    /// Keystrokes saved are the kept characters Tab inserted minus its presses, and their share
+    /// is taken of what typing everything would have taken: the keys pressed plus the ones saved.
+    func testKeystrokesSavedAndTheirShare() throws {
         let store = SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make())
-        XCTAssertNil(store.counters.acceptanceRate, "no rate without shown suggestions")
-        for _ in 0..<4 {
-            store.recordShown()
-        }
-        store.recordAcceptedSuggestion()
-        XCTAssertEqual(store.counters.acceptanceRate ?? 0, 0.25, accuracy: 0.0001)
+        XCTAssertNil(store.counters.savedShare)
+        XCTAssertNil(store.counters.tabKeptRate)
+        for _ in 0..<80 { store.recordKeystroke() }
+        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 3, keptTabPresses: 2, keptCharacters: 23))
+        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 0, keptTabPresses: 0, keptCharacters: 0))
+
+        XCTAssertEqual(store.counters.keystrokesSaved, 20)
+        XCTAssertEqual(try XCTUnwrap(store.counters.savedShare), 20.0 / 100.0, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(store.counters.tabKeptRate), 2.0 / 3.0, accuracy: 0.0001)
     }
 
-    /// The menu's recent kept rate covers the last `recentWindow` judged suggestions.
-    func testRecentKeptRateCoversTheLastJudgedSuggestions() throws {
-        let store = SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make())
-        XCTAssertNil(store.counters.recentKeptRate)
-        store.recordTabbedWords(3, kept: 1)
-        store.recordTabbedWords(1, kept: 1)
-        XCTAssertEqual(try XCTUnwrap(store.counters.recentKeptRate), 0.5, accuracy: 0.0001)
-
-        for _ in 0..<SuggestionQualityMetricsStore.Counters.recentWindow { store.recordTabbedWords(1, kept: 0) }
-        XCTAssertEqual(store.counters.recentJudgments.count, SuggestionQualityMetricsStore.Counters.recentWindow)
-        XCTAssertEqual(store.counters.recentKeptRate, 0)
-        XCTAssertEqual(store.counters.tabbedWordsKept, 2, "the lifetime count keeps everything")
+    /// Keystrokes are saved in batches rather than at every key, and any other change saves them.
+    func testKeystrokesAreSavedInBatches() throws {
+        let defaults = IsolatedUserDefaults.make()
+        let store = SuggestionQualityMetricsStore(userDefaults: defaults)
+        func saved() -> Int {
+            SuggestionQualityMetricsStore(userDefaults: defaults).counters.keystrokesPressed
+        }
+        for _ in 0..<19 { store.recordKeystroke() }
+        XCTAssertEqual(saved(), 0)
+        store.recordKeystroke()
+        XCTAssertEqual(saved(), 20)
+        store.recordKeystroke()
+        store.recordShown()
+        XCTAssertEqual(saved(), 21)
     }
 
     /// The menu's one line of numbers.
     func testMenuBarUsageLine() {
         var counters = SuggestionQualityMetricsStore.Counters()
-        XCTAssertEqual(MenuBarUsageStats(acceptedWords: 0, counters: counters).line, "No words accepted yet")
-        XCTAssertEqual(MenuBarUsageStats(acceptedWords: 12, counters: counters).line, "12 words accepted")
-        counters.tabbedWordsJudged = 50
-        counters.tabbedWordsKept = 41
-        counters.recentJudgments = [.init(tabbed: 4, kept: 3)]
-        XCTAssertEqual(
-            MenuBarUsageStats(acceptedWords: 1204, counters: counters).line,
-            "\(1204.formatted()) words accepted · 82% kept · last 1: 75%"
-        )
+        XCTAssertEqual(MenuBarUsageStats(counters: counters).line, "No Tab presses judged yet")
+        counters.keystrokesPressed = 3_800
+        counters.tabPressesJudged = 400
+        counters.tabPressesKept = 300
+        counters.keptTabCharacters = 1_600
+        XCTAssertEqual(MenuBarUsageStats(counters: counters).line, "\(1_200.formatted()) keystrokes saved (24%) · 75% of Tabs kept")
     }
 
     // MARK: - Suppression recovery
@@ -131,20 +134,15 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         XCTAssertEqual(SuggestionQualityMetricsStore(userDefaults: defaults).counters, SuggestionQualityMetricsStore.Counters())
     }
 
-    /// Counters saved before the kept-word fields existed still load, and words taken with Tab
-    /// add up into a kept share.
-    func testKeptWordsAddUpAndOlderSavedCountersStillLoad() throws {
+    /// Counters saved before the keystroke fields existed still load, their retired fields ignored.
+    func testOlderSavedCountersStillLoad() {
         let defaults = IsolatedUserDefaults.make()
-        defaults.set(Data(#"{"generated":3,"shown":2,"acceptedSuggestions":1,"suppressedByReason":{}}"#.utf8), forKey: Self.countersKey)
+        defaults.set(Data(#"{"generated":3,"shown":2,"acceptedSuggestions":1,"tabbedWordsJudged":4,"suppressedByReason":{}}"#.utf8),
+                     forKey: Self.countersKey)
         let store = SuggestionQualityMetricsStore(userDefaults: defaults)
+        XCTAssertEqual(store.counters.generated, 3)
         XCTAssertEqual(store.counters.shown, 2)
-        XCTAssertNil(store.counters.keptRate)
-
-        store.recordTabbedWords(3, kept: 2)
-        store.recordTabbedWords(1, kept: 1)
-        XCTAssertEqual(store.counters.tabbedWordsJudged, 4)
-        XCTAssertEqual(store.counters.tabbedWordsKept, 3)
-        XCTAssertEqual(try XCTUnwrap(store.counters.keptRate), 0.75, accuracy: 0.0001)
+        XCTAssertEqual(store.counters.keystrokesPressed, 0)
     }
 
     func testResetClearsEverything() {

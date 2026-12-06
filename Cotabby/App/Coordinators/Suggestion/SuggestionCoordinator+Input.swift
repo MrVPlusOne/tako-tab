@@ -328,6 +328,7 @@ extension SuggestionCoordinator {
     /// rhythm, and a dismissed suggestion's words.
     private func noteInput(_ event: CapturedInputEvent) {
         noteTextInTransit(for: event)
+        if Self.isTypingKeystroke(event) { qualityMetricsStore.recordKeystroke() }
         guard let raw = focusModel.snapshot.context else { return }
         if event.kind == .textMutation {
             let context = interactionState.materializeContext(from: raw)
@@ -339,6 +340,20 @@ extension SuggestionCoordinator {
             dismissalMemory.record(identityKey: context.suggestionSessionIdentityKey,
                                    precedingText: context.precedingText, trailingText: context.trailingText,
                                    completion: session.remainingText, at: ProcessInfo.processInfo.systemUptime)
+        }
+    }
+
+    /// Whether `event` is a key typing the text takes, for the keystrokes-saved counters: a
+    /// character, Backspace or Delete (all text mutations), or Return. Shortcuts, navigation,
+    /// Escape and accept keys are not (an accept that inserts text counts itself).
+    nonisolated static func isTypingKeystroke(_ event: CapturedInputEvent) -> Bool {
+        switch event.kind {
+        case .textMutation:
+            return true
+        case .dismissal:
+            return [InputMethodComposition.returnKeyCode, InputMethodComposition.keypadEnterKeyCode].contains(event.keyCode)
+        default:
+            return false
         }
     }
 

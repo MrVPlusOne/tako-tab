@@ -2,79 +2,71 @@ import Combine
 import Foundation
 
 /// Local, always-on counters that answer "is suggestion quality improving for real use": how many
-/// completions were generated, how many were shown, why the withheld ones were withheld, and how
-/// many shown suggestions the user actually accepted.
+/// completions were generated and shown, why the withheld ones were withheld, and how much typing
+/// Tab saved.
 ///
-/// Latency tracking (`PerformanceMetricsStore`) stays opt-in because it records per-request rows;
-/// these are lifetime counters with zero content, so they run unconditionally and survive restarts.
-/// Acceptance rate (accepted / shown) is the closest thing to ground truth the app can measure on
-/// device, and the suppression histogram tells the difference between "the model produced nothing"
-/// and "a specific guard fired", which otherwise only exists scattered through debug-only JSONL.
+/// The main measure is keystrokes saved (`TabKeystrokeSavings`): characters Tab inserted that the
+/// user kept, minus one keystroke per Tab press, judged after the fact against the text they kept.
+/// Counting accepted suggestions or words instead (as before Dec 5, 2026) gave a Tab that finishes
+/// a word's last letters the same credit as one that inserts a long word. Latency tracking
+/// (`PerformanceMetricsStore`) stays opt-in because it records per-request rows; these are lifetime
+/// counters with zero content, so they run unconditionally and survive restarts.
 @MainActor
 final class SuggestionQualityMetricsStore: ObservableObject {
     struct Counters: Codable, Equatable {
         var generated = 0
         var shown = 0
-        /// Sessions the user accepted at least once. Counted per suggestion, not per Tab press,
-        /// so word-by-word acceptance of one suggestion is one acceptance.
-        var acceptedSuggestions = 0
-        /// Words taken with Tab whose fate is known (the completion log saw the text the user kept
-        /// after them), and how many of those the user kept rather than deleting or rewriting.
-        /// Only suggestions the completion log records count.
-        var tabbedWordsJudged = 0
-        var tabbedWordsKept = 0
-        /// The same, per suggestion, for the last `recentWindow` judged suggestions, oldest first:
-        /// the menu bar's recent kept rate.
-        var recentJudgments: [TabbedWordsJudgment] = []
+        /// Keys pressed in fields where suggestions are on, that typing the text takes: characters,
+        /// Backspace and Delete, Return, and Tab presses that accepted text (typo corrections and
+        /// input-method composition aside). Shortcuts and navigation do not count.
+        var keystrokesPressed = 0
+        /// Tab presses whose suggestion has been judged against the text the user kept, how many
+        /// of those the user kept, and the characters they inserted that were kept.
+        var tabPressesJudged = 0
+        var tabPressesKept = 0
+        var keptTabCharacters = 0
         /// Keyed by `CompletionSuppressionReason` raw values plus coordinator-level reasons
         /// (the seam guard verdicts). String-keyed so new reasons never need a schema migration.
         var suppressedByReason: [String: Int] = [:]
         var firstRecordedAt: Date?
 
-        static let recentWindow = 500
-
         init() {}
 
         /// Tolerates counters saved before a field existed: a missing field starts at its default
-        /// instead of failing the whole decode and resetting every counter.
+        /// instead of failing the whole decode and resetting every counter. Retired fields (the
+        /// accepted-suggestion and Tabbed-word counts) are ignored.
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             generated = try container.decodeIfPresent(Int.self, forKey: .generated) ?? 0
             shown = try container.decodeIfPresent(Int.self, forKey: .shown) ?? 0
-            acceptedSuggestions = try container.decodeIfPresent(Int.self, forKey: .acceptedSuggestions) ?? 0
-            tabbedWordsJudged = try container.decodeIfPresent(Int.self, forKey: .tabbedWordsJudged) ?? 0
-            tabbedWordsKept = try container.decodeIfPresent(Int.self, forKey: .tabbedWordsKept) ?? 0
+            keystrokesPressed = try container.decodeIfPresent(Int.self, forKey: .keystrokesPressed) ?? 0
+            tabPressesJudged = try container.decodeIfPresent(Int.self, forKey: .tabPressesJudged) ?? 0
+            tabPressesKept = try container.decodeIfPresent(Int.self, forKey: .tabPressesKept) ?? 0
+            keptTabCharacters = try container.decodeIfPresent(Int.self, forKey: .keptTabCharacters) ?? 0
             suppressedByReason = try container.decodeIfPresent([String: Int].self, forKey: .suppressedByReason) ?? [:]
             firstRecordedAt = try container.decodeIfPresent(Date.self, forKey: .firstRecordedAt)
-            recentJudgments = try container.decodeIfPresent([TabbedWordsJudgment].self, forKey: .recentJudgments) ?? []
         }
 
         var suppressedTotal: Int { suppressedByReason.values.reduce(0, +) }
 
-        var acceptanceRate: Double? {
-            guard shown > 0 else { return nil }
-            return Double(acceptedSuggestions) / Double(shown)
+        /// Keystrokes the judged Tab presses saved: kept characters minus the presses.
+        var keystrokesSaved: Int { keptTabCharacters - tabPressesJudged }
+
+        /// The share of keystrokes Tab saved: saved over what typing everything would have taken
+        /// (the keys pressed plus the ones saved). Nil before any key was counted.
+        var savedShare: Double? {
+            let withoutTab = keystrokesPressed + keystrokesSaved
+            guard keystrokesPressed > 0, withoutTab > 0 else { return nil }
+            return Double(keystrokesSaved) / Double(withoutTab)
         }
 
-        /// The share of words taken with Tab that the user kept.
-        var keptRate: Double? {
-            guard tabbedWordsJudged > 0 else { return nil }
-            return Double(tabbedWordsKept) / Double(tabbedWordsJudged)
+        /// The secondary rate: of the judged Tab presses, the share whose text (apart from trailing
+        /// spaces) the user kept. A Tab that finishes a word counts the same as one that inserts a
+        /// long word, so this says how often a Tab was right, not how much it saved.
+        var tabKeptRate: Double? {
+            guard tabPressesJudged > 0 else { return nil }
+            return Double(tabPressesKept) / Double(tabPressesJudged)
         }
-
-        /// The kept rate over `recentJudgments` (fewer suggestions until that many were judged since
-        /// the window was added).
-        var recentKeptRate: Double? {
-            let tabbed = recentJudgments.reduce(0) { $0 + $1.tabbed }
-            guard tabbed > 0 else { return nil }
-            return Double(recentJudgments.reduce(0) { $0 + $1.kept }) / Double(tabbed)
-        }
-    }
-
-    /// One judged suggestion: how many words were taken from it with Tab and how many were kept.
-    struct TabbedWordsJudgment: Codable, Equatable {
-        let tabbed: Int
-        let kept: Int
     }
 
     @Published private(set) var counters: Counters
@@ -112,16 +104,25 @@ final class SuggestionQualityMetricsStore: ObservableObject {
         }
     }
 
-    func recordAcceptedSuggestion() {
-        mutate { $0.acceptedSuggestions += 1 }
+    /// A key that typing the text takes (see `Counters.keystrokesPressed`). Saved in batches, so
+    /// a typing burst does not rewrite the defaults at every key; at most a few keys are lost if
+    /// the app quits between saves.
+    func recordKeystroke() {
+        var updated = counters
+        updated.keystrokesPressed += 1
+        if updated.firstRecordedAt == nil { updated.firstRecordedAt = Date() }
+        counters = updated
+        unsavedKeystrokes += 1
+        if unsavedKeystrokes >= Self.keystrokesPerSave { save() }
     }
 
-    func recordTabbedWords(_ tabbed: Int, kept: Int) {
+    /// One suggestion's Tab presses, judged against the text the user kept after it.
+    func recordJudgedTabs(_ savings: TabKeystrokeSavings) {
+        guard savings.tabPresses > 0 else { return }
         mutate {
-            $0.tabbedWordsJudged += tabbed
-            $0.tabbedWordsKept += min(kept, tabbed)
-            $0.recentJudgments = Array($0.recentJudgments.suffix(Counters.recentWindow - 1))
-                + [TabbedWordsJudgment(tabbed: tabbed, kept: min(kept, tabbed))]
+            $0.tabPressesJudged += savings.tabPresses
+            $0.tabPressesKept += savings.keptTabPresses
+            $0.keptTabCharacters += savings.keptCharacters
         }
     }
 
@@ -130,6 +131,7 @@ final class SuggestionQualityMetricsStore: ObservableObject {
     }
 
     func reset() {
+        unsavedKeystrokes = 0
         counters = Counters()
         userDefaults.removeObject(forKey: Self.defaultsKey)
     }
@@ -141,8 +143,16 @@ final class SuggestionQualityMetricsStore: ObservableObject {
             updated.firstRecordedAt = Date()
         }
         counters = updated
-        if let data = try? JSONEncoder().encode(updated) {
+        save()
+    }
+
+    private func save() {
+        unsavedKeystrokes = 0
+        if let data = try? JSONEncoder().encode(counters) {
             userDefaults.set(data, forKey: Self.defaultsKey)
         }
     }
+
+    private var unsavedKeystrokes = 0
+    private static let keystrokesPerSave = 20
 }

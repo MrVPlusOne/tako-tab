@@ -215,15 +215,13 @@ extension SuggestionCoordinator {
         noteInTransit(.insert(insertionText))
         // Before the hide that follows a full accept, so the log does not read it as going unused.
         completionLog?.noteAccepted(acceptedChunk, from: sessionForAcceptance)
+        // A Tab that inserted text is a keystroke spent; what it saved is judged once the user
+        // has moved on (`TabKeystrokeSavings`).
+        qualityMetricsStore.recordKeystroke()
         // Planned from the ghost as it is drawn now, before the advance or hide below moves it. The
         // inserted chunk, not the accepted one: the overlay already advanced past a space the user
         // typed, which the insertion leaves out too (`advanceInline` below gets the same chunk).
         overlayController.celebrateAccept(of: insertionChunk)
-        deferAcceptanceBookkeeping { [weak self] in
-            self?.recordAcceptedWords(from: acceptedChunk)
-            self?.recordSuggestionAcceptedIfFirstChunk(of: sessionForAcceptance)
-        }
-
         // The insert just made every geometry cache built from pre-insert reads stale: child-run
         // hosts would otherwise map the published caret into pre-insert run frames for up to a
         // throttle window. Stamp the acceptance so the stability gate can scope its
@@ -525,7 +523,6 @@ extension SuggestionCoordinator {
         )
         let workID = currentWorkID
         deferAcceptanceBookkeeping { [weak self] in
-            self?.recordAcceptedWords(from: replacement.replacementText)
             self?.logStage(
                 "\(keyName)-accepted-correction",
                 workID: workID,
@@ -794,25 +791,6 @@ extension SuggestionCoordinator {
                 schedulePrediction()
             }
         }
-    }
-
-    /// Marks the session's suggestion accepted in the quality counters, once per suggestion: only
-    /// the first chunk counts, so word-by-word walks of one suggestion add nothing further and the
-    /// acceptance rate stays suggestions-accepted over suggestions-shown.
-    private func recordSuggestionAcceptedIfFirstChunk(of session: ActiveSuggestionSession) {
-        guard session.consumedCharacterCount == 0 else { return }
-        qualityMetricsStore.recordAcceptedSuggestion()
-    }
-
-    /// Updates the global productivity counter from text accepted via Tab.
-    func recordAcceptedWords(from acceptedChunk: String) {
-        let acceptedWordCount = SuggestionSessionReconciler.acceptedWordCount(in: acceptedChunk)
-        guard acceptedWordCount > 0 else {
-            return
-        }
-
-        totalTabAcceptedWordCount += acceptedWordCount
-        userDefaults.set(totalTabAcceptedWordCount, forKey: Self.totalTabAcceptedWordCountDefaultsKey)
     }
 
     /// Gives the host app ~30ms to process the synthetic keystroke, then forces an AX snapshot

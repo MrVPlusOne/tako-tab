@@ -160,8 +160,6 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
     struct Part: Equatable {
         let text: String
         let outcome: PartOutcome
-        /// Taken with Tab (all of it), whether or not it was kept.
-        var tabbed = false
     }
 
     /// The suggestion as far as it reached on screen, cut into the units one Tab takes
@@ -183,7 +181,6 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
             var unit = SuggestionUnits.next(in: rest)
             if unit.isEmpty { unit = rest }
             rest.removeFirst(unit.count)
-            let start = covered.count
             covered += unit
             let taken = isTaken(covered)
             let judged = kept.map { Self.outcome(of: covered.drop(while: \.isWhitespace), against: $0) }
@@ -195,18 +192,18 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
             } else {
                 .unknown
             }
-            let tabbed = outcome.tabbedSpans?.contains { $0.start <= start && covered.count <= $0.end } ?? false
-            parts.append(Part(text: unit, outcome: verdict, tabbed: tabbed))
+            parts.append(Part(text: unit, outcome: verdict))
         }
         return parts
     }
 
-    /// Words taken with Tab and how many of them the user kept, once the kept text is known; nil
-    /// before that. A word is a Tab unit with a letter or digit in it.
-    var tabbedWordsKept: (tabbed: Int, kept: Int)? {
-        guard outcome.typedNext != nil else { return nil }
-        let words = parts.filter { $0.tabbed && $0.text.contains { $0.isLetter || $0.isNumber } }
-        return (words.count, words.filter { $0.outcome == .accepted }.count)
+    /// What this suggestion's Tab presses saved, once the text the user kept after it is known;
+    /// nil before that, and for records from before Tab stretches were kept.
+    var tabSavings: TabKeystrokeSavings? {
+        guard let kept = outcome.typedNext, let spans = outcome.tabbedSpans, !spans.isEmpty else { return nil }
+        return TabKeystrokeSavings(
+            displayed: outcome.displayedText ?? output.shown ?? "", tabbed: spans.map { $0.start..<$0.end }, kept: kept
+        )
     }
 
     /// Whether the user took the suggestion through the end of `covered` while it was up. Older

@@ -106,13 +106,16 @@ struct MenuBarView: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .help("Words taken with Tab, all time; then the share of them you kept rather than deleting "
-                        + "or rewriting right after, all time and over the last \(SuggestionQualityMetricsStore.Counters.recentWindow) "
-                        + "suggestions you took words from. Kept words are judged only while debug recording is on.")
+                    .help(Self.statsHelp)
             }
         }
         .padding(.bottom, 10)
     }
+
+    private static let statsHelp = "Keystrokes Tab saved: characters it inserted that you kept (spaces and "
+        + "punctuation too) minus one keystroke per Tab press, and their share of the keystrokes typing everything "
+        + "yourself would have taken. Then the share of Tab presses whose text you kept. Judged once you have "
+        + "written past each suggestion, so text deleted right after its Tab saves nothing."
 
     private func configureMenuBarWindowIfNeeded(_ window: NSWindow) {
         if #available(macOS 26.0, *) {

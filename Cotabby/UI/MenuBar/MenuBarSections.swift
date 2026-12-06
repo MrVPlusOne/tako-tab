@@ -25,22 +25,17 @@ struct MenuBarSwitchRow: View {
     }
 }
 
-/// The menu's line of usage numbers, read once each time the menu opens: words taken with Tab, and
-/// how many of the words taken with Tab the user kept rather than deleting or rewriting right after
-/// (the completion log's judgment, so only while debug recording is on), all time and over the
-/// most recent suggestions.
+/// The menu's line of usage numbers, read once each time the menu opens: keystrokes Tab saved, as a
+/// count and as a share of what typing everything would have taken, then the share of Tab presses
+/// whose text the user kept (`SuggestionQualityMetricsStore.Counters`).
 struct MenuBarUsageStats: Equatable {
-    let acceptedWords: Int
     let counters: SuggestionQualityMetricsStore.Counters
 
     var line: String {
-        guard acceptedWords > 0 else { return "No words accepted yet" }
-        var parts = ["\(acceptedWords.formatted()) words accepted"]
-        if let kept = counters.keptRate {
-            parts.append("\(Self.percent(kept)) kept")
-        }
-        if let recent = counters.recentKeptRate {
-            parts.append("last \(counters.recentJudgments.count): \(Self.percent(recent))")
+        guard counters.tabPressesJudged > 0, let share = counters.savedShare else { return "No Tab presses judged yet" }
+        var parts = ["\(counters.keystrokesSaved.formatted()) keystrokes saved (\(Self.percent(share)))"]
+        if let kept = counters.tabKeptRate {
+            parts.append("\(Self.percent(kept)) of Tabs kept")
         }
         return parts.joined(separator: " · ")
     }

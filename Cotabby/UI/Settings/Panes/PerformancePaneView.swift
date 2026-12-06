@@ -13,9 +13,6 @@ struct PerformancePaneView: View {
     @ObservedObject var performanceMetricsStore: PerformanceMetricsStore
     @ObservedObject var qualityMetricsStore: SuggestionQualityMetricsStore
     @ObservedObject var systemMetricsStore: SystemMetricsStore
-    /// Words accepted with Tab, all time (`SuggestionCoordinator` keeps the count). It used to sit
-    /// next to the menu bar icon; Jiayi moved it here to keep the menu bar small.
-    @AppStorage(SuggestionCoordinator.totalTabAcceptedWordCountDefaultsKey) private var acceptedWordCount = 0
 
     var body: some View {
         SettingsPaneScaffold {
@@ -73,18 +70,22 @@ struct PerformancePaneView: View {
 
     // MARK: - Suggestion quality counters
 
-    /// Lifetime counters: how often suggestions appear, why withheld ones were withheld, and how
-    /// many shown suggestions the user accepted. Always on (counters carry no content), unlike the
-    /// per-request latency log below, which records timestamps and stays opt-in.
+    /// Lifetime counters: how much typing Tab saved (the main number), how often its text was kept,
+    /// how often suggestions appear, and why withheld ones were withheld. Always on (counters carry
+    /// no content), unlike the per-request latency log below, which records timestamps and stays
+    /// opt-in.
     private var suggestionQualitySection: some View {
         Section {
-            qualityCounterRow(label: "Suggestions shown", value: "\(qualityMetricsStore.counters.shown)")
+            qualityCounterRow(label: "Keystrokes saved", value: savedLabel)
                 .settingsItem(.suggestionQualityStats)
-            qualityCounterRow(label: "Accepted", value: acceptedLabel)
-            qualityCounterRow(label: "Words accepted with Tab", value: acceptedWordCount.formatted())
-            qualityCounterRow(label: "Tabbed words kept", value: keptLabel)
-                .help("Of the words taken with Tab, how many were still there once you had written past the " +
-                    "suggestion: a word deleted or rewritten right after its Tab is not kept.")
+                .help("Characters Tab inserted that you kept (spaces and punctuation too), minus one keystroke per " +
+                    "Tab press, as a share of the keystrokes typing everything yourself would have taken. Judged " +
+                    "once you have written past each suggestion, so text deleted right after its Tab saves nothing.")
+            qualityCounterRow(label: "Tab presses kept", value: tabKeptLabel)
+                .help("Of the Tab presses that inserted text, how many you kept (trailing spaces aside). A Tab that " +
+                    "finishes a word counts the same as one that inserts a long word, so this shows how often a " +
+                    "Tab was right, not how much it saved.")
+            qualityCounterRow(label: "Suggestions shown", value: "\(qualityMetricsStore.counters.shown)")
             qualityCounterRow(label: "Generations", value: "\(qualityMetricsStore.counters.generated)")
             if !topSuppressionReasons.isEmpty {
                 qualityCounterRow(
@@ -96,7 +97,7 @@ struct PerformancePaneView: View {
             HStack {
                 Text(qualityHeaderLabel)
                 Spacer()
-                if qualityMetricsStore.counters.shown > 0 || qualityMetricsStore.counters.generated > 0 {
+                if qualityMetricsStore.counters != SuggestionQualityMetricsStore.Counters() {
                     Button("Reset") {
                         qualityMetricsStore.reset()
                     }
@@ -117,18 +118,16 @@ struct PerformancePaneView: View {
         }
     }
 
-    private var acceptedLabel: String {
-        let accepted = qualityMetricsStore.counters.acceptedSuggestions
-        guard let rate = qualityMetricsStore.counters.acceptanceRate else {
-            return "\(accepted)"
-        }
-        return "\(accepted) (\(Int((rate * 100).rounded()))%)"
+    private var savedLabel: String {
+        let counters = qualityMetricsStore.counters
+        guard counters.tabPressesJudged > 0, let share = counters.savedShare else { return "not known yet" }
+        return "\(counters.keystrokesSaved.formatted()) (\(Int((share * 100).rounded()))% of typing)"
     }
 
-    private var keptLabel: String {
+    private var tabKeptLabel: String {
         let counters = qualityMetricsStore.counters
-        guard let rate = counters.keptRate else { return "not known yet" }
-        return "\(counters.tabbedWordsKept) of \(counters.tabbedWordsJudged) (\(Int((rate * 100).rounded()))%)"
+        guard let rate = counters.tabKeptRate else { return "not known yet" }
+        return "\(counters.tabPressesKept) of \(counters.tabPressesJudged) (\(Int((rate * 100).rounded()))%)"
     }
 
     private var topSuppressionReasons: String {

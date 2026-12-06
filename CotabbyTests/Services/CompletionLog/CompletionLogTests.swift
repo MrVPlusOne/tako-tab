@@ -246,15 +246,15 @@ final class CompletionLogTests: XCTestCase {
 
     /// A word taken with Tab and deleted right after does not count as kept: the record waits for
     /// the text the user keeps until they have written past the suggestion, judges each piece by
-    /// it, and reports how many Tabbed words were kept.
+    /// it, and reports what the Tab presses saved.
     func test_aTabbedWordDeletedRightAfterIsNotKept() throws {
         let store = CompletionLogStore(directory: directory)
         let focus = PassthroughSubject<FocusSnapshot, Never>()
         let recorder = CompletionLogRecorder(
             store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: Self.recordingDefaults()
         )
-        var judged: [(Int, Int)] = []
-        recorder.onTabbedWordsJudged = { judged.append(($0, $1)) }
+        var judged: [TabKeystrokeSavings] = []
+        recorder.onTabsJudged = { judged.append($0) }
         let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I've already manually")
         let context = FocusedInputContext(snapshot: snapshot, generation: 1)
         let request = SuggestionRequestFactory.buildRequest(
@@ -280,7 +280,38 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertEqual(saved.outcome.typedNext, " set the it to work again.")
         XCTAssertEqual(saved.outcome.tabbedSpans?.count, 3)
         XCTAssertEqual(saved.parts.map(\.outcome), [.accepted, .accepted, .removed])
-        XCTAssertEqual(judged.map { [$0.0, $0.1] }, [[3, 2]])
+        // " set the " kept: 9 characters for 3 presses, the last one's word deleted.
+        let expected = TabKeystrokeSavings(tabPresses: 3, keptTabPresses: 2, keptCharacters: 9)
+        XCTAssertEqual(judged, [expected])
+        XCTAssertEqual(saved.tabSavings, expected)
+    }
+
+    /// Tab presses are judged with debug recording off too (nothing is stored), and a suggestion
+    /// the user finished and then sent is judged by the last text seen before the field cleared.
+    func test_tabsAreJudgedWithoutRecordingAndWhenTheMessageIsSent() {
+        let store = CompletionLogStore(directory: directory)
+        let focus = PassthroughSubject<FocusSnapshot, Never>()
+        let recorder = CompletionLogRecorder(
+            store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make()
+        )
+        var judged: [TabKeystrokeSavings] = []
+        recorder.onTabsJudged = { judged.append($0) }
+        let context = FocusedInputContext(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Thanks,"), generation: 1)
+        let request = SuggestionRequestFactory.buildRequest(
+            context: context, settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
+        ).request
+        recorder.record(request, result: SuggestionResult(generation: 1, rawText: " see you", text: " see you", latency: 0.05),
+                        shownText: " see you", hiddenReason: nil)
+        let session = ActiveSuggestionSession(baseContext: context, fullText: " see you", latency: 0.05)
+        recorder.noteAccepted(" see", from: session)
+        recorder.noteAccepted(" you", from: session.withConsumedCharacters(4))
+        for text in ["Thanks, see you", ""] {
+            focus.send(CotabbyTestFixtures.focusSnapshot(for: CotabbyTestFixtures.focusedInputSnapshot(precedingText: text)))
+        }
+
+        XCTAssertTrue(store.records.isEmpty)
+        XCTAssertEqual(judged, [TabKeystrokeSavings(tabPresses: 2, keptTabPresses: 2, keptCharacters: 8)])
+        XCTAssertEqual(judged.first?.keystrokesSaved, 6)
     }
 
     /// The record keeps how far its suggestion reached on screen (only growth, and only for the

@@ -5,8 +5,10 @@ import Foundation
 /// File overview:
 /// Feeds the completion log (`CompletionLogStore`) from the suggestion pipeline: one record per
 /// finished request, with what the user took from it and the text they kept after it filled in
-/// afterwards. Only while debug recording is on (`CotabbyDebugOptions.isRecording`); secure fields are
-/// never recorded.
+/// afterwards. Records are stored only while debug recording is on (`CotabbyDebugOptions.isRecording`),
+/// but every suggestion is followed until the text the user kept after it is known, always, so
+/// its Tab presses can be judged for the keystrokes-saved counters (`onTabsJudged`). Secure fields
+/// are never followed or recorded.
 @MainActor
 final class CompletionLogRecorder: SuggestionCompletionLogging {
     // Deinit runs off the main actor: see `OverlayController` on the macOS 15 back-deploy abort.
@@ -27,21 +29,24 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     private var latestShownAt: Date?
     private var cancellables = Set<AnyCancellable>()
 
-    /// A record waiting for the text the user keeps after it, with how far its suggestion reached
-    /// on screen and how much of it the user took, both counted from its caret.
+    /// A suggestion waiting for the text the user keeps after it, with how far it reached on screen,
+    /// how much of it the user took and what each Tab press inserted, all counted from its caret.
+    /// `recordID` is nil when debug recording is off: the suggestion is only judged, not stored.
     private struct Pending {
-        let recordID: String
+        let recordID: String?
         let precedingText: String
         let createdAt: Date
-        var displayedCount: Int
+        var displayed: String
         var takenCount = 0
+        var tabbed: [Range<Int>] = []
         /// The text after the caret at the latest check, kept for when the record stops waiting.
         var lastTyped: String?
     }
 
-    /// Called with the words a record's suggestion had taken with Tab and how many the user kept,
-    /// once the text they kept is known (`SuggestionQualityMetricsStore.recordTabbedWords`).
-    var onTabbedWordsJudged: ((_ tabbed: Int, _ kept: Int) -> Void)?
+    /// Called with what a suggestion's Tab presses saved, once the text the user kept after it is
+    /// known (`SuggestionQualityMetricsStore.recordJudgedTabs`). Suggestions without a Tab press
+    /// are not reported.
+    var onTabsJudged: ((TabKeystrokeSavings) -> Void)?
 
     init(
         store: CompletionLogStore,
@@ -64,10 +69,25 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     var isEnabled: Bool { CotabbyDebugOptions.isRecording(defaults) }
 
     func record(_ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?) {
-        guard isEnabled, !request.context.isSecure else { return }
+        guard !request.context.isSecure else { return }
         let context = request.context
         let fieldKey = Self.fieldKey(context.elementIdentifier, context.focusChangeSequence)
         let now = clock()
+        // The full field text, not the prompt's window of it: in a long field the window starts
+        // mid-document, and the live text would never start with it.
+        dropExpiredPending(now: now)
+        let id = isEnabled ? storeRecord(request, result: result, shownText: shownText, hiddenReason: hiddenReason, now: now) : nil
+        pending[fieldKey, default: []].append(Pending(
+            recordID: id, precedingText: context.precedingText, createdAt: now, displayed: shownText ?? ""
+        ))
+    }
+
+    /// Stores the record of a finished request and returns its id.
+    private func storeRecord(
+        _ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?, now: Date
+    ) -> String {
+        let context = request.context
+        let fieldKey = Self.fieldKey(context.elementIdentifier, context.focusChangeSequence)
         let settings = CompletionRecord.Settings(
             model: modelName(), temperature: request.temperature, topK: request.topK, topP: request.topP,
             minP: request.minP, repetitionPenalty: request.repetitionPenalty, maxTokens: request.maxPredictionTokens
@@ -103,12 +123,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         let id = store.add(record, screenshot: capture?.image)
         latestID = id
         latestShownAt = shownText == nil ? nil : now
-        // The full field text, not the prompt's window of it: in a long field the window starts
-        // mid-document, and the live text would never start with it.
-        dropExpiredPending(now: now)
-        pending[fieldKey, default: []].append(Pending(
-            recordID: id, precedingText: context.precedingText, createdAt: now, displayedCount: shownText?.count ?? 0
-        ))
+        return id
     }
 
     /// `text` was accepted with Tab from `session`, before it advanced past it. It goes to the
@@ -119,7 +134,9 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         guard let (key, index) = pendingIndex(for: session), let entry = pending[key]?[index] else { return }
         let span = CompletionRecord.Span(start: session.consumedCharacterCount, end: session.consumedCharacterCount + text.count)
         pending[key]?[index].takenCount = max(entry.takenCount, span.end)
-        store.update(entry.recordID) { record in
+        pending[key]?[index].tabbed.append(span.start..<span.end)
+        guard let recordID = entry.recordID else { return }
+        store.update(recordID) { record in
             record.outcome.acceptedText += text
             record.outcome.takenCharacters = max(record.outcome.takenCharacters ?? 0, span.end)
             record.outcome.tabbedSpans = (record.outcome.tabbedSpans ?? []) + [span]
@@ -143,10 +160,11 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         guard let (key, index) = pendingIndex(for: session), let entry = pending[key]?[index] else { return }
         let displayed = String(session.fullText.prefix(session.consumedCharacterCount)) + session.remainingText
         let taken = session.consumedCharacterCount
-        guard displayed.count > entry.displayedCount || taken > entry.takenCount else { return }
-        pending[key]?[index].displayedCount = max(entry.displayedCount, displayed.count)
+        guard displayed.count > entry.displayed.count || taken > entry.takenCount else { return }
+        if displayed.count > entry.displayed.count { pending[key]?[index].displayed = displayed }
         pending[key]?[index].takenCount = max(entry.takenCount, taken)
-        store.update(entry.recordID) { record in
+        guard let recordID = entry.recordID else { return }
+        store.update(recordID) { record in
             if displayed.count > (record.outcome.displayedText ?? "").count { record.outcome.displayedText = displayed }
             if taken > (record.outcome.takenCharacters ?? 0) { record.outcome.takenCharacters = taken }
         }
@@ -198,7 +216,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
                 finishExpired(entry)
                 continue
             }
-            switch CompletionContinuation.after(entry.precedingText, in: context.precedingText, suggestionLength: entry.displayedCount) {
+            switch CompletionContinuation.after(entry.precedingText, in: context.precedingText, suggestionLength: entry.displayed.count) {
             case let .waiting(typed):
                 entry.lastTyped = typed
                 stillWaiting.append(entry)
@@ -226,18 +244,20 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         checkedText = checkedText.filter { pending[$0.key] != nil }
     }
 
-    /// A record that stops waiting before the usual amount was written after it still gets the
-    /// last text seen, when that already went past the end of its suggestion: the user finished
-    /// with it, then stopped typing, left the field, or edited earlier text.
+    /// A suggestion that stops waiting before the usual amount was written after it (the user
+    /// stopped typing, sent or cleared the message, left the field, or edited earlier text) is
+    /// judged by the last text seen: nothing later will change what they kept. Its record gets
+    /// that text only when it already went past the end of the suggestion, the usual condition for
+    /// comparing the two.
     private func finishExpired(_ entry: Pending) {
-        guard let typed = entry.lastTyped, CompletionContinuation.isPast(typed, suggestionLength: entry.displayedCount) else { return }
-        finish(entry, kept: typed)
+        guard let typed = entry.lastTyped else { return }
+        finish(entry, kept: typed, recordsKeptText: CompletionContinuation.isPast(typed, suggestionLength: entry.displayed.count))
     }
 
-    private func finish(_ entry: Pending, kept: String) {
-        store.update(entry.recordID) { $0.outcome.typedNext = kept }
-        guard let judged = store.record(withID: entry.recordID)?.tabbedWordsKept, judged.tabbed > 0 else { return }
-        onTabbedWordsJudged?(judged.tabbed, judged.kept)
+    private func finish(_ entry: Pending, kept: String, recordsKeptText: Bool = true) {
+        if recordsKeptText, let recordID = entry.recordID { store.update(recordID) { $0.outcome.typedNext = kept } }
+        guard !entry.tabbed.isEmpty else { return }
+        onTabsJudged?(TabKeystrokeSavings(displayed: entry.displayed, tabbed: entry.tabbed, kept: kept))
     }
 
     nonisolated static func fieldKey(_ elementIdentifier: String, _ focusChangeSequence: UInt64) -> String {

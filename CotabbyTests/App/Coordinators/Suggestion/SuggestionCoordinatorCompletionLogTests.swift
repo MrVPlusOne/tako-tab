@@ -22,8 +22,8 @@ final class SuggestionCoordinatorCompletionLogTests: SuggestionCoordinatorRigTes
         let defaults = IsolatedUserDefaults.make()
         defaults.set(true, forKey: CotabbyDebugOptions.recordingDefaultsKey)
         let recorder = CompletionLogRecorder(store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: defaults)
-        var judged: [[Int]] = []
-        recorder.onTabbedWordsJudged = { judged.append([$0, $1]) }
+        var judged: [TabKeystrokeSavings] = []
+        recorder.onTabsJudged = { judged.append($0) }
         let typed = "I've already manually"
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: typed), completionLog: recorder
@@ -50,6 +50,7 @@ final class SuggestionCoordinatorCompletionLogTests: SuggestionCoordinatorRigTes
         XCTAssertEqual(record.outcome.tabbedSpans?.count, 3)
         XCTAssertEqual(record.outcome.typedNext, " set the it to work again.")
         XCTAssertEqual(record.parts.map(\.outcome), [.accepted, .accepted, .removed])
-        XCTAssertEqual(judged, [[3, 2]])
+        XCTAssertEqual(judged, [TabKeystrokeSavings(tabPresses: 3, keptTabPresses: 2, keptCharacters: 9)])
+        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.keystrokesPressed, 3, "each accepting Tab")
     }
 }

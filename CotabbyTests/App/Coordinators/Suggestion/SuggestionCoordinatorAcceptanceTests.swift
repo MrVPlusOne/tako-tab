@@ -547,26 +547,9 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
 
     // MARK: - Bookkeeping
 
-    func test_acceptedWordsAreCountedAndPersistedAfterTheTapCallback() async {
-        let rig = retained(makeCoordinatorRig())
-        startVisibleSession(in: rig, fullText: " world again")
-
-        XCTAssertTrue(rig.coordinator.acceptEntireSuggestion())
-        XCTAssertEqual(
-            rig.coordinator.totalTabAcceptedWordCount,
-            0,
-            "Counter writes are deferred out of the synchronous accept-tap callback"
-        )
-
-        await waitUntil { rig.coordinator.totalTabAcceptedWordCount == 2 }
-        XCTAssertEqual(
-            rig.coordinator.userDefaults.integer(forKey: SuggestionCoordinator.totalTabAcceptedWordCountDefaultsKey),
-            2
-        )
-        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.acceptedSuggestions, 1)
-    }
-
-    func test_walkingOneSuggestionWordByWordCountsASingleAcceptedSuggestion() async {
+    /// Every Tab press that inserts text is one keystroke spent, whether it takes a word, a word's
+    /// ending or the whole suggestion; what it saved is judged later from the text the user kept.
+    func test_eachAcceptingTabPressCountsAsOneKeystroke() {
         let rig = retained(makeCoordinatorRig())
         startVisibleSession(in: rig, fullText: " world again")
 
@@ -574,13 +557,42 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world"))
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         XCTAssertEqual(rig.inserter.insertedChunks, [" world", " again"])
+        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.keystrokesPressed, 2)
+    }
 
-        await waitUntil { rig.coordinator.totalTabAcceptedWordCount == 2 }
-        XCTAssertEqual(
-            rig.coordinator.qualityMetricsStore.counters.acceptedSuggestions,
-            1,
-            "Only the first chunk of a suggestion counts toward the acceptance rate"
-        )
+    /// Keys reaching the coordinator in a field where suggestions are on count when typing the
+    /// text takes them; in an app where suggestions are off, none count.
+    func test_typingKeysCountInActiveFieldsOnly() {
+        func event(_ kind: CapturedInputEvent.Kind, _ keyCode: CGKeyCode, _ characters: String = "") -> CapturedInputEvent {
+            CapturedInputEvent(kind: kind, keyCode: keyCode, characters: characters, flags: [])
+        }
+        let keys = [event(.textMutation, 0, "a"), event(.textMutation, InputMethodComposition.backspaceKeyCode),
+                    event(.dismissal, 53), event(.navigation, 123), event(.dismissal, InputMethodComposition.returnKeyCode)]
+        let rig = retained(makeCoordinatorRig())
+        keys.forEach { _ = rig.coordinator.handleInputEvent($0) }
+        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.keystrokesPressed, 3)
+
+        let disabled = retained(makeCoordinatorRig(settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+            disabledAppBundleIdentifiers: ["com.example.TestApp"]
+        )))
+        keys.forEach { _ = disabled.coordinator.handleInputEvent($0) }
+        XCTAssertEqual(disabled.coordinator.qualityMetricsStore.counters.keystrokesPressed, 0)
+    }
+
+    /// The keys typing the text takes count toward the keystrokes the user pressed; shortcuts,
+    /// navigation and Escape do not.
+    func test_typingKeystrokesAreCharactersDeletionsAndReturn() {
+        func event(_ kind: CapturedInputEvent.Kind, _ keyCode: CGKeyCode, _ characters: String = "") -> CapturedInputEvent {
+            CapturedInputEvent(kind: kind, keyCode: keyCode, characters: characters, flags: [])
+        }
+        XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.textMutation, 0, "a")))
+        XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.textMutation, 49, " ")))
+        XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.textMutation, InputMethodComposition.backspaceKeyCode)))
+        XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.dismissal, InputMethodComposition.returnKeyCode)))
+        XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(event(.dismissal, 53)), "Escape")
+        XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(event(.navigation, 123)))
+        XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(event(.shortcutMutation, 9, "v")))
+        XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(event(.acceptance, 48)))
     }
 
     // MARK: - Anchor cache and speculative results

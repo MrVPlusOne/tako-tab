@@ -291,6 +291,11 @@ private struct CompletionDetailView: View {
             if !record.outcome.acceptedText.isEmpty {
                 Text("Accepted with Tab: \(record.outcome.acceptedText.debugDescription)").font(.caption.monospaced())
             }
+            if let savings = record.tabSavings {
+                Text("Tab saved \(savings.keystrokesSaved) keystrokes: \(savings.keptCharacters) characters kept for "
+                    + "\(savings.tabPresses) Tab presses (\(savings.keptTabPresses) kept)")
+                    .font(.caption)
+            }
             Text("Kept after it: \(record.outcome.typedNext?.debugDescription ?? "not yet known")").font(.caption.monospaced())
             if let hiddenBy = record.outcome.hiddenBy {
                 // Secondary rather than orange, which sat too close to the rejected parts' red.

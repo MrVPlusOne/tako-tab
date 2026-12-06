@@ -27,7 +27,6 @@ final class SuggestionCoordinator: ObservableObject {
     var isHoldingForHostMarkedText = false
     @Published var visualContextStatus: VisualContextStatus = .idle
     @Published var latestVisualContextText: String?
-    @Published var totalTabAcceptedWordCount: Int = 0
 
     // Core collaborators. The coordinator depends on capability-shaped protocols here so its
     // orchestration logic stays separated from concrete service implementations.
@@ -80,8 +79,6 @@ final class SuggestionCoordinator: ObservableObject {
     /// end a composition from typed text in hosts that never report marked text.
     var composingInputSourceProvider: () -> Bool = { false }
     var inputMethodComposition = InputMethodComposition()
-
-    static let totalTabAcceptedWordCountDefaultsKey = "cotabbyTotalAcceptedWordCount"
 
     // Mutable coordinator state from here down. The session and the debounce/generation tasks
     // live in `interactionState` and `workController`; what remains is grouped by concern:
@@ -250,9 +247,6 @@ final class SuggestionCoordinator: ObservableObject {
         completionLog: (any SuggestionCompletionLogging)? = nil,
         userDefaults: UserDefaults = .standard
     ) {
-        let storedTotalTabAcceptedWordCount = userDefaults.integer(
-            forKey: Self.totalTabAcceptedWordCountDefaultsKey)
-
         self.permissionManager = permissionManager
         self.lowPowerModeProvider = lowPowerModeProvider
         self.focusModel = focusModel
@@ -278,7 +272,6 @@ final class SuggestionCoordinator: ObservableObject {
         // wants to show state," which keeps the coordinator closer to orchestration code.
         overlayPresenter = SuggestionOverlayPresenter(overlayController: overlayController)
         logger = SuggestionDebugLogger()
-        totalTabAcceptedWordCount = max(storedTotalTabAcceptedWordCount, 0)
         visualContextStatus = visualContextCoordinator.status
         latestVisualContextText = visualContextCoordinator.latestExcerpt
 

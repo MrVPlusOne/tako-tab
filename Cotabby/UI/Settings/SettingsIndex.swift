@@ -383,7 +383,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .accessibility: return "Required to read the focused field, typing, and the accept key."
         case .screenRecording: return "Optional visual context from the focused window."
         case .debugRecording: return "Keep request timings and recent completions for debugging."
-        case .suggestionQualityStats: return "Shown, accepted, and withheld counters, and words accepted with Tab."
+        case .suggestionQualityStats: return "Keystrokes Tab saved, Tab presses kept, and shown and withheld counters."
         case .resourceUsage: return "Live CPU, memory, and GPU graphs for the app."
         case .recentRequests: return "Latency log of the most recent generations."
         case .checkForUpdates: return "See if a newer Cotabby is available."
@@ -606,8 +606,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return ["performance", "tracking", "latency", "metrics", "timing", "debug", "record",
                     "completions", "telemetry", "analytics", "diagnostics", "measure"]
         case .suggestionQualityStats:
-            return ["quality", "acceptance", "accepted", "shown", "suppressed", "withheld",
-                    "rate", "stats", "counters", "suggestions", "word count", "words", "statistics"]
+            return ["quality", "acceptance", "accepted", "shown", "suppressed", "withheld", "keystrokes",
+                    "saved", "kept", "rate", "stats", "counters", "suggestions", "statistics"]
         case .resourceUsage:
             return ["cpu", "memory", "ram", "gpu", "graphics", "metal", "usage", "resource", "graph",
                     "chart", "live", "load", "monitor"]

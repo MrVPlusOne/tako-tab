@@ -28,12 +28,7 @@ struct CotabbyApp: App {
                 powerSourceMonitor: appDelegate.powerSourceMonitor,
                 latestExternalApplication: { appDelegate.focusModel.externalApplication.application },
                 usageStats: {
-                    MenuBarUsageStats(
-                        acceptedWords: UserDefaults.standard.integer(
-                            forKey: SuggestionCoordinator.totalTabAcceptedWordCountDefaultsKey
-                        ),
-                        counters: appDelegate.qualityMetricsStore.counters
-                    )
+                    MenuBarUsageStats(counters: appDelegate.qualityMetricsStore.counters)
                 },
                 onOpenSettings: {
                     appDelegate.settingsCoordinator.showSettings()
