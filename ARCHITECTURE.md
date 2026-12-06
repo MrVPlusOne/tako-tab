@@ -413,6 +413,9 @@ There is no model summarization step and raw screenshots do not enter prompts. M
 produces an explicit unavailable state without disabling text-only autocomplete. Debug screenshot/OCR
 artifacts exist only under the explicit debug launch mode.
 
+A field's first capture takes the 250 ms settle plus OCR (about a second on a busy window), so a
+field returned to within five minutes starts with its window's last excerpt (`WindowExcerpts`, keyed
+by app process, URL and window title, never by neither) until the fresh capture replaces it.
 Local engines refresh context three seconds after the previous capture finishes, while generation
 continues using the last ready excerpt. Every refresh rechecks focus, permissions and eligibility;
 unchanged pixels reuse OCR and unchanged excerpts do not trigger generation. The focused field's own

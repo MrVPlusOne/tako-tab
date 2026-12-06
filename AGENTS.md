@@ -158,7 +158,8 @@ host bundles in its own `Contents/Resources` are registered for the pixel match 
 
 Visual context currently flows through:
 
-- `VisualContextCoordinator`: field-scoped visual-context session lifecycle.
+- `VisualContextCoordinator`: field-scoped visual-context session lifecycle. A field in a window
+  read within the last five minutes starts with that window's last excerpt (`WindowExcerpts`).
 - `ScreenshotContextGenerator`: screenshot -> OCR -> `OCRTextHygiene` cleanup -> bounded excerpt.
 - `WindowScreenshotService`: captures the relevant window or region.
 - `ScreenTextExtractor`: Vision OCR extraction, carrying per-line recognition confidence.

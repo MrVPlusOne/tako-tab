@@ -23,6 +23,8 @@ final class VisualContextCoordinator {
     /// The session lifecycle. Status and excerpt are derived from it, never stored beside it.
     private var phase = VisualContextSessionPhase.idle
     private var tasks = Tasks()
+    /// The latest excerpt read in each recent window (see `WindowExcerpts`).
+    private var windowExcerpts = WindowExcerpts()
 
     var status: VisualContextStatus { phase.status }
     var latestExcerpt: String? { phase.excerpt?.text }
@@ -113,7 +115,37 @@ final class VisualContextCoordinator {
         // churning focusChangeSequence. Coalescing (above) plus a short settle window runs the
         // pipeline once focus is stable instead of once per flap — the retrigger storm in #280.
         cancel()
-        scheduleSessionStart(for: snapshotContext)
+        if !startWithRecentWindowExcerpt(for: snapshotContext) {
+            scheduleSessionStart(for: snapshotContext)
+        }
+    }
+
+    /// Back in a window read a moment ago, its last excerpt is ready from the first keystroke while
+    /// the settle delay and a fresh capture (about 1.5 s of OCR on a busy window) run. A field that
+    /// started without screen text had no context for its first ten or so characters, where
+    /// first-word accuracy is lowest (Jiayi's log, Dec 5: 69% of requests in a field's first five
+    /// characters had none). The fresh capture replaces it, or keeps it byte-identical when the
+    /// screen is the same, the way any refresh does. False when no recent excerpt fits.
+    private func startWithRecentWindowExcerpt(for snapshotContext: FocusedInputSnapshot) -> Bool {
+        guard screenRecordingPermissionProvider(),
+              let excerpt = windowExcerpts.excerpt(for: snapshotContext.sessionIdentity, at: now()) else { return false }
+        let session = VisualContextSession(
+            id: UUID(), field: snapshotContext.identity, surface: snapshotContext.sessionIdentity
+        )
+        let capturedAt = now()
+        phase.launch(session, hasPermission: true, permissionMissingReason: Self.permissionMissingReason)
+        _ = phase.adopt(excerpt, capturedAt: capturedAt, sessionID: session.id)
+        scheduleExpiry(sessionID: session.id, capturedAt: capturedAt)
+        CotabbyLogger.app.debug("Visual context reused this window's recent excerpt: \(excerpt.text.count) chars")
+        publishState()
+        onInjectedContextReady?(session.field)
+        tasks.settle = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.sessionStartSettleNanoseconds)
+            guard !Task.isCancelled, let self else { return }
+            self.tasks.settle = nil
+            self.startCapture(for: snapshotContext, session: session)
+        }
+        return true
     }
 
     /// Arms a debounced session start. Repeated calls for a churning focus replace the pending
@@ -145,7 +177,12 @@ final class VisualContextCoordinator {
         guard hasPermission else {
             return
         }
+        startCapture(for: snapshotContext, session: session)
+    }
 
+    /// Captures for `session` from the field as it reads now, or ends the session when that field
+    /// is no longer focused.
+    private func startCapture(for snapshotContext: FocusedInputSnapshot, session: VisualContextSession) {
         var captureContext = snapshotContext
         if let provider = refreshContextProvider {
             let currentContext = provider()
@@ -262,6 +299,7 @@ final class VisualContextCoordinator {
     /// Clears screenshot-derived context state, cancels any in-flight capture/OCR work, and
     /// publishes `.idle`.
     func cancel() {
+        if !screenRecordingPermissionProvider() { windowExcerpts = WindowExcerpts() }
         tasks.cancelAll()
         phase = .idle
         publishState()
@@ -374,6 +412,7 @@ final class VisualContextCoordinator {
         guard phase.adopt(adopted, capturedAt: capturedAt, sessionID: sessionID) else {
             return
         }
+        windowExcerpts.remember(adopted, capturedAt: capturedAt, in: phase.session?.surface ?? session.surface)
         scheduleExpiry(sessionID: sessionID, capturedAt: capturedAt)
         CotabbyLogger.app.debug("Visual context ready: \(adopted.text.count) chars")
         publishState()
@@ -411,3 +450,53 @@ final class VisualContextCoordinator {
 }
 
 extension VisualContextCoordinator: VisualContextCoordinating {}
+
+/// The latest excerpt read in each of the last few windows, so returning to one has screen text
+/// before its fresh capture lands. A window is the session identity without its focus event: the
+/// app process, URL and window title. One with neither URL nor title is never remembered: nothing
+/// would tell its conversations apart. Bounded in count and age: the fresh capture replaces a
+/// stale excerpt within seconds, and screen text is background context that may be stale.
+nonisolated struct WindowExcerpts {
+    /// How long a window's excerpt stays reusable. Returning to a window within a few minutes is
+    /// common; past that, its screen has usually changed beyond what helps the first words.
+    static let lifetime: TimeInterval = 300
+    static let capacity = 8
+
+    private struct Window: Hashable {
+        let processIdentifier: Int32
+        let bundleIdentifier: String
+        let focusedURLString: String?
+        let windowTitle: String?
+
+        init?(_ identity: FocusedInputSessionIdentity) {
+            guard identity.focusedURLString != nil || identity.windowTitle != nil else { return nil }
+            processIdentifier = identity.processIdentifier
+            bundleIdentifier = identity.bundleIdentifier
+            focusedURLString = identity.focusedURLString
+            windowTitle = identity.windowTitle
+        }
+    }
+
+    private struct Entry {
+        let window: Window
+        let excerpt: VisualContextExcerpt
+        let capturedAt: TimeInterval
+    }
+
+    private var entries: [Entry] = []
+
+    /// The excerpt last read in `identity`'s window, if it is younger than `lifetime` at `time`.
+    func excerpt(for identity: FocusedInputSessionIdentity, at time: TimeInterval) -> VisualContextExcerpt? {
+        guard let window = Window(identity),
+              let entry = entries.last(where: { $0.window == window }),
+              time - entry.capturedAt < Self.lifetime else { return nil }
+        return entry.excerpt
+    }
+
+    mutating func remember(_ excerpt: VisualContextExcerpt, capturedAt: TimeInterval, in identity: FocusedInputSessionIdentity) {
+        guard let window = Window(identity) else { return }
+        entries.removeAll { $0.window == window }
+        entries.append(Entry(window: window, excerpt: excerpt, capturedAt: capturedAt))
+        if entries.count > Self.capacity { entries.removeFirst(entries.count - Self.capacity) }
+    }
+}

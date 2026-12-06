@@ -450,6 +450,62 @@ final class VisualContextCoordinatorTests: XCTestCase {
         XCTAssertEqual(generator.configurations, [.local, .default])
     }
 
+    /// Back in a window read a moment ago, its excerpt is there before the settle delay and the
+    /// fresh capture, which then replaces it.
+    func test_returningToAWindowHasItsRecentExcerptBeforeTheFreshCapture() async throws {
+        let generator = StubVisualContextGenerator()
+        let coordinator = makeCoordinator(generator)
+        var live = CotabbyTestFixtures.focusedInputSnapshot(windowTitle: "First chat")
+        coordinator.refreshContextProvider = { live }
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        defer { coordinator.cancel() }
+        try await waitUntil { coordinator.status == .ready }
+
+        live = CotabbyTestFixtures.focusedInputSnapshot(focusChangeSequence: 2, windowTitle: "Second chat")
+        generator.text = "Second chat lines"
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        XCTAssertNil(coordinator.excerpt(for: FocusedInputContext(snapshot: live, generation: 1)), "never another window's text")
+        try await waitUntil { coordinator.latestExcerpt == "Second chat lines" }
+
+        live = CotabbyTestFixtures.focusedInputSnapshot(focusChangeSequence: 3, windowTitle: "First chat")
+        generator.text = "First chat, one more message"
+        var notified = 0
+        coordinator.onInjectedContextReady = { _ in notified += 1 }
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        XCTAssertEqual(coordinator.excerpt(for: FocusedInputContext(snapshot: live, generation: 1)), "Project agenda and deadline")
+        XCTAssertEqual(notified, 1, "the reused excerpt is the field's first screen text")
+        try await waitUntil { coordinator.latestExcerpt == "First chat, one more message" }
+    }
+
+    /// A window with neither URL nor title cannot tell its conversations apart: nothing is reused.
+    func test_windowWithoutURLOrTitleIsNotReused() async throws {
+        let generator = StubVisualContextGenerator()
+        let coordinator = makeCoordinator(generator)
+        var live = CotabbyTestFixtures.focusedInputSnapshot()
+        coordinator.refreshContextProvider = { live }
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        defer { coordinator.cancel() }
+        try await waitUntil { coordinator.status == .ready }
+        live = CotabbyTestFixtures.focusedInputSnapshot(focusChangeSequence: 2)
+        coordinator.startSessionIfNeeded(for: live, configuration: .local)
+        XCTAssertNil(coordinator.excerpt(for: FocusedInputContext(snapshot: live, generation: 1)))
+    }
+
+    func test_windowExcerptsExpireAndStayBounded() {
+        var excerpts = WindowExcerpts()
+        func identity(_ title: String) -> FocusedInputSessionIdentity {
+            CotabbyTestFixtures.focusedInputSnapshot(windowTitle: title).sessionIdentity
+        }
+        excerpts.remember(VisualContextExcerpt(text: "a"), capturedAt: 0, in: identity("A"))
+        XCTAssertEqual(excerpts.excerpt(for: identity("A"), at: WindowExcerpts.lifetime - 1)?.text, "a")
+        XCTAssertNil(excerpts.excerpt(for: identity("A"), at: WindowExcerpts.lifetime))
+        for index in 0...WindowExcerpts.capacity {
+            excerpts.remember(VisualContextExcerpt(text: "\(index)"), capturedAt: 1, in: identity("W\(index)"))
+        }
+        XCTAssertNil(excerpts.excerpt(for: identity("W0"), at: 2), "the oldest window is dropped")
+        XCTAssertEqual(excerpts.excerpt(for: identity("W\(WindowExcerpts.capacity)"), at: 2)?.text, "\(WindowExcerpts.capacity)")
+    }
+
     private func makeCoordinator(
         _ generator: StubVisualContextGenerator,
         permission: @escaping @MainActor () -> Bool = { true }
