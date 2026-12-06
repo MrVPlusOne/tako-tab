@@ -46,20 +46,6 @@
       }
     },
     {
-      "id": "landing-notes",
-      "category": "science",
-      "text": "MoLE routes each token to 2 of 64 LoRA experts and matches full fine-tuning on GSM8K with 0.6% of the parameters. Try it on our 8B model next week.",
-      "scenario": {
-        "kind": "notes",
-        "applicationName": "Notes",
-        "bundleIdentifier": "com.apple.Notes",
-        "windowTitle": "Notes",
-        "fieldPlaceholder": "",
-        "documentPrefix": "Reading list\n",
-        "screenText": "Safari  arxiv.org/abs/2611.04217\narXiv > cs > arXiv:2611.04217\nComputer Science > Machine Learning\nMixture of LoRA Experts Is All You Need for Math Reasoning\nLena Hoffmann, Arjun Patel, Wei Zhang\nAbstract: We route each token to 2 of 64 LoRA experts trained on top of a frozen 8B base model. With 0.6% trainable parameters, MoLE matches full fine-tuning on GSM8K (84.1 vs 84.3) and beats it on MATH by 2.7 points. Training takes 11 hours on 8 H100s.\nAccess Paper: View PDF  HTML\nNotes\niCloud\nLab meeting\nReading list\nIdeas\nToday 22:14"
-      }
-    },
-    {
       "id": "landing-messages",
       "category": "conversation",
       "text": "Both! Let's sleep tonight and rerun the ablations tomorrow, we still have until Friday 11:59pm AoE.",

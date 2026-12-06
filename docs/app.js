@@ -25,14 +25,13 @@
     context: {
       "landing-openreview": "We added the no-curriculum ",
       "landing-github": "Nice fix. finfo(",
-      "landing-notes": "MoLE routes each token to ",
       "landing-messages": "we still have until ",
     },
     steer: [
       { id: "landing-openreview", title: "Rebutting Reviewer 2xQf", before: "and reran GSM8K with ", after: "5 " },
       { id: "landing-slack", title: "Answering in #runs", before: "I'll restart from ", after: "the step 40,000 " },
     ],
-    log: ["landing-slack", "landing-openreview", "landing-github", "landing-notes", "landing-messages"],
+    log: ["landing-slack", "landing-github", "landing-messages", "landing-openreview"],
   };
 
   // ---------------------------------------------------------------------------------------------
@@ -74,13 +73,16 @@
     return grew;
   }
 
+  /** A writer who presses Tab only when it saves real typing: the word left to write has more than
+   *  three letters. Shorter pieces ("e", "the", "up") are quicker to type than to Tab. */
+  const tabsLongWords = (unit) => unit.trim().length > 3;
+
   /**
-   * Replays a scenario's reference text through the suggestion rules. The writer takes a shown
-   * word when it is the one they meant (with Tab, or alternating Tab and typing it when
-   * `typesThrough` is set, to show both), and otherwise types their own letters. Returns one frame
-   * per visible change.
+   * Replays a scenario's reference text through the suggestion rules. When the next shown word is
+   * the one the writer meant, `tabs(unit)` decides whether they take it with Tab or type it
+   * through; otherwise they type their own letters. Returns one frame per visible change.
    */
-  function simulate(id, condition, typesThrough = false) {
+  function simulate(id, condition, tabs) {
     const sc = data.scenarios[id];
     const ref = sc.text;
     const answers = sc[condition];
@@ -88,7 +90,6 @@
     const frames = [];
     let i = 0;
     let session = null;
-    let tabTurn = true;
     const ghostText = () => (session ? session.pool.slice(session.start, session.end) : "");
     const push = (action, extra) => frames.push(Object.assign({ action, typed: ref.slice(0, i), ghost: ghostText() }, extra));
     const consumed = () => {
@@ -110,7 +111,7 @@
       }
       const unit = nextUnit(ghostText());
       if (unit && LETTER.test(unit) && ref.startsWith(unit, i)) {
-        if (tabTurn) {
+        if (tabs(unit)) {
           i += unit.length;
           session.start += unit.length;
           push("tab", { text: unit });
@@ -121,7 +122,6 @@
             push("through", { key: ch });
           }
         }
-        tabTurn = !typesThrough || !tabTurn;
         if (refill(session)) push("refill");
         consumed();
         continue;
@@ -222,7 +222,7 @@
     const field = figure.querySelector("[data-field]");
     const hud = figure.querySelector("[data-tab-hud]");
     const sc = data.scenarios[id];
-    const frames = simulate(id, "screen");
+    const frames = onlyTaken(simulate(id, "screen", tabsLongWords));
 
     // Only a new suggestion fades in as a whole; a refill fades in just the words it adds.
     // The composer keeps one height and scrolls, like a real one, so the page never moves.
@@ -239,9 +239,7 @@
 
     // Real-time pacing, from Jiayi's completion log (as in the README demos): a suggestion appears
     // its measured decode time after the last key, the first Tab follows it in 180-220 ms and
-    // further Tabs every 150-205 ms, and typing runs at a quick human pace. A suggestion the
-    // writer types straight past (a different word, mid-word) is never drawn: keys come faster
-    // than the decode, so the app would not have shown it either.
+    // further Tabs every 150-205 ms, and typing runs at a quick human pace.
     const random = seeded(7);
     const between = (least, most) => least + random() * (most - least);
     const pause = (frame, previous) => {
@@ -258,40 +256,77 @@
           return frame.key === " " ? between(70, 100) : between(55, 110);
       }
     };
-    const typedPast = (index) => frames[index].action === "show" && frames[index + 1] && frames[index + 1].action === "type";
+    const delays = frames.map((frame, k) => pause(frame, frames[k - 1]));
+
+    // The Tab label, as a screen recorder shows keys: one calm label that stays up while Tabs
+    // keep coming within a moment of each other and fades only after the last, instead of
+    // blinking with every press.
+    const HOLD = 1200;
+    const hudHold = frames.map((frame, k) => {
+      if (frame.action !== "tab") return 0;
+      let gap = 0;
+      for (let j = k + 1; j < frames.length; j += 1) {
+        gap += delays[j];
+        if (gap >= HOLD) break;
+        if (frames[j].action === "tab") return gap + 100;
+      }
+      return 550;
+    });
 
     let timer = null;
     let hudTimer = null;
     let index = 0;
-    let previous = null;
     let visible = false;
     const play = () => {
       if (!visible) { timer = null; return; }
-      while (index < frames.length && typedPast(index)) index += 1;
       if (index >= frames.length) {
-        timer = setTimeout(() => { index = 0; previous = null; render({ typed: "", ghost: "" }, false); play(); }, 2600);
+        timer = setTimeout(() => { index = 0; render({ typed: "", ghost: "" }, false); play(); }, 2600);
         return;
       }
-      const frame = frames[index];
+      const k = index;
+      const frame = frames[k];
       timer = setTimeout(() => {
         field.classList.toggle("typing", frame.action === "type" || frame.action === "through");
         if (frame.action === "tab") {
           hud.classList.add("show");
           clearTimeout(hudTimer);
-          hudTimer = setTimeout(() => hud.classList.remove("show"), 170);
+          hudTimer = setTimeout(() => hud.classList.remove("show"), hudHold[k]);
         }
-        if (frame.action === "refill") render(frame, false, frame.ghost.length - previous.ghost.length);
+        if (frame.action === "refill") render(frame, false, frame.ghost.length - frames[k - 1].ghost.length);
         else render(frame, frame.action === "show");
-        previous = frame;
         index += 1;
         play();
-      }, pause(frame, previous));
+      }, delays[k]);
     };
     render({ typed: "", ghost: "" }, false);
     new IntersectionObserver((entries) => {
       visible = entries[0].isIntersecting;
       if (visible && !timer) timer = setTimeout(play, 600);
     }).observe(figure);
+  }
+
+  /**
+   * The frames of a writer who only stops for suggestions they take. A suggestion they never Tab
+   * from is typed straight past, faster than the model answers, so it is never drawn: its frames
+   * become plain typing.
+   */
+  function onlyTaken(frames) {
+    const kept = [];
+    let s = 0;
+    while (s < frames.length) {
+      if (frames[s].action !== "show") {
+        kept.push(frames[s]);
+        s += 1;
+        continue;
+      }
+      let end = s + 1;
+      while (end < frames.length && frames[end].action !== "show" && frames[end].action !== "type") end += 1;
+      const session = frames.slice(s, end);
+      if (session.some((f) => f.action === "tab")) kept.push(...session);
+      else kept.push(...session.filter((f) => f.action === "through").map((f) => ({ action: "type", key: f.key, typed: f.typed, ghost: "" })));
+      s = end;
+    }
+    return kept;
   }
 
   function seeded(seed) {
@@ -335,7 +370,9 @@
     const list = document.querySelector("[data-filmstrip]");
     const id = list.dataset.filmstrip;
     const sc = data.scenarios[id];
-    const frames = simulate(id, "screen", true);
+    // Alternate Tab and typing a shown word through, to show that both keep the suggestion.
+    let tabTurn = false;
+    const frames = simulate(id, "screen", () => (tabTurn = !tabTurn));
     // Follow one suggestion through its life: when it appears, the first Tab, typing a word through,
     // and a refill adding a word at the end. Skip the first few words, where there is little to see.
     const picks = [];

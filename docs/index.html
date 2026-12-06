@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tako Tab: autocomplete that reads the room</title>
-  <meta name="description" content="Tako Tab suggests the next few words in almost any Mac text field, using what is on your screen as context. Suggestions hold still while you type and follow you when you write something else. Runs on your Mac.">
+  <meta name="description" content="Tako Tab suggests the next few words in almost any Mac text field, using the window you are typing in as context. Suggestions hold still while you type and follow you when you write something else. Runs on your Mac.">
   <meta name="theme-color" content="#f6efe2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1d1a17" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="Tako Tab: autocomplete that reads the room">
@@ -67,7 +67,7 @@
       <div class="hero-copy">
         <p class="eyebrow">Local autocomplete for macOS</p>
         <h1>Autocomplete that <em>reads the room.</em></h1>
-        <p class="lede">Tako Tab suggests the next few words in almost any text field on your Mac. It reads what is on your screen, so a reply knows what it is replying to. Suggestions hold still while you type and follow you the moment you write something else.</p>
+        <p class="lede">Tako Tab suggests the next few words in almost any text field on your Mac. It reads the window you are typing in, so a reply knows what it is replying to. Suggestions hold still while you type and follow you the moment you write something else.</p>
         <div class="actions">
           <a class="button primary" href="https://github.com/MrVPlusOne/tako-tab/releases/latest/download/Tako-Tab.dmg">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M11.2 8.5c0-1.6 1.3-2.4 1.4-2.4-.8-1.1-2-1.3-2.4-1.3-1-.1-2 .6-2.5.6s-1.3-.6-2.2-.6C4.4 4.8 3.3 5.5 2.7 6.6c-1.2 2.1-.3 5.2.9 6.9.6.8 1.2 1.7 2.1 1.7.8 0 1.2-.5 2.2-.5s1.3.5 2.2.5 1.5-.8 2-1.7c.6-.9.9-1.8.9-1.9 0 0-1.8-.7-1.8-3.1ZM9.6 3.6c.5-.6.8-1.3.7-2.1-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8.1 1.5-.4 2-1.1Z"/></svg>
@@ -123,41 +123,18 @@
 
     <section class="section" id="context">
       <div class="section-head">
-        <h2>It reads the screen, not just the box</h2>
-        <p>The review you are rebutting, the pull request you are reviewing, the paper in the next window: Tako Tab reads the text around your field and gives it to the model with what you have typed. Compare the same draft with and without it.</p>
+        <h2>It reads the window, not just the box</h2>
+        <p>The pull request you are reviewing, the message you are answering, the review you are rebutting: Tako Tab reads the text in the window around your field and gives it to the model with what you have typed. Compare the same draft with and without it.</p>
       </div>
 
       <div class="segmented" role="tablist" aria-label="Examples">
-        <button role="tab" aria-selected="true" data-tab="landing-openreview">OpenReview</button>
-        <button role="tab" aria-selected="false" data-tab="landing-github">GitHub</button>
-        <button role="tab" aria-selected="false" data-tab="landing-notes">arXiv</button>
+        <button role="tab" aria-selected="true" data-tab="landing-github">GitHub</button>
         <button role="tab" aria-selected="false" data-tab="landing-messages">Messages</button>
+        <button role="tab" aria-selected="false" data-tab="landing-openreview">OpenReview</button>
       </div>
 
       <div class="context-stage">
-        <div class="context-panel" data-panel="landing-openreview">
-          <div class="window browser" data-scenario="landing-openreview">
-            <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="url">openreview.net/forum?id=Xk29fQ</span></div>
-            <div class="or-bar">OpenReview.net</div>
-            <div class="or">
-              <h3>Curriculum Distillation for Small Language Models</h3>
-              <p class="muted small">Anonymous Authors · Submitted to ICLR 2027 · Readers: Everyone</p>
-              <div class="or-note">
-                <p class="or-title">Official Review of Submission 4127 by Reviewer 2xQf</p>
-                <p><b>Summary:</b> The paper distills a 70B teacher into a 1.3B student, ordering training examples from easy to hard.</p>
-                <p><b>Rating:</b> 4: Borderline reject &nbsp; <b>Confidence:</b> 4: confident, but not absolutely certain</p>
-                <p><b>Weaknesses:</b><br>1. Table 3 has no baseline without the curriculum, so the gain could come from the longer training schedule alone.<br>2. GSM8K results use only 3 seeds and report no error bars.</p>
-                <p><b>Questions:</b> Does the method still help at 7B scale?</p>
-              </div>
-              <div class="or-note reply">
-                <p class="or-title">Official Comment by Authors</p>
-                <div class="field box" data-field></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="context-panel" data-panel="landing-github" hidden>
+        <div class="context-panel" data-panel="landing-github">
           <div class="window browser" data-scenario="landing-github">
             <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="url">github.com/lab/fasttrain/pull/812</span></div>
             <div class="gh-repo"><b>lab / fasttrain</b><span>Code</span><span>Issues 31</span><span class="on">Pull requests 9</span><span>Actions</span></div>
@@ -175,29 +152,6 @@
               </div>
               <div class="check"><span class="x">✕</span><div><strong>Some checks were not successful</strong> <span class="muted">1 failing, 2 successful checks</span><br>CI / gpu-tests: <code>test_bf16_attention</code> failed<br><code>AssertionError: max abs diff 0.031 &gt; atol 0.01 (dtype=bfloat16)</code></div></div>
               <div class="comment-box"><div class="comment-tabs"><b>Write</b><span>Preview</span></div><div class="field box" data-field></div></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="context-panel" data-panel="landing-notes" hidden>
-          <div class="split" data-scenario="landing-notes">
-            <div class="window browser paper">
-              <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="url">arxiv.org/abs/2611.04217</span></div>
-              <div class="arxiv-bar">arXiv &gt; cs &gt; arXiv:2611.04217</div>
-              <div class="paper-body">
-                <p class="muted small">Computer Science &gt; Machine Learning</p>
-                <h3>Mixture of LoRA Experts Is All You Need for Math Reasoning</h3>
-                <p class="authors">Lena Hoffmann, Arjun Patel, Wei Zhang</p>
-                <p class="abstract"><b>Abstract:</b> We route each token to 2 of 64 LoRA experts trained on top of a frozen 8B base model. With 0.6% trainable parameters, MoLE matches full fine-tuning on GSM8K (84.1 vs 84.3) and beats it on MATH by 2.7 points. Training takes 11 hours on 8 H100s.</p>
-                <p class="small">Access Paper: <a>View PDF</a> · <a>HTML</a></p>
-              </div>
-            </div>
-            <div class="window notes">
-              <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="title">Notes</span></div>
-              <div class="notes-body">
-                <aside class="notes-side"><span class="group">iCloud</span><span>Lab meeting</span><span class="on">Reading list</span><span>Ideas</span></aside>
-                <div class="note-body"><p class="muted small">Today 22:14</p><div class="field plain" data-field></div></div>
-              </div>
             </div>
           </div>
         </div>
@@ -224,11 +178,33 @@
             </div>
           </div>
         </div>
+
+        <div class="context-panel" data-panel="landing-openreview" hidden>
+          <div class="window browser" data-scenario="landing-openreview">
+            <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="url">openreview.net/forum?id=Xk29fQ</span></div>
+            <div class="or-bar">OpenReview.net</div>
+            <div class="or">
+              <h3>Curriculum Distillation for Small Language Models</h3>
+              <p class="muted small">Anonymous Authors · Submitted to ICLR 2027 · Readers: Everyone</p>
+              <div class="or-note">
+                <p class="or-title">Official Review of Submission 4127 by Reviewer 2xQf</p>
+                <p><b>Summary:</b> The paper distills a 70B teacher into a 1.3B student, ordering training examples from easy to hard.</p>
+                <p><b>Rating:</b> 4: Borderline reject &nbsp; <b>Confidence:</b> 4: confident, but not absolutely certain</p>
+                <p><b>Weaknesses:</b><br>1. Table 3 has no baseline without the curriculum, so the gain could come from the longer training schedule alone.<br>2. GSM8K results use only 3 seeds and report no error bars.</p>
+                <p><b>Questions:</b> Does the method still help at 7B scale?</p>
+              </div>
+              <div class="or-note reply">
+                <p class="or-title">Official Comment by Authors</p>
+                <div class="field box" data-field></div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="compare" data-compare>
         <div class="compare-row with">
-          <span class="compare-label">With the screen</span>
+          <span class="compare-label">With the window</span>
           <p class="compare-text" data-compare-with></p>
         </div>
         <div class="compare-row without">
@@ -236,7 +212,7 @@
           <p class="compare-text" data-compare-without></p>
         </div>
       </div>
-      <p class="compare-note">Across these five scenarios, the first suggested word was the one actually typed next <b>46%</b> of the time with the screen and <b>21%</b> without it.</p>
+      <p class="compare-note">Across the four scenarios on this page, the first suggested word was the one actually typed next <b>42%</b> of the time with the window and <b>22%</b> without it.</p>
     </section>
 
     <section class="section" id="steady">
