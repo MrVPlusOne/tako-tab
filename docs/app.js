@@ -1,0 +1,437 @@
+// Tako Tab landing page demos.
+//
+// Every grey suggestion on the page comes from examples.js: Tako Tab's own request, prompt and
+// display code, replayed with a local model on synthetic screens (scripts/landing_examples.py).
+// For each scenario it holds what the ghost showed after each typed prefix, with and without
+// screen text, plus a longer decode of the same request for refills.
+//
+// The demos replay those answers through the rules the app follows while you type: Tab takes one
+// word (never the punctuation ending it), typing the same letters keeps the suggestion, a shown
+// word never changes, refills only add words at the end, and the first different letter retires
+// the suggestion so the answer for the new prefix takes over.
+
+(function () {
+  "use strict";
+
+  const data = window.TAKO_EXAMPLES;
+  const LETTER = /[\p{L}\p{N}]/u;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Which moments the page shows, named by the text typed so far. `context`: where each scenario's
+  // two answers (with and without screen text) are compared. `steer`: a suggestion shown after
+  // `before`, and the one that replaces it once the writer has typed `after` instead. `log`: the
+  // scenarios whose suggestions fill the completion log.
+  const PAGE = {
+    context: {
+      "landing-openreview": "We added the no-curriculum ",
+      "landing-github": "Nice fix. finfo(",
+      "landing-notes": "MoLE routes each token to ",
+      "landing-messages": "we still have until ",
+    },
+    steer: [
+      { id: "landing-openreview", title: "Rebutting Reviewer 2xQf", before: "and reran GSM8K with ", after: "5 " },
+      { id: "landing-slack", title: "Answering in #runs", before: "I'll restart from ", after: "the step 40,000 " },
+    ],
+    log: ["landing-slack", "landing-openreview", "landing-github", "landing-notes", "landing-messages"],
+  };
+
+  // ---------------------------------------------------------------------------------------------
+  // Suggestion rules
+
+  /** The piece of `ghost` one Tab takes: leading space and the next word, without the punctuation
+   *  that ends it; punctuation on its own binds to the word after it. */
+  function nextUnit(ghost) {
+    const m = /^\s*\S+/.exec(ghost);
+    if (!m) return "";
+    const token = m[0];
+    if (!LETTER.test(token)) {
+      const rest = ghost.slice(token.length);
+      return /\S/.test(rest) ? token + nextUnit(rest) : token;
+    }
+    const word = token.replace(/[.,!?;:…]+$/, "");
+    return word;
+  }
+
+  function wordCount(text) {
+    return (text.match(/\S+/g) || []).filter((w) => LETTER.test(w)).length;
+  }
+
+  /** A suggestion session: a decoded text (`pool`) of which `start..end` is on screen. */
+  function makeSession(answer, longer) {
+    const shown = answer[0];
+    const pool = longer && longer.startsWith(shown) ? longer : shown;
+    return { pool, start: 0, end: shown.length, target: Math.max(wordCount(shown), 1), ms: answer[1] };
+  }
+
+  /** Refill keeps about as many words ahead as the first answer showed, adding only at the end. */
+  function refill(session) {
+    let grew = false;
+    while (wordCount(session.pool.slice(session.start, session.end)) < session.target && session.end < session.pool.length) {
+      const unit = nextUnit(session.pool.slice(session.end)) || session.pool.slice(session.end);
+      session.end += unit.length;
+      grew = true;
+    }
+    return grew;
+  }
+
+  /**
+   * Replays a scenario's reference text through the suggestion rules. The writer takes a shown
+   * word when it is the one they meant (alternating Tab and typing it), and otherwise types their
+   * own letters. Returns one frame per visible change.
+   */
+  function simulate(id, condition) {
+    const sc = data.scenarios[id];
+    const ref = sc.text;
+    const answers = sc[condition];
+    const longer = condition === "screen" ? sc.long || {} : {};
+    const frames = [];
+    let i = 0;
+    let session = null;
+    let tabTurn = true;
+    const ghostText = () => (session ? session.pool.slice(session.start, session.end) : "");
+    const push = (action, extra) => frames.push(Object.assign({ action, typed: ref.slice(0, i), ghost: ghostText() }, extra));
+    const consumed = () => {
+      if (session && session.start >= session.end) session = null;
+    };
+
+    while (i < ref.length) {
+      if (!session) {
+        const answer = answers[i];
+        if (answer && /\S/.test(answer[0])) {
+          session = makeSession(answer, longer[i]);
+          push("show", { ms: answer[1], at: i });
+        }
+      }
+      if (!session) {
+        i += 1;
+        push("type", { key: ref[i - 1] });
+        continue;
+      }
+      const unit = nextUnit(ghostText());
+      if (unit && LETTER.test(unit) && ref.startsWith(unit, i)) {
+        if (tabTurn) {
+          i += unit.length;
+          session.start += unit.length;
+          push("tab", { text: unit });
+        } else {
+          for (const ch of unit) {
+            i += 1;
+            session.start += 1;
+            push("through", { key: ch });
+          }
+        }
+        tabTurn = !tabTurn;
+        if (refill(session)) push("refill");
+        consumed();
+        continue;
+      }
+      const ch = ref[i];
+      i += 1;
+      if (ghostText()[0] === ch) {
+        session.start += 1;
+        push("through", { key: ch });
+        consumed();
+      } else {
+        const retired = ghostText();
+        session = null;
+        push("type", { key: ch, diverged: retired });
+      }
+    }
+    return frames;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Rendering
+
+  function escapeHTML(text) {
+    return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  /** Field HTML: typed text, caret, then the ghost with the next Tab's piece underlined. */
+  function fieldHTML(prefix, typed, ghost, options = {}) {
+    let html = escapeHTML(prefix + typed) + '<span class="caret"></span>';
+    if (ghost) {
+      const unit = nextUnit(ghost);
+      const lead = unit.match(/^\s*/)[0];
+      const rest = ghost.slice(unit.length);
+      const marked = (text) => (options.marks ? markWords(text, options.marks) : escapeHTML(text));
+      // Words a refill just added are set apart in the still frames.
+      const added = options.added ? Math.max(0, rest.length - options.added) : rest.length;
+      html += '<span class="ghost' + (options.fresh ? " fresh" : "") + '">' + escapeHTML(lead) +
+        '<span class="next">' + marked(unit.slice(lead.length)) + "</span>" + marked(rest.slice(0, added)) +
+        (added < rest.length ? '<span class="' + (options.addedClass || "added") + '">' + marked(rest.slice(added)) + "</span>" : "") + "</span>";
+    }
+    return html;
+  }
+
+  /** Words of `text` that also appear in the window's own text, for highlighting both. */
+  function sharedWords(text, screen) {
+    const screenWords = new Set((screen.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.:'-]*[\p{L}\p{N}]|\p{N}/gu) || []));
+    const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}.:'-]*[\p{L}\p{N}]|\p{N}/gu) || []).filter((w) => {
+      const lower = w.toLowerCase();
+      return screenWords.has(lower) && lower.length >= (/\p{N}/u.test(lower) ? 2 : 4) && !STOPWORDS.has(lower);
+    });
+    return new Set(words.map((w) => w.toLowerCase()));
+  }
+  const STOPWORDS = new Set("that this with from have your will been were they them then than what when where which there their about would could should into just also more some only".split(" "));
+
+  function markWords(text, marks) {
+    return text.split(/([\p{L}\p{N}][\p{L}\p{N}.:'-]*[\p{L}\p{N}]|\p{N})/u).map((part, index) =>
+      index % 2 === 1 && marks.has(part.toLowerCase()) ? "<mark>" + escapeHTML(part) + "</mark>" : escapeHTML(part)).join("");
+  }
+
+  /** Highlights `marks` in the window's static text (everything but the field). */
+  function markWindow(root, marks) {
+    root.querySelectorAll("mark[data-auto]").forEach((m) => m.replaceWith(document.createTextNode(m.textContent)));
+    root.normalize();
+    if (!marks.size) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => (node.parentElement.closest("[data-field]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      const html = markWords(node.textContent, marks);
+      if (!html.includes("<mark>")) continue;
+      const span = document.createElement("span");
+      span.innerHTML = html.replaceAll("<mark>", '<mark data-auto="">');
+      node.replaceWith(...span.childNodes);
+    }
+  }
+
+  function screenText(root) {
+    const clone = root.cloneNode(true);
+    clone.querySelectorAll("[data-field]").forEach((f) => f.remove());
+    return clone.textContent;
+  }
+
+  /** The end of `text` that fits a small card, cut at a word. */
+  function tail(text, max) {
+    if (text.length <= max) return text;
+    const cut = text.slice(text.length - max);
+    return "…" + cut.slice(cut.indexOf(" ") + 1);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Hero: one reply written live
+
+  function setupHero() {
+    const figure = document.querySelector(".hero-demo");
+    const id = figure.querySelector("[data-scenario]").dataset.scenario;
+    const field = figure.querySelector("[data-field]");
+    const key = figure.querySelector("[data-key-tab]");
+    const log = figure.querySelector("[data-key-log]");
+    const sc = data.scenarios[id];
+    const frames = simulate(id, "screen");
+
+    // Only a new suggestion fades in as a whole; a refill fades in just the words it adds.
+    const render = (frame, fresh, added) => {
+      field.innerHTML = fieldHTML(sc.prefix, frame.typed, frame.ghost, { fresh, added, addedClass: "fresh" });
+    };
+    if (reducedMotion) {
+      const still = frames.find((f) => f.action === "show" && f.typed.length > 20) || frames[frames.length - 1];
+      render(still, false);
+      log.textContent = "Tab takes the underlined word";
+      return;
+    }
+
+    let timer = null;
+    let index = 0;
+    let visible = false;
+    let shows = 0;
+    const random = seeded(7);
+    const step = () => {
+      if (!visible) { timer = null; return; }
+      if (index >= frames.length) {
+        timer = setTimeout(() => { index = 0; shows = 0; step(); }, 3200);
+        return;
+      }
+      const frame = frames[index];
+      const next = frames[index + 1];
+      let delay;
+      field.classList.toggle("typing", frame.action === "type" || frame.action === "through");
+      switch (frame.action) {
+        case "show":
+          shows += 1;
+          render(frame, true);
+          log.textContent = shows === 1 ? "Suggested in " + Math.round(frame.ms) + " ms" : "New suggestion in " + Math.round(frame.ms) + " ms";
+          delay = 420;
+          break;
+        case "tab":
+          key.classList.add("pressed");
+          setTimeout(() => key.classList.remove("pressed"), 140);
+          render(frame, false);
+          log.textContent = "Tab took “" + frame.text.trim() + "”";
+          delay = 520;
+          break;
+        case "refill":
+          render(frame, false, frame.ghost.length - frames[index - 1].ghost.length);
+          delay = 260;
+          break;
+        case "through":
+          render(frame, false);
+          if (frame.key !== " ") log.textContent = "Typing the same letters keeps it";
+          delay = 70 + random() * 60;
+          break;
+        default:
+          render(frame, false);
+          if (frame.diverged) log.textContent = "Typed something else";
+          delay = frame.key === " " ? 90 : 55 + random() * 70;
+      }
+      // A suggestion appears after its real decode time, measured when the example was made.
+      if (next && next.action === "show") delay = Math.max(delay, next.ms);
+      index += 1;
+      timer = setTimeout(step, delay);
+    };
+    render({ typed: "", ghost: "" }, false);
+    new IntersectionObserver((entries) => {
+      visible = entries[0].isIntersecting;
+      if (visible && !timer) timer = setTimeout(step, 600);
+    }).observe(figure);
+  }
+
+  function seeded(seed) {
+    return () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Screen context: the same draft with and without the screen
+
+  function setupContext() {
+    const tabs = document.querySelectorAll("#context [data-tab]");
+    const withEl = document.querySelector("[data-compare-with]");
+    const withoutEl = document.querySelector("[data-compare-without]");
+    const show = (id) => {
+      tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === id)));
+      document.querySelectorAll("#context [data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== id; });
+      const sc = data.scenarios[id];
+      const n = sc.text.indexOf(PAGE.context[id]) + PAGE.context[id].length;
+      const panel = document.querySelector('#context [data-panel="' + id + '"]');
+      const withAnswer = (sc.screen[n] || [""])[0];
+      const withoutAnswer = (sc.none[n] || [""])[0];
+      const typed = sc.text.slice(0, n);
+      const marks = sharedWords(withAnswer, screenText(panel));
+      markWindow(panel, marks);
+      panel.querySelector("[data-field]").innerHTML = fieldHTML(sc.prefix, typed, withAnswer, { marks });
+      const shortTyped = tail(sc.prefix + typed, 54);
+      withEl.innerHTML = '<span class="typed">' + escapeHTML(shortTyped) + '</span><span class="ghost">' + markWords(withAnswer, marks) + "</span>";
+      withoutEl.innerHTML = '<span class="typed">' + escapeHTML(shortTyped) + '</span><span class="ghost">' + (escapeHTML(withoutAnswer) || "<em>(nothing shown)</em>") + "</span>";
+    };
+    tabs.forEach((t) => t.addEventListener("click", () => show(t.dataset.tab)));
+    show(tabs[0].dataset.tab);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Stability: four moments of one suggestion
+
+  function setupFilmstrip() {
+    const list = document.querySelector("[data-filmstrip]");
+    const id = list.dataset.filmstrip;
+    const sc = data.scenarios[id];
+    const frames = simulate(id, "screen");
+    // Follow one suggestion through its life: when it appears, the first Tab, typing a word through,
+    // and a refill adding a word at the end. Skip the first few words, where there is little to see.
+    const picks = [];
+    // Prefer a suggestion that starts at a word boundary.
+    const order = frames.map((f, s) => s).filter((s) => frames[s].action === "show" && frames[s].typed.length >= 20)
+      .sort((x, y) => Number(!frames[x].typed.endsWith(" ")) - Number(!frames[y].typed.endsWith(" ")) || x - y);
+    for (const s of order) {
+      if (picks.length) break;
+      const life = [];
+      for (let j = s + 1; j < frames.length && frames[j].action !== "show" && frames[j].action !== "type"; j += 1) life.push(frames[j]);
+      const tab = life.findIndex((f) => f.action === "tab");
+      const through = life.findIndex((f, k) => k > tab && f.action === "through" && (!life[k + 1] || life[k + 1].action !== "through"));
+      const grown = life.findIndex((f, k) => k > through && f.action === "refill");
+      if (tab < 0 || through < 0 || grown < 0) continue;
+      const before = life[grown - 1];
+      const added = life[grown].ghost.length - before.ghost.length;
+      picks.push(
+        { title: "It appears", note: Math.round(frames[s].ms) + " ms after the last key", frame: frames[s] },
+        { title: "Tab takes one word", note: "“" + life[tab].text.trim() + "” is in; the rest stays put", frame: life[tab] },
+        { title: "Or type it", note: "Same letters, same suggestion", frame: life[through] },
+        { title: "More at the end", note: "“" + life[grown].ghost.slice(-added).trim() + "” joins from the same decode", frame: life[grown], added },
+      );
+    }
+    list.innerHTML = picks.map((p) => '<li class="frame"><h3>' + p.title + "</h3><p>" + escapeHTML(p.note) + '</p><div class="field">' +
+      fieldHTML("", tail(sc.prefix + p.frame.typed, 64), p.frame.ghost, { added: p.added }) + "</div></li>").join("");
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Steering: the first different letter brings a new suggestion
+
+  function setupSteer() {
+    const grid = document.querySelector("[data-steer]");
+    grid.innerHTML = PAGE.steer.map(({ id, title, before, after }) => {
+      const sc = data.scenarios[id];
+      const from = sc.text.indexOf(before) + before.length;
+      const to = sc.text.indexOf(after, from - before.length) + after.length;
+      const [oldGhost] = sc.screen[from];
+      const [newGhost, ms] = sc.screen[to];
+      const typed = tail(sc.prefix + sc.text.slice(0, from), 44);
+      const typedNew = sc.text.slice(from, to);
+      return '<div class="steer"><h3>' + escapeHTML(title) + "</h3>" +
+        '<div class="step"><span>Suggested</span><p>' + escapeHTML(typed) + '<span class="ghost">' + escapeHTML(oldGhost) + "</span></p></div>" +
+        '<div class="step"><span>You type</span><p>' + escapeHTML(typed) + '<span class="typed-new">' + escapeHTML(typedNew.trimEnd()) + "</span></p></div>" +
+        '<div class="step"><span>New</span><p>' + escapeHTML(typed) + escapeHTML(typedNew) + '<span class="ghost">' + escapeHTML(newGhost) +
+        '</span><span class="ms">' + ms + " ms after the last key</span></p></div></div>";
+    }).join("");
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Completion log illustration, from the demo sessions above
+
+  function setupLog() {
+    const rows = [];
+    for (const id of PAGE.log) {
+      const sc = data.scenarios[id];
+      // Two suggestions made at word starts a third and two thirds into each sentence, coloured by
+      // what the sentence went on to say.
+      const starts = Object.keys(sc.screen).map(Number).filter((n) => n >= 20 && sc.text[n - 1] === " ").sort((x, y) => x - y);
+      for (const n of [starts[Math.floor(starts.length / 3)], starts[Math.floor((2 * starts.length) / 3)]]) {
+        if (n === undefined) continue;
+        const frame = { typed: sc.text.slice(0, n), ghost: sc.screen[n][0], ms: sc.screen[n][1] };
+        const next = sc.text.slice(frame.typed.length);
+        let html = "";
+        let offset = 0;
+        let kept = true;
+        for (let rest = frame.ghost; /\S/.test(rest);) {
+          const unit = nextUnit(rest) || rest;
+          kept = kept && next.startsWith(unit, offset);
+          html += escapeHTML(unit.match(/^\s*/)[0]) + '<span class="part ' + (kept ? "kept" : "missed") + '">' + escapeHTML(unit.trim()) + "</span>";
+          offset += unit.length;
+          rest = rest.slice(unit.length);
+        }
+        rows.push('<li><span class="lat"><b>' + frame.ms + " ms</b>" + escapeHTML(sc.app) + '</span><span><span class="ctx">' +
+          escapeHTML(tail(sc.prefix + frame.typed, 40)) + "</span>" + html + "</span></li>");
+      }
+    }
+    document.querySelector("[data-log-rows]").innerHTML = rows.join("");
+  }
+
+  // ---------------------------------------------------------------------------------------------
+
+  function setupTheme() {
+    const button = document.querySelector(".theme-toggle");
+    button.addEventListener("click", () => {
+      const root = document.documentElement;
+      const dark = root.dataset.theme ? root.dataset.theme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      root.dataset.theme = dark ? "light" : "dark";
+      try { localStorage.setItem("tako-theme", root.dataset.theme); } catch (e) {}
+    });
+  }
+  // ---------------------------------------------------------------------------------------------
+
+  setupTheme();
+  if (data) {
+    document.querySelectorAll("[data-model-name]").forEach((el) => { el.textContent = data.model; });
+    document.querySelectorAll("[data-commit]").forEach((el) => { el.textContent = data.commit ? "at " + data.commit : ""; });
+    setupHero();
+    setupContext();
+    setupFilmstrip();
+    setupSteer();
+    setupLog();
+  }
+})();

@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tako Tab: autocomplete that reads the room</title>
+  <meta name="description" content="Tako Tab suggests the next few words in almost any Mac text field, using what is on your screen as context. Suggestions hold still while you type and follow you when you write something else. Runs on your Mac.">
+  <meta name="theme-color" content="#f6efe2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1d1a17" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="Tako Tab: autocomplete that reads the room">
+  <meta property="og:description" content="Local, screen-aware autocomplete for every text field on your Mac.">
+  <meta property="og:url" content="https://mrvplusone.github.io/tako-tab/">
+  <meta property="og:image" content="https://mrvplusone.github.io/tako-tab/images/tako-tab-icon.png">
+  <link rel="canonical" href="https://mrvplusone.github.io/tako-tab/">
+  <link rel="icon" href="images/tako-tab-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="images/tako-tab-icon.png">
+  <link rel="preload" href="fonts/Nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    // Apply a saved or requested theme before first paint so the page never flashes the wrong one.
+    (function () {
+      var requested = new URLSearchParams(location.search).get("theme");
+      var saved = null;
+      try { saved = localStorage.getItem("tako-theme"); } catch (e) {}
+      var theme = requested || saved;
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <!-- Tako's head and the Tab key, from the app icon's line drawing. -->
+      <symbol id="tako-head" viewBox="-170 -205 340 360">
+        <path d="M -150,20 C -150,-40 -138,-78 -116,-100 L -126,-168 Q -128,-190 -108,-182 L -36,-130 C -12,-136 12,-136 36,-130 L 108,-182 Q 128,-190 126,-168 L 116,-100 C 138,-78 150,-40 150,20 C 150,100 85,140 0,140 C -85,140 -150,100 -150,20 Z" fill="var(--card)" stroke="currentColor" stroke-width="18" stroke-linejoin="round"/>
+        <path d="M -76,18 Q -54,-8 -32,18 M 32,18 Q 54,-8 76,18" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="tab-arrow" viewBox="0 0 34 20">
+        <path d="M2 10 H27 M21 4 L27 10 L21 16 M32 3 V17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="nav" id="top">
+    <a class="brand" href="#top" aria-label="Tako Tab home">
+      <img src="images/tako-tab-icon.svg" width="36" height="36" alt="">
+      <span>Tako Tab</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#context">Context</a>
+      <a href="#steady">Stability</a>
+      <a href="#local">Privacy</a>
+      <a href="#install">Install</a>
+    </nav>
+    <div class="nav-end">
+      <button class="theme-toggle" type="button" aria-label="Switch between light and dark">
+        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1Z"/></svg>
+      </button>
+      <a class="button small" href="https://github.com/MrVPlusOne/tako-tab">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Local autocomplete for macOS</p>
+        <h1>Autocomplete that <em>reads the room.</em></h1>
+        <p class="lede">Tako Tab suggests the next few words in almost any text field on your Mac. It reads what is on your screen, so a reply knows what it is replying to. Suggestions hold still while you type and follow you the moment you write something else.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/MrVPlusOne/tako-tab/releases/latest/download/Tako-Tab.dmg">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M11.2 8.5c0-1.6 1.3-2.4 1.4-2.4-.8-1.1-2-1.3-2.4-1.3-1-.1-2 .6-2.5.6s-1.3-.6-2.2-.6C4.4 4.8 3.3 5.5 2.7 6.6c-1.2 2.1-.3 5.2.9 6.9.6.8 1.2 1.7 2.1 1.7.8 0 1.2-.5 2.2-.5s1.3.5 2.2.5 1.5-.8 2-1.7c.6-.9.9-1.8.9-1.9 0 0-1.8-.7-1.8-3.1ZM9.6 3.6c.5-.6.8-1.3.7-2.1-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8.1 1.5-.4 2-1.1Z"/></svg>
+            Download for Mac
+          </a>
+          <a class="button" href="https://github.com/MrVPlusOne/tako-tab">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+            Source on GitHub
+          </a>
+        </div>
+        <p class="fineprint">macOS 14 or later · Free and open source (AGPL-3.0) · A fork of <a href="https://cotabby.app">Cotabby</a></p>
+      </div>
+
+      <figure class="hero-demo" aria-label="Animated example: answering a crashed training run in Slack with Tako Tab">
+        <div class="peek" aria-hidden="true"><svg><use href="#tako-head"/></svg></div>
+        <div class="window slack" data-scenario="landing-slack">
+          <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="title">pretraining-team</span></div>
+          <div class="slack-body">
+            <aside class="slack-side">
+              <b>pretraining-team</b>
+              <span class="dim">Threads</span><span class="dim">Activity</span>
+              <span class="group">Channels</span>
+              <span># evals</span><span># infra</span><span># papers</span><span class="on"># runs</span>
+              <span class="group">Direct messages</span>
+              <span><i class="dot" style="--hue:200"></i>Ana Ruiz</span><span><i class="dot" style="--hue:140"></i>Kenji Mori</span>
+            </aside>
+            <div class="slack-main">
+              <div class="slack-head"><b># runs</b><span class="muted">12 members</span></div>
+              <div class="slack-feed">
+                <div class="post"><span class="avatar" style="--hue:140">KM</span><div><p><strong>Kenji Mori</strong> <span class="muted">9:12 AM</span></p><p>eval sweep config is merged, will launch on the H100 node once it's free</p></div></div>
+                <div class="post"><span class="avatar bot" style="--hue:45">W</span><div><p><strong>wandb-bot</strong> <span class="app-tag">APP</span> <span class="muted">9:41 AM</span></p><p>Run <code>7b-base-v3</code> crashed: loss spiked to <b>7.81</b> at step 41,200</p><p class="muted small">lr 3e-4 · grad norm 182.4 · last good checkpoint: step 40,000</p>
+                  <div class="chart" aria-hidden="true">
+                    <span class="chart-label">train/loss</span>
+                    <svg viewBox="0 0 300 80" preserveAspectRatio="none"><path class="grid" d="M0 20H300M0 45H300M0 70H300"/><path class="curve" d="M0 14 C30 34 60 46 100 52 S170 60 210 62 S250 64 262 64 L268 63 L272 18 L278 6 L284 9"/><circle class="spike" cx="278" cy="6" r="3.5"/></svg>
+                  </div></div></div>
+                <div class="post"><span class="avatar" style="--hue:200">AR</span><div><p><strong>Ana Ruiz</strong> <span class="muted">9:44 AM</span></p><p><span class="mention">@Sam</span> was this the new data mix? We need the 8×H100 node back for the eval sweep by noon</p></div></div>
+              </div>
+              <div class="slack-compose"><div class="field" data-field></div><div class="compose-tools muted">+ &nbsp;Aa &nbsp;@ &nbsp;☺</div></div>
+            </div>
+          </div>
+        </div>
+        <figcaption class="keys" aria-live="off">
+          <span class="key" data-key-tab><svg><use href="#tab-arrow"/></svg>tab</span>
+          <span class="key-log" data-key-log>Watch a reply get written</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <p class="provenance" id="provenance">
+      The people and messages on this page are made up. The suggestions are not: each grey word was written by
+      <span data-model-name>Gemma 4 E4B</span> running Tako Tab's own prompt and model code on a MacBook Pro, from the text in that window.
+    </p>
+
+    <section class="section" id="context">
+      <div class="section-head">
+        <h2>It reads the screen, not just the box</h2>
+        <p>The review you are rebutting, the pull request you are reviewing, the paper in the next window: Tako Tab reads the text around your field and gives it to the model with what you have typed. Compare the same draft with and without it.</p>
+      </div>
+
+      <div class="segmented" role="tablist" aria-label="Examples">
+        <button role="tab" aria-selected="true" data-tab="landing-openreview">OpenReview</button>
+        <button role="tab" aria-selected="false" data-tab="landing-github">GitHub</button>
+        <button role="tab" aria-selected="false" data-tab="landing-notes">arXiv</button>
+        <button role="tab" aria-selected="false" data-tab="landing-messages">Messages</button>
+      </div>
+
+      <div class="context-stage">
+        <div class="context-panel" data-panel="landing-openreview">
+          <div class="window browser" data-scenario="landing-openreview">
+            <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="url">openreview.net/forum?id=Xk29fQ</span></div>
+            <div class="or-bar">OpenReview.net</div>
+            <div class="or">
+              <h3>Curriculum Distillation for Small Language Models</h3>
+              <p class="muted small">Anonymous Authors · Submitted to ICLR 2027 · Readers: Everyone</p>
+              <div class="or-note">
+                <p class="or-title">Official Review of Submission 4127 by Reviewer 2xQf</p>
+                <p><b>Summary:</b> The paper distills a 70B teacher into a 1.3B student, ordering training examples from easy to hard.</p>
+                <p><b>Rating:</b> 4: Borderline reject &nbsp; <b>Confidence:</b> 4: confident, but not absolutely certain</p>
+                <p><b>Weaknesses:</b><br>1. Table 3 has no baseline without the curriculum, so the gain could come from the longer training schedule alone.<br>2. GSM8K results use only 3 seeds and report no error bars.</p>
+                <p><b>Questions:</b> Does the method still help at 7B scale?</p>
+              </div>
+              <div class="or-note reply">
+                <p class="or-title">Official Comment by Authors</p>
+                <div class="field box" data-field></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="context-panel" data-panel="landing-github" hidden>
+          <div class="window browser" data-scenario="landing-github">
+            <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="url">github.com/lab/fasttrain/pull/812</span></div>
+            <div class="gh-repo"><b>lab / fasttrain</b><span>Code</span><span>Issues 31</span><span class="on">Pull requests 9</span><span>Actions</span></div>
+            <div class="pr">
+              <h3>Fix NaNs in fp16 attention <span class="muted">#812</span></h3>
+              <p class="pr-sub"><span class="state">Open</span> mkim wants to merge 2 commits into <code>main</code> from <code>fix-fp16-nans</code></p>
+              <div class="gh-tabs"><span>Conversation 4</span><span>Commits 2</span><span>Checks 3</span><span class="on">Files changed 1</span></div>
+              <div class="diff">
+                <div class="diff-file">src/model/attention.py</div>
+                <div class="hunk">@@ -88,7 +88,7 @@ def attend(q, k, v, mask):</div>
+                <div class="ctx"><i>88</i>  scores = q @ k.transpose(-2, -1) / math.sqrt(d)</div>
+                <div class="del"><i>89</i>- scores = scores.masked_fill(mask == 0, float("-inf"))</div>
+                <div class="add"><i>89</i>+ scores = scores.masked_fill(mask == 0, torch.finfo(scores.dtype).min)</div>
+                <div class="ctx"><i>90</i>  probs = scores.softmax(dim=-1)</div>
+              </div>
+              <div class="check"><span class="x">✕</span><div><strong>Some checks were not successful</strong> <span class="muted">1 failing, 2 successful checks</span><br>CI / gpu-tests: <code>test_bf16_attention</code> failed<br><code>AssertionError: max abs diff 0.031 &gt; atol 0.01 (dtype=bfloat16)</code></div></div>
+              <div class="comment-box"><div class="comment-tabs"><b>Write</b><span>Preview</span></div><div class="field box" data-field></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="context-panel" data-panel="landing-notes" hidden>
+          <div class="split" data-scenario="landing-notes">
+            <div class="window browser paper">
+              <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="url">arxiv.org/abs/2611.04217</span></div>
+              <div class="arxiv-bar">arXiv &gt; cs &gt; arXiv:2611.04217</div>
+              <div class="paper-body">
+                <p class="muted small">Computer Science &gt; Machine Learning</p>
+                <h3>Mixture of LoRA Experts Is All You Need for Math Reasoning</h3>
+                <p class="authors">Lena Hoffmann, Arjun Patel, Wei Zhang</p>
+                <p class="abstract"><b>Abstract:</b> We route each token to 2 of 64 LoRA experts trained on top of a frozen 8B base model. With 0.6% trainable parameters, MoLE matches full fine-tuning on GSM8K (84.1 vs 84.3) and beats it on MATH by 2.7 points. Training takes 11 hours on 8 H100s.</p>
+                <p class="small">Access Paper: <a>View PDF</a> · <a>HTML</a></p>
+              </div>
+            </div>
+            <div class="window notes">
+              <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="title">Notes</span></div>
+              <div class="notes-body">
+                <aside class="notes-side"><span class="group">iCloud</span><span>Lab meeting</span><span class="on">Reading list</span><span>Ideas</span></aside>
+                <div class="note-body"><p class="muted small">Today 22:14</p><div class="field plain" data-field></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="context-panel" data-panel="landing-messages" hidden>
+          <div class="window messages" data-scenario="landing-messages">
+            <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="title">Priya</span></div>
+            <div class="messages-body">
+              <aside class="convos">
+                <div class="convo on"><span class="avatar" style="--hue:320">P</span><div><b>Priya</b><span>so do we rerun the ablations…</span></div></div>
+                <div class="convo"><span class="avatar" style="--hue:30">M</span><div><b>Mom</b><span>Call me when you're up</span></div></div>
+                <div class="convo"><span class="avatar" style="--hue:140">KM</span><div><b>Kenji Mori</b><span>node is free 👍</span></div></div>
+              </aside>
+              <div class="messages-main">
+                <div class="thread">
+                  <p class="stamp">Today 23:02</p>
+                  <p class="bubble in">NEURIPS DEADLINE EXTENDED</p>
+                  <p class="bubble in">new deadline is Friday 11:59pm AoE</p>
+                  <p class="bubble in">so do we rerun the ablations or sleep</p>
+                  <p class="delivered">Delivered</p>
+                </div>
+                <div class="imessage"><div class="field pill" data-field></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare" data-compare>
+        <div class="compare-row with">
+          <span class="compare-label">With the screen</span>
+          <p class="compare-text" data-compare-with></p>
+        </div>
+        <div class="compare-row without">
+          <span class="compare-label">Field text only</span>
+          <p class="compare-text" data-compare-without></p>
+        </div>
+      </div>
+      <p class="compare-note">Across these five scenarios, the first suggested word was the one actually typed next <b>46%</b> of the time with the screen and <b>21%</b> without it.</p>
+    </section>
+
+    <section class="section" id="steady">
+      <div class="section-head">
+        <h2>Suggestions that hold still</h2>
+        <p>A word, once shown, stays put. <kbd>Tab</kbd> takes one word, and typing the same letters works too. Behind the last word the model keeps writing from where it stopped, so new words only ever appear at the end. The thin underline marks what the next <kbd>Tab</kbd> takes.</p>
+      </div>
+      <ol class="filmstrip" data-filmstrip="landing-openreview"></ol>
+    </section>
+
+    <section class="section" id="steer">
+      <div class="section-head">
+        <h2>Steer it by typing</h2>
+        <p>Want something else? Just write it. The old suggestion goes with your first different letter, and a new one built on your words takes its place, usually before the next key.</p>
+      </div>
+      <div class="steer-grid" data-steer></div>
+    </section>
+
+    <section class="section" id="local">
+      <div class="section-head">
+        <h2>A small model, on your Mac</h2>
+        <p>Suggestions come from a local model running in the app through llama.cpp, or from Apple Intelligence. What you type and what is on your screen stay on your Mac.</p>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>26 ms</b><span>median to the first word with Qwen3.5 2B on an M4 Max, warm cache</span></div>
+        <div class="stat"><b>0 bytes</b><span>leave your Mac with the local engines; no account, no telemetry</span></div>
+        <div class="stat"><b>1 word</b><span>per <kbd>Tab</kbd>, from a window of about 8 tokens ahead of the caret</span></div>
+      </div>
+      <div class="cards three">
+        <div class="card"><h3>Models you choose</h3><p>Qwen3.5 2B by default, Gemma 4 E4B for the best quality, any GGUF you drop in, or Apple Intelligence on macOS 26. Switch from the menu bar.</p></div>
+        <div class="card"><h3>Two permissions</h3><p><b>Accessibility</b> to read the field you type in and insert what you accept. <b>Screen Recording</b>, optional, to read the text around it. Password fields are always skipped.</p></div>
+        <div class="card"><h3>Off where it should be</h3><p>Code editors with their own completion (VS Code, Cursor, Xcode, JetBrains IDEs) start switched off. The menu bar turns Tako Tab off for any app in one click.</p></div>
+      </div>
+    </section>
+
+    <section class="section" id="log">
+      <div class="section-head">
+        <h2>See what it got right</h2>
+        <p>With Debug recording on, Tako Tab keeps a private log on your Mac. Each suggestion is coloured by what happened to it next: the words you kept, the ones you took and then deleted, and the ones you never took.</p>
+      </div>
+      <div class="window log" aria-label="Illustration of the Recent Completions window">
+        <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="title">Recent Completions</span></div>
+        <div class="log-legend"><span class="kept">kept</span><span class="undone">taken, then deleted</span><span class="missed">not taken</span></div>
+        <ul class="log-rows" data-log-rows></ul>
+      </div>
+    </section>
+
+    <section class="section" id="fork">
+      <div class="section-head">
+        <h2>What changed from Cotabby</h2>
+        <p>Tako Tab is a fork of <a href="https://github.com/FuJacob/cotabby">Cotabby</a>, which does the hard platform work: following the focused field, drawing ghost text in almost any app and inserting what you accept. The fork reworks what the model sees and how a suggestion behaves while you type.</p>
+      </div>
+      <div class="cards two">
+        <div class="card"><h3>The screen is context</h3><p>Text around the field is read with on-device OCR, in English and Chinese, ordered so the lines nearest your field come last. It is read at typing pauses and never delays or retracts a suggestion.</p></div>
+        <div class="card"><h3>A window you walk through</h3><p>The ghost shows a fixed number of tokens ahead. Each word streams in as soon as it is decoded, and refills continue the model's own text, so they can never disagree with what you saw.</p></div>
+        <div class="card"><h3>Punctuation that behaves</h3><p><kbd>Tab</kbd> never grabs the period at the end of a word; it leads the next piece instead. Typos and broken joins are caught before they show.</p></div>
+        <div class="card"><h3>Measured on real typing</h3><p>Failed suggestions from the local log become an evaluation set for comparing models, prompts and screen budgets, and an end-to-end test types real sentences against the installed app.</p></div>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="section-head">
+        <h2>Install</h2>
+        <p>Tako Tab is free. It is not notarized by Apple (that needs a paid developer account), so macOS asks you to confirm the first open.</p>
+      </div>
+      <ol class="install-steps">
+        <li class="card"><h3>Download</h3><p><a href="https://github.com/MrVPlusOne/tako-tab/releases/latest/download/Tako-Tab.dmg">Tako-Tab.dmg</a>, open it and drag Tako Tab into Applications.</p></li>
+        <li class="card"><h3>Open it once</h3><p>macOS blocks the first open: click <b>Done</b>, then <b>System Settings › Privacy &amp; Security › Open Anyway</b>.</p></li>
+        <li class="card"><h3>Grant access</h3><p>Allow Accessibility, and Screen Recording for screen context. Then pick a model from the menu bar.</p></li>
+      </ol>
+      <p class="after-terminal">Release notes and older builds are on the <a href="https://github.com/MrVPlusOne/tako-tab/releases">releases page</a>. Prefer to build it yourself? You need Xcode and an Apple Development certificate (a free Personal Team works):</p>
+      <pre class="terminal"><code><span class="prompt">$</span> git clone https://github.com/MrVPlusOne/tako-tab.git
+<span class="prompt">$</span> cd tako-tab
+<span class="prompt">$</span> scripts/dev-setup.sh
+<span class="prompt">$</span> COTABBY_SIGNING_IDENTITY="Apple Development: you@example.com (XXXXXXXXXX)" \
+    scripts/build_and_run.sh verify Release</code></pre>
+    </section>
+
+    <section class="section faq" id="faq">
+      <div class="section-head"><h2>Questions</h2></div>
+      <details><summary>Does anything I type leave my Mac?</summary><p>Not with the Open Source or Apple Intelligence engines: generation runs on your Mac and there is no telemetry. If you configure an OpenAI-compatible endpoint, Tako Tab sends a bounded request to that endpoint only. The network is otherwise used for model downloads.</p></details>
+      <details><summary>Does it keep screenshots?</summary><p>Only if you turn on Debug recording, which keeps the completion log, with prompts and screen captures, in Tako Tab's folder under Application Support. Normally screen text is read in memory and discarded.</p></details>
+      <details><summary>Which Macs does it run on?</summary><p>macOS 14 or later. Apple silicon is strongly recommended for the local models; Apple Intelligence needs macOS 26 on a supported Mac.</p></details>
+      <details><summary>Can I run it next to Cotabby?</summary><p>Yes. Tako Tab installs as its own app with its own settings and permissions.</p></details>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-art" aria-hidden="true"><svg><use href="#tako-head"/></svg></div>
+    <p><b>Tako Tab</b> is named after Tako, the cat peeking over the Tab key. It is a fork of <a href="https://github.com/FuJacob/cotabby">Cotabby</a> by Jacob Fu and contributors, under the <a href="https://github.com/MrVPlusOne/tako-tab/blob/main/LICENSE">AGPL-3.0</a>.</p>
+    <p class="muted">Examples generated by <span data-model-name>Gemma 4 E4B</span> with Tako Tab <span data-commit></span>. Fonts: Nunito, Inter and JetBrains Mono (SIL OFL).</p>
+  </footer>
+
+  <script src="examples.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

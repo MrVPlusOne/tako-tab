@@ -1,0 +1,77 @@
+{
+  "version": 2,
+  "language": "en",
+  "provenance": "Synthetic scenarios written in December 2026 for the Tako Tab landing page demos, aimed at machine learning researchers. Invented people, papers, runs, repositories and screen text; no captured user text or screenshots.",
+  "phrases": [
+    {
+      "id": "landing-slack",
+      "category": "work",
+      "text": "Not the data mix, the grad norm blew up right after warmup ended. I'll restart from the step 40,000 checkpoint with lr 1e-4 and gradient clipping at 1.0, and free the node by noon.",
+      "scenario": {
+        "kind": "chat",
+        "applicationName": "Slack",
+        "bundleIdentifier": "com.tinyspeck.slackmacgap",
+        "windowTitle": "runs (Channel) - pretraining-team - Slack",
+        "fieldPlaceholder": "Message #runs",
+        "documentPrefix": "",
+        "screenText": "pretraining-team\nThreads\nActivity\nChannels\n# evals\n# infra\n# papers\n# runs\nDirect messages\nAna Ruiz\nKenji Mori\n# runs  12 members\nKenji Mori  9:12 AM\neval sweep config is merged, will launch on the H100 node once it's free\nwandb-bot  APP  9:41 AM\nRun 7b-base-v3 crashed: loss spiked to 7.81 at step 41,200\nlr 3e-4 · grad norm 182.4 · last good checkpoint: step 40,000\ntrain/loss\nAna Ruiz  9:44 AM\n@Sam was this the new data mix? We need the 8×H100 node back for the eval sweep by noon\nMessage #runs"
+      }
+    },
+    {
+      "id": "landing-openreview",
+      "category": "science",
+      "text": "Thank you for the careful review. We added the no-curriculum baseline to Table 3 with the same training schedule, and reran GSM8K with 5 seeds and error bars.",
+      "scenario": {
+        "kind": "browser",
+        "applicationName": "Safari",
+        "bundleIdentifier": "com.apple.Safari",
+        "windowTitle": "Curriculum Distillation for Small Language Models | OpenReview",
+        "fieldPlaceholder": "Comment",
+        "documentPrefix": "",
+        "screenText": "openreview.net/forum?id=Xk29fQ\nOpenReview.net\nCurriculum Distillation for Small Language Models\nAnonymous Authors · Submitted to ICLR 2027 · Readers: Everyone\nOfficial Review of Submission 4127 by Reviewer 2xQf\nSummary: The paper distills a 70B teacher into a 1.3B student, ordering training examples from easy to hard.\nRating: 4: Borderline reject\nConfidence: 4: confident, but not absolutely certain\nWeaknesses:\n1. Table 3 has no baseline without the curriculum, so the gain could come from the longer training schedule alone.\n2. GSM8K results use only 3 seeds and report no error bars.\nQuestions: Does the method still help at 7B scale?\nOfficial Comment by Authors\nComment\nPreview"
+      }
+    },
+    {
+      "id": "landing-github",
+      "category": "technology",
+      "text": "Nice fix. finfo(dtype).min keeps fully masked rows finite in fp16, but test_bf16_attention still fails, so we probably need a looser atol for bf16.",
+      "scenario": {
+        "kind": "browser",
+        "applicationName": "Safari",
+        "bundleIdentifier": "com.apple.Safari",
+        "windowTitle": "Fix NaNs in fp16 attention by mkim · Pull Request #812 · lab/fasttrain",
+        "fieldPlaceholder": "Leave a comment",
+        "documentPrefix": "",
+        "screenText": "github.com/lab/fasttrain/pull/812\nlab / fasttrain\nCode  Issues 31  Pull requests 9  Actions\nFix NaNs in fp16 attention #812\nOpen mkim wants to merge 2 commits into main from fix-fp16-nans\nConversation 4  Commits 2  Checks 3  Files changed 1\nsrc/model/attention.py\n@@ -88,7 +88,7 @@ def attend(q, k, v, mask):\n88  scores = q @ k.transpose(-2, -1) / math.sqrt(d)\n89 - scores = scores.masked_fill(mask == 0, float(\"-inf\"))\n89 + scores = scores.masked_fill(mask == 0, torch.finfo(scores.dtype).min)\n90  probs = scores.softmax(dim=-1)\nSome checks were not successful\n1 failing, 2 successful checks\nCI / gpu-tests: test_bf16_attention failed\nAssertionError: max abs diff 0.031 > atol 0.01 (dtype=bfloat16)\nAdd a comment\nWrite Preview"
+      }
+    },
+    {
+      "id": "landing-notes",
+      "category": "science",
+      "text": "MoLE routes each token to 2 of 64 LoRA experts and matches full fine-tuning on GSM8K with 0.6% of the parameters. Try it on our 8B model next week.",
+      "scenario": {
+        "kind": "notes",
+        "applicationName": "Notes",
+        "bundleIdentifier": "com.apple.Notes",
+        "windowTitle": "Notes",
+        "fieldPlaceholder": "",
+        "documentPrefix": "Reading list\n",
+        "screenText": "Safari  arxiv.org/abs/2611.04217\narXiv > cs > arXiv:2611.04217\nComputer Science > Machine Learning\nMixture of LoRA Experts Is All You Need for Math Reasoning\nLena Hoffmann, Arjun Patel, Wei Zhang\nAbstract: We route each token to 2 of 64 LoRA experts trained on top of a frozen 8B base model. With 0.6% trainable parameters, MoLE matches full fine-tuning on GSM8K (84.1 vs 84.3) and beats it on MATH by 2.7 points. Training takes 11 hours on 8 H100s.\nAccess Paper: View PDF  HTML\nNotes\niCloud\nLab meeting\nReading list\nIdeas\nToday 22:14"
+      }
+    },
+    {
+      "id": "landing-messages",
+      "category": "conversation",
+      "text": "Both! Let's sleep tonight and rerun the ablations tomorrow, we still have until Friday 11:59pm AoE.",
+      "scenario": {
+        "kind": "chat",
+        "applicationName": "Messages",
+        "bundleIdentifier": "com.apple.MobileSMS",
+        "windowTitle": "Priya",
+        "fieldPlaceholder": "iMessage",
+        "documentPrefix": "",
+        "screenText": "Messages\nPriya\nMom\nKenji Mori\nPriya\nToday 23:02\nPriya: NEURIPS DEADLINE EXTENDED\nPriya: new deadline is Friday 11:59pm AoE\nPriya: so do we rerun the ablations or sleep\nDelivered\niMessage"
+      }
+    }
+  ]
+}
