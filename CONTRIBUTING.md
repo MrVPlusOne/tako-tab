@@ -202,9 +202,9 @@ plus the classes of their direct callers when you change a shared interface.
 
 For the full suite, push the branch to a `jiayi/` branch on the fork instead of running it
 locally: Tests, Lint and XcodeGen run there on every push (and on demand from the Actions
-tab), and a change lands on `main` only after that branch's runs are green. A run takes about 5
-minutes, build included, since CI runs the test classes in parallel, plus any wait for a free
-runner when several branches push at once. Follow the runs with
+tab), and a change lands on `main` only after that branch's runs are green. A Tests run takes
+5 to 8 minutes: about 3 to build and 2 to 3 to test, since CI runs the test classes in parallel,
+plus any wait for a free runner when several branches push at once. Follow the runs with
 `gh run list --repo MrVPlusOne/tako-tab --branch <branch>` and `gh run watch <run-id>`.
 
 CI's runners cannot cover everything. A handful of tests skip there and run only on a developer
