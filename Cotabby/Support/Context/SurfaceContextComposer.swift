@@ -142,9 +142,12 @@ nonisolated enum SurfaceContextComposer {
     /// The page URL's host with a leading `www.` dropped. Subdomains remain useful site cues;
     /// paths and queries stay out of the prompt because they can carry identifiers. This is the
     /// host as written, not a public-suffix-based registrable domain.
+    /// A loopback host (a web app served from this Mac, such as Takode) names no site, so it is
+    /// left out rather than putting "localhost" in front of the model.
     static func siteHost(from urlString: String?) -> String? {
         guard let urlString, !urlString.isEmpty,
-              let host = URL(string: urlString)?.host?.lowercased(), !host.isEmpty
+              let host = URL(string: urlString)?.host?.lowercased(), !host.isEmpty,
+              !["localhost", "127.0.0.1", "::1", "[::1]"].contains(host)
         else { return nil }
         let trimmed = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         return trimmed.isEmpty ? nil : trimmed

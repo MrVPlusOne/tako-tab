@@ -1003,16 +1003,25 @@ enum AXHelper {
 
     /// Best-effort read of the page URL for local navigation identity and per-site rules.
     /// Browsers expose `kAXURLAttribute` on the web area or window rather than the focused field, so
-    /// this walks up a bounded number of ancestors. It returns nil on any miss (non-browser focus, an
-    /// app that does not expose the attribute, or the climb running out), so a failed read degrades to
-    /// "no per-site rule applies" rather than misbehaving. It never mutates AX state.
-    static func webURL(near element: AXUIElement, maxClimb: Int = 6) -> String? {
+    /// this walks up the ancestors to the nearest one that has it. It returns nil on any miss
+    /// (non-browser focus, an app that does not expose the attribute, or the climb running out), so a
+    /// failed read degrades to "no per-site rule applies" rather than misbehaving. It never mutates
+    /// AX state.
+    ///
+    /// The climb goes as far as a web app's composer can sit: Takode's is 13 levels below its web
+    /// area (measured Dec 6; Google Chat's is deep too), and 6 levels found no URL for either, so
+    /// those conversations were told apart by nothing. Each read normally takes about 0.02 ms in
+    /// Chromium (the whole 13-level climb 0.4 ms), but one can wait out the 50 ms messaging timeout
+    /// when the host is busy, so the climb also stops once `budget` seconds are spent.
+    static func webURL(near element: AXUIElement, maxClimb: Int = 16, budget: TimeInterval = 0.015) -> String? {
+        let deadline = ProcessInfo.processInfo.systemUptime + budget
         var current = element
         for _ in 0...maxClimb {
             if let url = urlString(on: current) {
                 return url
             }
-            guard let parent = parentElement(of: current) else { break }
+            guard ProcessInfo.processInfo.systemUptime < deadline,
+                  let parent = parentElement(of: current) else { break }
             current = parent
         }
         return nil

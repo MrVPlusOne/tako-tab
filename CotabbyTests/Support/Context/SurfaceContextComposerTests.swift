@@ -246,7 +246,8 @@ final class SurfaceContextComposerTests: XCTestCase {
             "mail.google.com"
         )
         XCTAssertEqual(SurfaceContextComposer.siteHost(from: "https://Docs.Example.COM/x"), "docs.example.com")
-        for input in [nil, "", "not a url", "mailto:jane@example.com"] as [String?] {
+        for input in [nil, "", "not a url", "mailto:jane@example.com",
+                      "http://localhost:3456/#/session/abc?thread=q-1", "http://127.0.0.1:8080/"] as [String?] {
             XCTAssertNil(SurfaceContextComposer.siteHost(from: input), "input \(input ?? "nil")")
         }
     }
