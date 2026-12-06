@@ -222,41 +222,23 @@
     const field = figure.querySelector("[data-field]");
     const hud = figure.querySelector("[data-tab-hud]");
     const sc = data.scenarios[id];
-    const frames = onlyTaken(simulate(id, "screen", tabsLongWords));
+    const frames = liveTyping(id, tabsLongWords, seeded(7));
 
-    // Only a new suggestion fades in as a whole; a refill fades in just the words it adds.
+    // A new suggestion fades in as a whole; streamed and refilled words fade in as they arrive.
     // The composer keeps one height and scrolls, like a real one, so the page never moves.
-    const render = (frame, fresh, added) => {
+    const render = (frame, previous) => {
+      const grows = previous && previous.ghost && frame.ghost.startsWith(previous.ghost) && frame.typed === previous.typed;
+      const fresh = Boolean(frame.ghost) && !(previous && previous.ghost);
+      const added = grows ? frame.ghost.length - previous.ghost.length : 0;
       field.innerHTML = fieldHTML(sc.prefix, frame.typed, frame.ghost, { fresh, added, addedClass: "fresh" });
       const caret = field.querySelector(".caret");
       field.scrollTop = Math.max(0, caret.offsetTop - field.clientHeight + caret.offsetHeight * 2);
     };
+    const blank = { typed: "", ghost: "" };
     if (reducedMotion) {
-      const still = frames.find((f) => f.action === "show" && f.typed.length > 20) || frames[frames.length - 1];
-      render(still, false);
+      render(frames.find((f) => f.ghost.length > 20 && f.typed.length > 20) || frames[frames.length - 1]);
       return;
     }
-
-    // Real-time pacing, from Jiayi's completion log (as in the README demos): a suggestion appears
-    // its measured decode time after the last key, the first Tab follows it in 180-220 ms and
-    // further Tabs every 150-205 ms, and typing runs at a quick human pace.
-    const random = seeded(7);
-    const between = (least, most) => least + random() * (most - least);
-    const pause = (frame, previous) => {
-      switch (frame.action) {
-        case "show":
-          return frame.ms;
-        case "refill":
-          return 16;
-        case "tab":
-          return previous && previous.action === "tab" ? between(150, 205) : between(180, 220);
-        default:
-          // Picking typing back up after taking or reading a suggestion takes a moment.
-          if (previous && previous.action !== "type" && previous.action !== "through") return between(120, 170);
-          return frame.key === " " ? between(70, 100) : between(55, 110);
-      }
-    };
-    const delays = frames.map((frame, k) => pause(frame, frames[k - 1]));
 
     // The Tab label, as a screen recorder shows keys: one calm label that stays up while Tabs
     // keep coming within a moment of each other and fades only after the last, instead of
@@ -264,13 +246,8 @@
     const HOLD = 1200;
     const hudHold = frames.map((frame, k) => {
       if (frame.action !== "tab") return 0;
-      let gap = 0;
-      for (let j = k + 1; j < frames.length; j += 1) {
-        gap += delays[j];
-        if (gap >= HOLD) break;
-        if (frames[j].action === "tab") return gap + 100;
-      }
-      return 550;
+      const next = frames.slice(k + 1).find((f) => f.action === "tab");
+      return next && next.at - frame.at < HOLD ? next.at - frame.at + 100 : 550;
     });
 
     let timer = null;
@@ -280,7 +257,7 @@
     const play = () => {
       if (!visible) { timer = null; return; }
       if (index >= frames.length) {
-        timer = setTimeout(() => { index = 0; render({ typed: "", ghost: "" }, false); play(); }, 2600);
+        timer = setTimeout(() => { index = 0; render(blank); play(); }, 2600);
         return;
       }
       const k = index;
@@ -292,13 +269,12 @@
           clearTimeout(hudTimer);
           hudTimer = setTimeout(() => hud.classList.remove("show"), hudHold[k]);
         }
-        if (frame.action === "refill") render(frame, false, frame.ghost.length - frames[k - 1].ghost.length);
-        else render(frame, frame.action === "show");
+        render(frame, frames[k - 1] || blank);
         index += 1;
         play();
-      }, delays[k]);
+      }, frame.at - (k ? frames[k - 1].at : 0));
     };
-    render({ typed: "", ghost: "" }, false);
+    render(blank);
     new IntersectionObserver((entries) => {
       visible = entries[0].isIntersecting;
       if (visible && !timer) timer = setTimeout(play, 600);
@@ -306,27 +282,95 @@
   }
 
   /**
-   * The frames of a writer who only stops for suggestions they take. A suggestion they never Tab
-   * from is typed straight past, faster than the model answers, so it is never drawn: its frames
-   * become plain typing.
+   * One reply written in real time, the way the app shows it. After each key the app asks again
+   * (a debounce of about 10 ms on this hardware) and the replayed answer for the new text streams
+   * in word by word over its measured decode time, the first word at a fifth of it: Tako Tab
+   * measured 28 ms to the first word of Gemma 4 E4B's 149 ms decodes (p50, Jiayi's prompts). A key
+   * that matches the ghost types through it and the ghost stays; any other key retires it.
+   *
+   * The writer types at a quick human pace and takes a shown word with Tab when `tabs(unit)` says
+   * so, 180-220 ms after it is on screen and 150-205 ms after another Tab (reaction times from
+   * Jiayi's completion log). Returns one frame per visible change, stamped with its time `at`.
    */
-  function onlyTaken(frames) {
-    const kept = [];
-    let s = 0;
-    while (s < frames.length) {
-      if (frames[s].action !== "show") {
-        kept.push(frames[s]);
-        s += 1;
+  function liveTyping(id, tabs, random) {
+    const sc = data.scenarios[id];
+    const ref = sc.text;
+    const between = (least, most) => least + random() * (most - least);
+    const frames = [];
+    let t = 0;
+    let i = 0;
+    let session = null;
+    let last = null;
+
+    // The pool offsets at which each streamed word is complete, and when.
+    const visibleEnd = (at) => {
+      if (!session) return 0;
+      const done = session.stream.filter(([, when]) => when <= at);
+      return done.length === session.stream.length ? session.end : done.length ? done[done.length - 1][0] : session.start;
+    };
+    const shownAt = (offset) => (session.stream.find(([end]) => end >= offset) || [0, 0])[1];
+    const push = (at, action, extra) => {
+      const ghost = session ? session.pool.slice(session.start, Math.max(session.start, visibleEnd(at))) : "";
+      frames.push(Object.assign({ at, action, typed: ref.slice(0, i), ghost }, extra));
+    };
+    // Shows streamed words that arrive before `at`.
+    const advance = (at) => {
+      if (session) {
+        for (const [end, when] of session.stream) if (when > t && when <= at && end > session.start) push(when, "stream");
+      }
+      t = at;
+    };
+    const ask = (at) => {
+      session = null;
+      const answer = sc.screen[i];
+      if (!answer || !/\S/.test(answer[0])) return;
+      session = makeSession(answer, (sc.long || {})[i]);
+      const ends = [];
+      for (let o = 0; o < session.end;) {
+        o += nextUnit(session.pool.slice(o, session.end)).length || session.end - o;
+        ends.push(o);
+      }
+      const begin = at + 10;
+      const span = answer[1];
+      session.stream = ends.map((end, k) => [end, begin + span * (0.2 + 0.8 * (ends.length > 1 ? k / (ends.length - 1) : 1))]);
+    };
+    const used = (at) => {
+      // A refill tops up a finished suggestion; one still streaming shows the extra words when its
+      // last word arrives.
+      if (refill(session) && session.stream[session.stream.length - 1][1] <= at) push(at, "refill");
+      if (session.start >= session.end) ask(at);
+    };
+
+    while (i < ref.length) {
+      const unit = session ? nextUnit(session.pool.slice(session.start, session.end)) : "";
+      if (unit && LETTER.test(unit) && ref.startsWith(unit, i) && tabs(unit)) {
+        const at = Math.max(t, shownAt(session.start + unit.length)) + (last === "tab" ? between(150, 205) : between(180, 220));
+        advance(at);
+        i += unit.length;
+        session.start += unit.length;
+        push(at, "tab", { text: unit });
+        last = "tab";
+        used(at);
         continue;
       }
-      let end = s + 1;
-      while (end < frames.length && frames[end].action !== "show" && frames[end].action !== "type") end += 1;
-      const session = frames.slice(s, end);
-      if (session.some((f) => f.action === "tab")) kept.push(...session);
-      else kept.push(...session.filter((f) => f.action === "through").map((f) => ({ action: "type", key: f.key, typed: f.typed, ghost: "" })));
-      s = end;
+      const ch = ref[i];
+      // Picking typing back up after a Tab takes a moment.
+      const at = t + (last === "tab" ? between(120, 170) : ch === " " ? between(70, 100) : between(55, 110));
+      advance(at);
+      i += 1;
+      last = "key";
+      if (session && session.pool[session.start] === ch) {
+        session.start += 1;
+        push(at, "through", { key: ch });
+        used(at);
+      } else {
+        session = null;
+        push(at, "type", { key: ch });
+        ask(at);
+      }
     }
-    return kept;
+    advance(t + 1000);
+    return frames;
   }
 
   function seeded(seed) {
