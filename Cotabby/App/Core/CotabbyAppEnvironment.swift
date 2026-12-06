@@ -50,8 +50,16 @@ final class CotabbyAppEnvironment {
     /// user data or start global taps, focus polling, update checks, or the llama runtime: that only
     /// adds side effects and can crash before a test assertion runs. XCTest alone sets this variable.
     static var isRunningUnderXCTest: Bool {
-        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        ProcessInfo.processInfo.environment[xcTestConfigurationKey] != nil
     }
+
+    /// Whether the process `pid` is such a test host: the Cotabby test bundle's host app running
+    /// unit tests or a model eval, which shows nothing and suggests nowhere (see `isRunningUnderXCTest`).
+    nonisolated static func isXCTestHost(processIdentifier pid: pid_t) -> Bool {
+        ProcessEnvironment.variables(ofProcess: pid)?[xcTestConfigurationKey] != nil
+    }
+
+    private nonisolated static let xcTestConfigurationKey = "XCTestConfigurationFilePath"
 
     init() {
         CotabbyLogger.app.info("Building dependency graph")

@@ -67,10 +67,11 @@ struct CotabbyApp: App {
     /// single durable source of truth. The setter writes only through the model; `@AppStorage`
     /// observes the same `UserDefaults` key, so the getter and the scene re-evaluate off that one
     /// write instead of persisting the value twice (which could drift if model-side validation is
-    /// ever added).
+    /// ever added). A test host (unit tests, model evals) never shows the icon: it runs no services,
+    /// and its icon on the user's menu bar only looked like a second copy of the app.
     private var menuBarIconVisibilityBinding: Binding<Bool> {
         Binding(
-            get: { isMenuBarIconVisible },
+            get: { isMenuBarIconVisible && !CotabbyAppEnvironment.isRunningUnderXCTest },
             set: { appDelegate.suggestionSettings.setMenuBarIconVisible($0) }
         )
     }

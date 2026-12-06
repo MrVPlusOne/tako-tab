@@ -249,9 +249,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// suggestion in the same field and keep hiding each other's. Offer to quit the other one.
     private func offerToQuitAnotherRunningCotabby() {
         let ownID = ProcessInfo.processInfo.processIdentifier
-        let cotabbyIDs: Set<String> = ["com.jacobfu.tabby", "com.jacobfu.tabby.dev", Bundle.main.bundleIdentifier ?? ""]
         guard let other = NSWorkspace.shared.runningApplications.first(where: {
-            $0.processIdentifier != ownID && cotabbyIDs.contains($0.bundleIdentifier ?? "")
+            Self.isCompetingCotabby(
+                bundleIdentifier: $0.bundleIdentifier, processIdentifier: $0.processIdentifier,
+                ownBundleIdentifier: Bundle.main.bundleIdentifier, ownProcessIdentifier: ownID,
+                isTestHost: CotabbyAppEnvironment.isXCTestHost(processIdentifier:)
+            )
         }) else { return }
         let name = other.localizedName ?? "Cotabby"
         let alert = NSAlert()
@@ -263,6 +266,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if alert.runModal() == .alertFirstButtonReturn {
             other.terminate()
         }
+    }
+
+    /// Whether a running app is another Cotabby that would suggest in the same fields: Cotabby's
+    /// release or dev identity, or this app's own, in another process. Cotabby's test host shares
+    /// the release identity but runs unit tests and model evals with every service off and nothing
+    /// on screen; offering to quit it would kill an eval mid-run, so it is not one (`isTestHost`,
+    /// asked last because it reads the other process's environment).
+    static func isCompetingCotabby(
+        bundleIdentifier: String?,
+        processIdentifier: pid_t,
+        ownBundleIdentifier: String?,
+        ownProcessIdentifier: pid_t,
+        isTestHost: (pid_t) -> Bool
+    ) -> Bool {
+        let cotabbyIDs: Set<String> = ["com.jacobfu.tabby", "com.jacobfu.tabby.dev", ownBundleIdentifier ?? ""]
+        guard processIdentifier != ownProcessIdentifier, let bundleIdentifier, !bundleIdentifier.isEmpty,
+              cotabbyIDs.contains(bundleIdentifier)
+        else { return false }
+        return !isTestHost(processIdentifier)
     }
 
     /// Synchronously releases native runtime resources before AppKit calls `exit()`.
