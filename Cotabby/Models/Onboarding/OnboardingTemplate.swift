@@ -106,19 +106,16 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
     /// they have chosen that tradeoff in General.
     var enablesMultiLine: Bool { false }
 
-    /// The local GGUF this template installs when the Open Source engine is selected. Everyday is the
-    /// default model, Qwen3.5 2B (see `RuntimeModelCatalog.downloadableModels`); Custom uses the same
-    /// so it works out of the box, and the user can swap it later.
+    /// The local GGUF this template installs when the Open Source engine is selected. Everyday, Custom
+    /// and Powerful use the default model, Gemma 4 E4B (see `RuntimeModelCatalog.downloadableModels`);
+    /// Powerful only shows longer suggestions. Quick uses the lighter fallback, Qwen3.5 2B, for Macs
+    /// where Gemma is too slow.
     var openSourceModelFilename: String {
         switch self {
         case .quick:
-            return "Qwen3.5-0.8B-Base.i1-Q6_K.gguf"
-        case .everyday:
             return "Qwen3.5-2B-Base.i1-Q6_K.gguf"
-        case .powerful:
+        case .everyday, .powerful, .custom:
             return "gemma-4-E4B.i1-Q4_K_M.gguf"
-        case .custom:
-            return "Qwen3.5-2B-Base.i1-Q6_K.gguf"
         }
     }
 }

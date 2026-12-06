@@ -58,10 +58,11 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
 
     func testOpenSourceTiersMapToTheirLocalModels() {
         let expected: [OnboardingTemplate: String] = [
-            .quick: "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
-            .everyday: "Qwen3.5-2B-Base.i1-Q6_K.gguf",
+            // Gemma 4 E4B is the default model (Jiayi, Dec 5); Quick is the lighter Qwen3.5 2B fallback.
+            .quick: "Qwen3.5-2B-Base.i1-Q6_K.gguf",
+            .everyday: "gemma-4-E4B.i1-Q4_K_M.gguf",
             .powerful: "gemma-4-E4B.i1-Q4_K_M.gguf",
-            .custom: "Qwen3.5-2B-Base.i1-Q6_K.gguf"
+            .custom: "gemma-4-E4B.i1-Q4_K_M.gguf"
         ]
         for (template, filename) in expected {
             let plan = OnboardingTemplateRecommender.resolvePlan(for: template, engine: .llamaOpenSource)
@@ -72,50 +73,54 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
 
     // MARK: - availability gating (Open Source engine)
 
-    func testPowerfulDisabledOnLowMemoryMacOpenSource() {
-        // Sub-8 GB Macs (effectively pre-Apple-Silicon) cannot comfortably hold the model, so Powerful
-        // is excluded there.
-        let availability = openSourceAvailability(.powerful, gigabytes: 6)
+    /// The tiers that install the default model share its memory rules.
+    private let defaultModelTiers: [OnboardingTemplate] = [.everyday, .custom, .powerful]
 
-        XCTAssertTrue(availability.isDisabled)
-        XCTAssertEqual(
-            availability.warning,
-            "Needs more memory than this Mac has (uses a \(sizeLabel(.powerful)) model)."
-        )
-    }
+    func testDefaultModelTiersDisabledOnLowMemoryMacOpenSource() {
+        // Sub-8 GB Macs (effectively pre-Apple-Silicon) cannot comfortably hold the default model, so
+        // its tiers are excluded there.
+        for template in defaultModelTiers {
+            let availability = openSourceAvailability(template, gigabytes: 6)
 
-    func testPowerfulWarnsBetweenDisableFloorAndComfortCeiling() {
-        // 8 GB is the disable floor: allowed, not excluded, but still flagged below the 16 GB comfort
-        // ceiling. This pins that a stock 8 GB Mac can run the Powerful base model (the smaller
-        // base-model tiers no longer need the old 10 GB floor).
-        let availability = openSourceAvailability(.powerful, gigabytes: 8)
-
-        XCTAssertFalse(availability.isDisabled)
-        XCTAssertEqual(
-            availability.warning,
-            "Uses a \(sizeLabel(.powerful)) model; may run slowly with less than 16 GB of memory."
-        )
-    }
-
-    func testPowerfulCleanFromTheComfortCeilingUp() {
-        for gigabytes in [16.0, 32.0] {
-            let availability = openSourceAvailability(.powerful, gigabytes: gigabytes)
-            XCTAssertFalse(availability.isDisabled, "\(gigabytes) GB")
-            XCTAssertNil(availability.warning, "\(gigabytes) GB")
-        }
-    }
-
-    func testEverydayAndCustomWarnOnlyBelowEightGigabytes() {
-        for template in [OnboardingTemplate.everyday, .custom] {
-            let low = openSourceAvailability(template, gigabytes: 6)
-            XCTAssertFalse(low.isDisabled, "\(template)")
+            XCTAssertTrue(availability.isDisabled, "\(template)")
             XCTAssertEqual(
-                low.warning,
-                "Uses a \(sizeLabel(template)) model, which may run slowly on this Mac.",
+                availability.warning,
+                "Needs more memory than this Mac has (uses a \(sizeLabel(template)) model).",
                 "\(template)"
             )
-            XCTAssertNil(openSourceAvailability(template, gigabytes: 8).warning, "\(template) at 8 GB")
         }
+    }
+
+    func testDefaultModelTiersWarnBetweenDisableFloorAndComfortCeiling() {
+        // 8 GB is the disable floor: allowed, not excluded, but still flagged below the 16 GB comfort
+        // ceiling, where Quick's lighter model is recommended instead.
+        for template in defaultModelTiers {
+            let availability = openSourceAvailability(template, gigabytes: 8)
+
+            XCTAssertFalse(availability.isDisabled, "\(template)")
+            XCTAssertEqual(
+                availability.warning,
+                "Uses a \(sizeLabel(template)) model; may run slowly with less than 16 GB of memory.",
+                "\(template)"
+            )
+        }
+    }
+
+    func testDefaultModelTiersCleanFromTheComfortCeilingUp() {
+        for template in defaultModelTiers {
+            for gigabytes in [16.0, 32.0] {
+                let availability = openSourceAvailability(template, gigabytes: gigabytes)
+                XCTAssertFalse(availability.isDisabled, "\(template) at \(gigabytes) GB")
+                XCTAssertNil(availability.warning, "\(template) at \(gigabytes) GB")
+            }
+        }
+    }
+
+    func testQuickWarnsOnlyBelowEightGigabytes() {
+        let low = openSourceAvailability(.quick, gigabytes: 6)
+        XCTAssertFalse(low.isDisabled)
+        XCTAssertEqual(low.warning, "Uses a \(sizeLabel(.quick)) model, which may run slowly on this Mac.")
+        XCTAssertNil(openSourceAvailability(.quick, gigabytes: 8).warning)
     }
 
     // MARK: - availability gating (Apple Intelligence engine: never blocked)
@@ -132,11 +137,10 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
         }
     }
 
-    func testQuickIsNeverDisabledOrWarned() {
+    func testQuickIsNeverDisabledAndRecommendedOnLowMemory() {
         let availability = openSourceAvailability(.quick, gigabytes: 4)
 
         XCTAssertFalse(availability.isDisabled)
-        XCTAssertNil(availability.warning)
         // On a low-memory Mac Quick is also the recommended tier.
         XCTAssertTrue(availability.isRecommended)
     }
@@ -152,18 +156,20 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
         XCTAssertEqual(recommended, .everyday)
     }
 
-    func testRecommendsQuickOnLowMemoryOpenSource() {
-        let recommended = OnboardingTemplateRecommender.recommendedTemplate(
-            hardware: hardware(gigabytes: 6),
-            engine: .llamaOpenSource
-        )
-
-        XCTAssertEqual(recommended, .quick)
+    func testRecommendsQuickBelowSixteenGigabytesOpenSource() {
+        // Below 16 GB the default model may run slowly, so the lighter fallback is recommended.
+        for gigabytes in [6.0, 8.0, 15.0] {
+            let recommended = OnboardingTemplateRecommender.recommendedTemplate(
+                hardware: hardware(gigabytes: gigabytes),
+                engine: .llamaOpenSource
+            )
+            XCTAssertEqual(recommended, .quick, "\(gigabytes) GB")
+        }
     }
 
-    func testRecommendsEverydayFromEightGigabytesOpenSource() {
-        // 8 GB is inclusive: the Quick fallback applies strictly below it.
-        for gigabytes in [8.0, 16.0] {
+    func testRecommendsEverydayFromSixteenGigabytesOpenSource() {
+        // 16 GB is inclusive: the Quick fallback applies strictly below it.
+        for gigabytes in [16.0, 36.0] {
             let recommended = OnboardingTemplateRecommender.recommendedTemplate(
                 hardware: hardware(gigabytes: gigabytes),
                 engine: .llamaOpenSource

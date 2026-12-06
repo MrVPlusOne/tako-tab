@@ -80,6 +80,12 @@ private struct DownloadableModelRow: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
 
+                    if let role = model.role {
+                        Text(role)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+
                     Text(metadataText)
                         .font(.system(size: 11))
                         .foregroundStyle(statusColor)
