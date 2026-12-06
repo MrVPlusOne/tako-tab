@@ -96,7 +96,6 @@ Drop any `.gguf` into the models folder (available from the menu bar Model menu)
 ## Shortcuts
 
 - **`Tab`** -- accept the next underlined word (switchable to whole phrases in Settings -> Acceptance Mode).
-- **`` ` `` (backtick)** -- accept the full visible suggestion.
 - **`Esc`** or keep typing -- dismiss or steer the suggestion.
 
 Every shortcut is rebindable in Settings -> Shortcuts.
