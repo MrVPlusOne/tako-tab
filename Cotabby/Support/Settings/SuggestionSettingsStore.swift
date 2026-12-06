@@ -199,6 +199,7 @@ struct SuggestionSettingsStore {
     private static let fadeInSuggestionsDefaultsKey = "cotabbyFadeInSuggestions"
     private static let ghostTextBoldDefaultsKey = "cotabbyGhostTextBold"
     private static let ghostTextItalicDefaultsKey = "cotabbyGhostTextItalic"
+    private static let tabAcceptSparksDefaultsKey = "cotabbyTabAcceptSparks"
     private static let fadeInDurationSecondsDefaultsKey = "cotabbyFadeInDurationSeconds"
     private static let fadeInDurationDefaultRevisionDefaultsKey = "cotabbyFadeInDurationDefaultRevision"
     private static let matchesHostTextSizeDefaultsKey = "cotabbyMatchesHostTextSize"
@@ -285,6 +286,7 @@ struct SuggestionSettingsStore {
         fadeInSuggestionsDefaultsKey,
         ghostTextBoldDefaultsKey,
         ghostTextItalicDefaultsKey,
+        tabAcceptSparksDefaultsKey,
         fadeInDurationSecondsDefaultsKey,
         fadeInDurationDefaultRevisionDefaultsKey,
         matchesHostTextSizeDefaultsKey,
@@ -600,6 +602,7 @@ struct SuggestionSettingsStore {
                 // Missing keys read as false: plain suggestions stay the default for every install.
                 isGhostTextBold: userDefaults.bool(forKey: Self.ghostTextBoldDefaultsKey),
                 isGhostTextItalic: userDefaults.bool(forKey: Self.ghostTextItalicDefaultsKey),
+                showsTabAcceptSparks: userDefaults.bool(forKey: Self.tabAcceptSparksDefaultsKey),
                 matchesHostTextSize: userDefaults.bool(forKey: Self.matchesHostTextSizeDefaultsKey),
                 showDevelopmentDebugOverlays: userDefaults.bool(forKey: Self.showDevelopmentDebugOverlaysDefaultsKey)
             ),
@@ -680,6 +683,7 @@ struct SuggestionSettingsStore {
         saveFadeInSuggestions(data.fadeInSuggestions)
         saveGhostTextBold(data.isGhostTextBold)
         saveGhostTextItalic(data.isGhostTextItalic)
+        saveTabAcceptSparks(data.showsTabAcceptSparks)
         saveFadeInDurationSeconds(data.fadeInDurationSeconds)
         saveMatchesHostTextSize(data.matchesHostTextSize)
         saveAcceptanceKey(data.shortcuts.acceptance)
@@ -1028,6 +1032,10 @@ struct SuggestionSettingsStore {
 
     func saveGhostTextItalic(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.ghostTextItalicDefaultsKey)
+    }
+
+    func saveTabAcceptSparks(_ enabled: Bool) {
+        userDefaults.set(enabled, forKey: Self.tabAcceptSparksDefaultsKey)
     }
 
     func saveMatchesHostTextSize(_ enabled: Bool) {

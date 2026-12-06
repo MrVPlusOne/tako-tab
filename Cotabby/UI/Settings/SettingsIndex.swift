@@ -35,6 +35,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case showKeyHint
     case ghostTextColor
     case ghostTextStyle
+    case tabAcceptSparks
     case ghostTextOpacity
     case matchHostTextSize
     case ghostTextSize
@@ -131,6 +132,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .showKeyHint: return "Show Accept-Key Hint"
         case .ghostTextColor: return "Ghost Text Color"
         case .ghostTextStyle: return "Ghost Text Style"
+        case .tabAcceptSparks: return "Sparks on Tab"
         case .ghostTextOpacity: return "Ghost Text Opacity"
         case .matchHostTextSize: return "Match Original Text Size"
         case .ghostTextSize: return "Ghost Text Size"
@@ -217,6 +219,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .showKeyHint: return "keyboard"
         case .ghostTextColor: return "paintpalette"
         case .ghostTextStyle: return "bold.italic.underline"
+        case .tabAcceptSparks: return "flame"
         case .ghostTextOpacity: return "circle.lefthalf.filled"
         case .matchHostTextSize: return "equal.square"
         case .ghostTextSize: return "textformat.size"
@@ -289,7 +292,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
              .inlineMacros, .onboarding, .resetAllSettings:
             return .general
         case .suggestionDisplay, .streamWhileGenerating, .fadeInSuggestions, .showFieldIndicator,
-             .showMenuBarIcon, .showKeyHint, .ghostTextColor, .ghostTextStyle,
+             .showMenuBarIcon, .showKeyHint, .ghostTextColor, .ghostTextStyle, .tabAcceptSparks,
              .ghostTextOpacity, .matchHostTextSize, .ghostTextSize, .ghostTextSizeFloor, .ghostTextSizeCeiling:
             return .appearance
         case .emojiPicker, .emojiSkinTone, .emojiPeopleStyle, .emojiHistory:
@@ -345,6 +348,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .showKeyHint: return "Show the accept-key badge beside the ghost text."
         case .ghostTextColor: return "Pick the color of the inline suggestion."
         case .ghostTextStyle: return "Draw suggestions bold, italic, or both."
+        case .tabAcceptSparks: return "Throw a few sparks off each word Tab accepts."
         case .ghostTextOpacity: return "How faint the suggestion looks before you accept it."
         case .matchHostTextSize: return "Draw suggestions at exactly the size of the text you are typing."
         case .ghostTextSize: return "Scale suggestions if the ghost text looks too big or small."
@@ -479,6 +483,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .ghostTextStyle:
             return ["bold", "italic", "style", "font", "weight", "slant", "emphasis",
                     "ghost", "appearance"]
+        case .tabAcceptSparks:
+            return ["sparks", "effect", "animation", "celebration", "accept", "tab", "fun",
+                    "particles", "typing effect"]
         case .ghostTextOpacity:
             return ["opacity", "transparency", "fade", "alpha", "translucent", "dim",
                     "brightness", "visibility"]

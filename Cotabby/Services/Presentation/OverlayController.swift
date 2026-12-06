@@ -45,6 +45,9 @@ final class OverlayController: SuggestionOverlayControlling {
 
     /// The inline renderer, reused across presentations; only its `content` changes per show.
     private var inlineView: GhostTextPanelView?
+    /// Plays the optional Tab-accept sparks in a panel of its own; made on the first accept that
+    /// plays them, so an install with the setting off never creates it.
+    private lazy var acceptEffect = TabAcceptEffectController()
     /// Mirror mode keeps its SwiftUI hosting view; the two modes swap the panel's content view.
     private var mirrorHostingView: NSHostingView<MirrorOverlayView>?
 
@@ -713,6 +716,30 @@ final class OverlayController: SuggestionOverlayControlling {
         lifecycle.advanceInline(to: session, remainingText: remainingText, geometry: session.geometry.withCaretRect(advancedCaret))
         publishState()
         return true
+    }
+
+    func celebrateAccept(of acceptedText: String) {
+        // Inline left-to-right ghosts only: the word box is measured from the drawn rows, and a
+        // correction is not a suggestion being taken.
+        guard suggestionSettings.showsTabAcceptSparks, let session = lifecycle.inlineSession,
+              !session.geometry.isRightToLeft, !session.geometry.isCorrection
+        else {
+            return
+        }
+        let full = session.fullText as NSString
+        let range = NSRange(location: session.consumedUTF16, length: (acceptedText as NSString).length)
+        guard range.length > 0, NSMaxRange(range) <= full.length, full.substring(with: range) == acceptedText,
+              let wordBox = session.layout.glyphBox(of: range)
+        else {
+            return
+        }
+        let letters = acceptedText.filter { $0.isLetter || $0.isNumber }.count
+        // Embers glow on dark fields; on light ones they read as pale smudges, so sparks there are
+        // crisp vermilion (both rendered side by side, Dec 5).
+        let look: TabAcceptEffect.Look = isDarkAppearance ? .ember : .vermilion
+        DispatchQueue.main.async { [weak self] in
+            self?.acceptEffect.play(wordBox: wordBox, wordLength: letters, look: look)
+        }
     }
 
     /// Where the host's caret should be after the consumed prefix lands: the first visible row's pen.

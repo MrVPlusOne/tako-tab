@@ -215,6 +215,10 @@ extension SuggestionCoordinator {
         noteInTransit(.insert(insertionText))
         // Before the hide that follows a full accept, so the log does not read it as going unused.
         completionLog?.noteAccepted(acceptedChunk, from: sessionForAcceptance)
+        // Planned from the ghost as it is drawn now, before the advance or hide below moves it. The
+        // inserted chunk, not the accepted one: the overlay already advanced past a space the user
+        // typed, which the insertion leaves out too (`advanceInline` below gets the same chunk).
+        overlayController.celebrateAccept(of: insertionChunk)
         deferAcceptanceBookkeeping { [weak self] in
             self?.recordAcceptedWords(from: acceptedChunk)
             self?.recordSuggestionAcceptedIfFirstChunk(of: sessionForAcceptance)

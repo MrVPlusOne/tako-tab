@@ -52,6 +52,20 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertFalse(reset.isGhostTextItalic)
     }
 
+    /// Tab-accept sparks are opt-in (Jiayi, Dec 5): off for a fresh install, saved when turned on,
+    /// and off again after a reset.
+    func test_tabAcceptSparks_defaultsOffPersistsAndResets() async {
+        let defaults = IsolatedUserDefaults.make()
+        let store = SuggestionSettingsStore(userDefaults: defaults)
+        XCTAssertFalse(store.load(configuration: .standard).showsTabAcceptSparks)
+
+        store.saveTabAcceptSparks(true)
+        XCTAssertTrue(store.load(configuration: .standard).showsTabAcceptSparks)
+        XCTAssertEqual(defaults.object(forKey: "cotabbyTabAcceptSparks") as? Bool, true)
+
+        XCTAssertFalse(store.resetToDefaults(configuration: .standard).showsTabAcceptSparks)
+    }
+
     func test_tabLeavesSingleLineFields_defaultsOffPersistsChoiceAndResets() async {
         let defaults = IsolatedUserDefaults.make()
         let store = SuggestionSettingsStore(userDefaults: defaults)

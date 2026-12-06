@@ -87,6 +87,8 @@ struct SuggestionPresentationSettings: Equatable {
     /// the plain matched font still measures the host's text, so caret placement is unaffected.
     var isGhostTextBold: Bool = false
     var isGhostTextItalic: Bool = false
+    /// Throws a few sparks off each word a Tab accepts (`TabAcceptEffect`). Off by default.
+    var showsTabAcceptSparks: Bool = false
     /// Draws the ghost at exactly the size measured for the host's own text, so the size multiplier
     /// and the floor/ceiling above are not applied. Off by default, which keeps the user's tuning.
     var matchesHostTextSize: Bool = false
@@ -241,6 +243,8 @@ extension SuggestionSettingsData {
     var isGhostTextBold: Bool { presentation.isGhostTextBold }
 
     var isGhostTextItalic: Bool { presentation.isGhostTextItalic }
+
+    var showsTabAcceptSparks: Bool { presentation.showsTabAcceptSparks }
 
     var fadeInDurationSeconds: Double { presentation.fadeInDurationSeconds }
 

@@ -170,6 +170,15 @@ struct AppearancePaneView: View {
                 }
                 .settingsItem(.ghostTextStyle)
 
+                Toggle(isOn: suggestionSettings.binding(\.showsTabAcceptSparks) { $0.setTabAcceptSparks($1) }) {
+                    SettingsRowLabel(
+                        title: "Sparks on Tab",
+                        description: "Throw a few sparks off each word Tab accepts; longer words throw more.",
+                        systemImage: "flame"
+                    )
+                }
+                .settingsItem(.tabAcceptSparks)
+
                 LabeledContent {
                     valueSlider(
                         value: suggestionSettings.binding(\.ghostTextOpacity) { $0.setGhostTextOpacity($1) },

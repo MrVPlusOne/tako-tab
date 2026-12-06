@@ -135,6 +135,34 @@ struct GhostTextLayout: Equatable {
         rows.map(\.text).joined()
     }
 
+    /// Where the letters of the suggestion's `utf16Range` are drawn on the first row that shows
+    /// them: from the first letter's left edge (leading spaces left out) to the last one's right
+    /// edge, descender to ascender, in global Cocoa coordinates. This is the word a Tab accept is
+    /// about to hand to the host, for the accept effect to play over. Nil when no row shows a
+    /// letter of it. Measures left-to-right rows only (an RTL row's pen is its right edge), so
+    /// callers skip right-to-left text.
+    func glyphBox(of utf16Range: NSRange) -> CGRect? {
+        for row in rows {
+            let overlap = NSIntersectionRange(utf16Range, row.utf16Range)
+            guard overlap.length > 0 else { continue }
+            let text = row.text as NSString
+            let local = NSRange(location: overlap.location - row.utf16Range.location, length: overlap.length)
+            let spaces = text.substring(with: local).prefix { $0 == " " }.utf16.count
+            guard spaces < local.length else { return nil }
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: row.text, attributes: [.font: font]))
+            let start = CTLineGetOffsetForStringIndex(line, local.location + spaces, nil)
+            let end = CTLineGetOffsetForStringIndex(line, NSMaxRange(local), nil)
+            guard end > start else { return nil }
+            return CGRect(
+                x: row.penX + start,
+                y: row.baselineY + font.descender,
+                width: end - start,
+                height: font.ascender - font.descender
+            )
+        }
+        return nil
+    }
+
     static func make(_ input: Input) -> GhostTextLayout? {
         let withKeycap = makeRows(input)
         // The text fits but the accept-key pill after it does not, or the pill's width is what cuts

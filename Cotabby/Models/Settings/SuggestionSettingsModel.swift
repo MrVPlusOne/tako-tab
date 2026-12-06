@@ -134,6 +134,9 @@ final class SuggestionSettingsModel: ObservableObject {
     /// by `OverlayController` when it draws, and never reach generation or the snapshot.
     @Published private(set) var isGhostTextBold: Bool
     @Published private(set) var isGhostTextItalic: Bool
+    /// Whether each Tab accept throws sparks off the accepted word. Read live by
+    /// `OverlayController` at the accept; it never reaches generation.
+    @Published private(set) var showsTabAcceptSparks: Bool
     /// When on, the ghost is drawn at exactly the size measured for the host's own text: the size
     /// multiplier and the floor/ceiling are not applied. Read live by `OverlayController`, so it
     /// takes effect on the next suggestion; like the size settings it never reaches generation.
@@ -245,6 +248,7 @@ final class SuggestionSettingsModel: ObservableObject {
         fadeInDurationSeconds = data.fadeInDurationSeconds
         isGhostTextBold = data.isGhostTextBold
         isGhostTextItalic = data.isGhostTextItalic
+        showsTabAcceptSparks = data.showsTabAcceptSparks
         matchesHostTextSize = data.matchesHostTextSize
         acceptanceBinding = data.shortcuts.acceptance
         fullAcceptanceShortcut = data.shortcuts.fullAcceptance
@@ -322,6 +326,7 @@ final class SuggestionSettingsModel: ObservableObject {
         fadeInDurationSeconds = data.fadeInDurationSeconds
         isGhostTextBold = data.isGhostTextBold
         isGhostTextItalic = data.isGhostTextItalic
+        showsTabAcceptSparks = data.showsTabAcceptSparks
         matchesHostTextSize = data.matchesHostTextSize
         acceptanceBinding = data.shortcuts.acceptance
         fullAcceptanceShortcut = data.shortcuts.fullAcceptance
@@ -416,6 +421,7 @@ final class SuggestionSettingsModel: ObservableObject {
                 fadeInDurationSeconds: fadeInDurationSeconds,
                 isGhostTextBold: isGhostTextBold,
                 isGhostTextItalic: isGhostTextItalic,
+                showsTabAcceptSparks: showsTabAcceptSparks,
                 matchesHostTextSize: matchesHostTextSize,
                 showDevelopmentDebugOverlays: showDevelopmentDebugOverlays
             ),
@@ -985,6 +991,14 @@ final class SuggestionSettingsModel: ObservableObject {
         }
         isGhostTextItalic = enabled
         store.saveGhostTextItalic(enabled)
+    }
+
+    func setTabAcceptSparks(_ enabled: Bool) {
+        guard showsTabAcceptSparks != enabled else {
+            return
+        }
+        showsTabAcceptSparks = enabled
+        store.saveTabAcceptSparks(enabled)
     }
 
     func setMatchesHostTextSize(_ enabled: Bool) {
