@@ -77,7 +77,7 @@ struct LlamaEvalCase: Decodable, Equatable {
     let precedingText: String
     var trailingText: String = ""
     var isMultiLineEnabled: Bool = true
-    /// Screen OCR text to inject as the prompt's "Nearby on screen" section, standing in for what
+    /// Screen OCR text to inject as the prompt's "Context on screen" section, standing in for what
     /// `ScreenshotContextGenerator` would have produced. Present only on cases that test whether
     /// the model uses what is visible around the user.
     var visualContextSummary: String?

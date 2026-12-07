@@ -75,9 +75,9 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
                 "Format: email; App: Mail; Title: Re: Q3.",
                 "Write in English.",
                 "Notes the writer keeps in mind: Project Matcha ships in June.",
-                "Nearby on screen: Calendar: Q3 planning 3pm",
+                "Context on screen:\nCalendar: Q3 planning 3pm",
                 "Later in the same passage:\n“ on Friday.”"
-            ].joined(separator: "\n") + "\n\nthe meeting is at "
+            ].joined(separator: "\n") + "\n\nHuman: the meeting is at "
         )
     }
 
@@ -95,10 +95,10 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
         XCTAssertEqual(
             prompt,
             [
-                "Nearby on screen: Calendar: Q3 planning 3pm",
+                "Context on screen:\nCalendar: Q3 planning 3pm",
                 "Earlier writing by the same author:\n“See you at the standup.”",
                 "Later in the same passage:\n“ on Friday.”"
-            ].joined(separator: "\n") + "\n\nthe meeting is at "
+            ].joined(separator: "\n") + "\n\nHuman: the meeting is at "
         )
     }
 
@@ -111,7 +111,7 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             trailingText: " on Friday.\n\nAlready written.",
             maxSuffixCharacters: 11
         )
-        XCTAssertEqual(prompt, "Later in the same passage:\n“ on Friday.”\n\n" + prefix)
+        XCTAssertEqual(prompt, "Later in the same passage:\n“ on Friday.”\n\nHuman: " + prefix)
     }
 
     /// Production surface lines state the app; the opt-in compact variant drops app branding and
@@ -127,8 +127,8 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             domain: nil, fieldPlaceholder: nil
         )
         let cases: [(surface: SurfaceContext, compact: Bool, expected: String)] = [
-            (email, false, "Format: email; App: Mail; Title: Re: Q3; Field: Message.\n\nThanks"),
-            (email, true, "Format: email; Title: Re: Q3.\n\nThanks"),
+            (email, false, "Format: email; App: Mail; Title: Re: Q3; Field: Message.\n\nHuman: Thanks"),
+            (email, true, "Format: email; Title: Re: Q3.\n\nHuman: Thanks"),
             (editor, false, "Thanks"),
             (editor, true, "Thanks")
         ]
@@ -155,7 +155,7 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             visualContextSummary: "Calendar: Q3 planning 3pm",
             contextBudget: 3 + "Write in English.".count
         )
-        XCTAssertEqual(prompt, "Write in English.\n\nabc")
+        XCTAssertEqual(prompt, "Write in English.\n\nHuman: abc")
     }
 
     /// `screenPriority` lets callers rank screen context above the language line (default 45 ranks
@@ -166,21 +166,22 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             userName: nil,
             languageInstruction: "Write in English.",
             visualContextSummary: "green",
-            contextBudget: 3 + "Nearby on screen: green".count,
+            contextBudget: 3 + "green".count,
             screenPriority: 65
         )
-        XCTAssertEqual(prompt, "Nearby on screen: green\n\nabc")
+        XCTAssertEqual(prompt, "Context on screen:\ngreen\n\nHuman: abc")
     }
 
-    /// `maxScreenCharacters` caps the labelled screen section (label included), keeping its start.
-    func test_maxScreenCharactersCapsTheLabelledSection() {
+    /// `maxScreenCharacters` caps the screen text, keeping its end: the excerpt ends with the text
+    /// nearest the field. The label is not part of the cap and is never cut.
+    func test_maxScreenCharactersKeepsTheEndNearestTheField() {
         let prompt = BaseCompletionPromptRenderer.prompt(
             prefixText: "xyz",
             userName: nil,
             visualContextSummary: "abcdefghij",
-            maxScreenCharacters: 25
+            maxScreenCharacters: 7
         )
-        XCTAssertEqual(prompt, "Nearby on screen: abcdefg\n\nxyz")
+        XCTAssertEqual(prompt, "Context on screen:\ndefghij\n\nHuman: xyz")
     }
 
     /// An over-long prefix keeps its END (the text touching the caret) and starves all context.
@@ -227,7 +228,7 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             userName: nil,
             extendedContext: notes
         )
-        XCTAssertEqual(prompt, "Notes the writer keeps in mind: \(notes)\n\nabc")
+        XCTAssertEqual(prompt, "Notes the writer keeps in mind: \(notes)\n\nHuman: abc")
     }
 
     /// A long host and title can exceed the surface section's 240-character ceiling. Metadata must
@@ -246,9 +247,9 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
                 prefixText: prefix, userName: nil,
                 surfaceContext: surface, contextBudget: prefix.count + availableSurfaceCharacters
             )
-            XCTAssertTrue(prompt.hasSuffix("\n\n" + prefix), "metadata must not displace or normalize the caret prefix")
-            // Section allocation counts content; the renderer adds its two newline separators.
-            XCTAssertEqual(prompt.count, prefix.count + availableSurfaceCharacters + 2)
+            XCTAssertTrue(prompt.hasSuffix("\n\nHuman: " + prefix), "metadata must not displace or normalize the caret prefix")
+            // Section allocation counts content; the renderer adds its two newline separators and the turn cue.
+            XCTAssertEqual(prompt.count, prefix.count + availableSurfaceCharacters + 2 + "Human: ".count)
         }
     }
 
@@ -259,7 +260,7 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
     func test_tokenBudget_fillsPrefixFirstThenContext() {
         let cases: [(tokenBudget: Int, expected: String)] = [
             (1, "abcd"),
-            (5, "Write in English.\n\nabcd")
+            (5, "Write in English.\n\nHuman: abcd")
         ]
         for testCase in cases {
             let prompt = BaseCompletionPromptRenderer.prompt(
@@ -281,7 +282,7 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             languageInstruction: "Write in English.",
             tokenBudget: 100
         )
-        XCTAssertEqual(prompt, "Write in English.\n\n" + prefix)
+        XCTAssertEqual(prompt, "Write in English.\n\nHuman: " + prefix)
     }
 
     /// 2500 characters of ordinary prose is ~550 estimated tokens: inside the shipped token budget
@@ -295,7 +296,7 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             languageInstruction: "Write in English.",
             tokenBudget: SuggestionConfiguration.standard.llamaPromptTokenBudget
         )
-        XCTAssertEqual(prompt, "Write in English.\n\n" + prefix)
+        XCTAssertEqual(prompt, "Write in English.\n\nHuman: " + prefix)
     }
 
     func test_languageConditionsWithoutNamingTheWriterAtAnOpening() {

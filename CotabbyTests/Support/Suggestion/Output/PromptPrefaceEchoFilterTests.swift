@@ -7,7 +7,12 @@ final class PromptPrefaceEchoFilterTests: XCTestCase {
     func testMeasuredEchoKeepsOnlyTheTextBeforeIt() {
         // Measured in ChatGPT with the Open Source engine.
         XCTAssertEqual(PromptPrefaceEchoFilter.truncated("4 5.6 Sol\nThe user usually writes in"), "4 5.6 Sol")
-        XCTAssertEqual(PromptPrefaceEchoFilter.truncated(" the agenda. Nearby on screen: Inbox"), " the agenda.")
+        XCTAssertEqual(PromptPrefaceEchoFilter.truncated(" the agenda. Context on screen: Inbox"), " the agenda.")
+        XCTAssertEqual(PromptPrefaceEchoFilter.truncated(" sounds good. Human: and then"), " sounds good.")
+        XCTAssertEqual(PromptPrefaceEchoFilter.truncated(" works. Assistant: Sure"), " works.")
+        // Measured in the model eval: the reply turn after the writer's "Human: " cue.
+        XCTAssertEqual(PromptPrefaceEchoFilter.truncated(". I will try to get back to you soon.\nAI: No problem."), ". I will try to get back to you soon.")
+        XCTAssertEqual(PromptPrefaceEchoFilter.truncated(" the AI: a summary"), " the AI: a summary")
         XCTAssertEqual(PromptPrefaceEchoFilter.truncated("Notes the writer keeps in mind: Imperum"), "")
     }
 
@@ -37,10 +42,11 @@ final class PromptPrefaceEchoFilterTests: XCTestCase {
     func testEveryRenderedPrefaceLineIsCut() {
         for surfaceClass in Self.surfaceClasses {
             let prompt = Self.fullPrompt(surfaceClass: surfaceClass)
-            let caretTail = "\n\n" + Self.prefix
+            let caretTail = "\n\n" + BaseCompletionPromptRenderer.draftTurnCue + Self.prefix
             XCTAssertTrue(prompt.hasSuffix(caretTail))
             let preface = prompt.dropLast(caretTail.count)
-            let lines = preface.split(separator: "\n").map(String.init).filter { !$0.hasPrefix("“") }
+            // The screen excerpt's own rows are screen text, not preface wording.
+            let lines = preface.split(separator: "\n").map(String.init).filter { !$0.hasPrefix("“") && $0 != "screen text" }
             // Every optional section rendered: surface, persona, language, notes, history heading,
             // screen, following heading.
             XCTAssertEqual(lines.count, 7, "\(surfaceClass): \(lines)")

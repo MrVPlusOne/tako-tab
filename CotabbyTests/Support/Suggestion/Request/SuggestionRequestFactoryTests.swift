@@ -179,7 +179,7 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         // A deterministic context ablation proves which text enters the model, not that a model
         // learned the intended voice. Live typing evaluations must establish that separately.
         XCTAssertEqual(bare.request.prompt, text)
-        XCTAssertEqual(withNotes.request.prompt, "Notes the writer keeps in mind: " + notes + "\n\n" + text)
+        XCTAssertEqual(withNotes.request.prompt, "Notes the writer keeps in mind: " + notes + "\n\nHuman: " + text)
         XCTAssertEqual(withNotes.request.prefixText, bare.request.prefixText)
         XCTAssertFalse(withNotes.request.prompt.contains("IMPERATIVE_RULE_MUST_STAY_DISABLED"))
     }

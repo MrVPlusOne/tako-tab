@@ -20,10 +20,16 @@ nonisolated enum PromptPrefaceEchoFilter {
         "The user usually writes in",
         "Match the language of the text before the caret",
         "Notes the writer keeps in mind:",
-        "Nearby on screen:",
+        "Context on screen:",
         "Later in the same passage:",
-        "Earlier writing by the same author:"
+        "Earlier writing by the same author:",
+        // The writer's turn cue before the caret text.
+        "Human:"
     ] + surfaceLineOpeners
+
+    /// The turn a base model may answer the writer's turn cue with ("Human: …" then "AI: …" in
+    /// the model eval). Not in the prompt, so kept apart from the wording the renderer writes.
+    static let replyTurnPhrases = ["Assistant:"]
 
     /// The surface line (`SurfaceContextComposer.prefaceLines`) opens "Format: <kind>; App: ".
     /// "Format:" alone is ordinary prose and note-taking ("Format: PDF, two pages"), even at the
@@ -40,11 +46,15 @@ nonisolated enum PromptPrefaceEchoFilter {
         "Written by "
     ]
 
+    /// Reply-turn labels that are ordinary words elsewhere ("the AI: a summary"), so they only count
+    /// at the start of a line, where a reply turn starts.
+    static let lineStartReplyTurnPhrases = ["AI:"]
+
     /// `text` up to the first preface echo, with trailing whitespace trimmed. Unchanged when there
     /// is none; empty when the completion is nothing but an echo.
     static func truncated(_ text: String) -> String {
         var cut = text.endIndex
-        for phrase in anywherePhrases {
+        for phrase in anywherePhrases + replyTurnPhrases {
             if let range = text.range(of: phrase), range.lowerBound < cut {
                 cut = range.lowerBound
             }
@@ -53,7 +63,7 @@ nonisolated enum PromptPrefaceEchoFilter {
         while lineStart < cut {
             let line = text[lineStart...]
             let trimmedStart = line.firstIndex { !$0.isWhitespace || $0.isNewline } ?? line.endIndex
-            if lineStartPhrases.contains(where: { text[trimmedStart...].hasPrefix($0) }) {
+            if (lineStartPhrases + lineStartReplyTurnPhrases).contains(where: { text[trimmedStart...].hasPrefix($0) }) {
                 cut = min(cut, lineStart)
                 break
             }

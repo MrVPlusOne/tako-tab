@@ -103,7 +103,8 @@ enum SuggestionRequestFactory {
             surfaceContext: surfaceContext,
             historyExamples: activeHistoryExamples,
             contextBudget: settings.selectedEngine == .openAICompatible ? 2400 : BaseCompletionPromptRenderer.defaultContextBudget,
-            maxScreenCharacters: settings.selectedEngine == .openAICompatible ? 500 : 4000,
+            maxScreenCharacters: settings.selectedEngine == .openAICompatible
+                ? 500 : VisualContextConfiguration.local.maxSummaryCharacters,
             screenPriority: settings.selectedEngine == .openAICompatible ? 30 : 45,
             // One budget for every engine: the endpoint shares the llama prefix window, and the
             // request's whole output allowance has to fit beside it (see `promptTokenBudget`).

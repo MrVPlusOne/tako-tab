@@ -8,7 +8,7 @@ import Foundation
 /// the ghost text. This renderer treats the model as a pure text continuer: persona, style, language,
 /// and supporting context are folded into a short conditioning preface (a base model conditions on
 /// description, it does not obey commands), and the exact caret prefix is the LAST thing in the
-/// prompt. Spaces, line breaks, and indentation remain part of the text the model continues.
+/// prompt, opened as the writer's turn ("Human: ") whenever a preface comes before it. Spaces, line breaks, and indentation remain part of the text the model continues.
 ///
 /// Sections are character-budgeted via `PromptSectionBudget` so a large glossary or screen capture can never crowd out the caret text: the prefix gets top priority and a guaranteed
 /// minimum, and context fills the remaining budget by priority.
@@ -34,7 +34,7 @@ enum BaseCompletionPromptRenderer {
         historyExamples: [String] = [],
         usesCompactSurfaceContext: Bool = false,
         contextBudget: Int = defaultContextBudget,
-        maxScreenCharacters: Int = 4000,
+        maxScreenCharacters: Int = 2000,
         screenPriority: Int = 45,
         tokenBudget: Int? = nil
     ) -> String {
@@ -68,13 +68,17 @@ enum BaseCompletionPromptRenderer {
         // therefore follows the screen text: placed before it, each history step re-decoded the
         // whole screen section (up to ~1,200 tokens) as well.
         if let screen = Self.nonEmpty(visualContextSummary) {
-            // The prefix after it grows with every keystroke and takes budget first; a stable cut
-            // keeps the screen text from shrinking a character at a time.
-            var section = Self.contextSection(
-                "screen", "Nearby on screen: \(screen)", priority: screenPriority, maxChars: maxScreenCharacters
-            )
-            section.stableChunkCharacters = Self.screenChunkCharacters
-            sections.append(section)
+            // The excerpt ends with the text nearest the field (`VisualContextExcerptSelector`), the
+            // part the model uses most, so a cut drops its far start. Kept the start, a screen
+            // filled to the cap lost the line right above the field. The label is added after
+            // allocation so a cut never takes it. The prefix after it grows with every keystroke and
+            // takes budget first; a stable cut keeps the screen text from shrinking a character at
+            // a time.
+            sections.append(PromptSection(
+                name: "screen", content: screen, priority: screenPriority, minChars: 0,
+                maxChars: maxScreenCharacters, truncation: .preserveEnd,
+                stableChunkCharacters: Self.screenChunkCharacters
+            ))
         }
         if let history = Self.historySection(historyExamples) {
             sections.append(history)
@@ -116,16 +120,27 @@ enum BaseCompletionPromptRenderer {
 
         let kept = allocate(sections, contextBudget: contextBudget, tokenBudget: tokenBudget)
         let prefix = kept.first { $0.name == "prefix" }?.content ?? ""
-        let preface = kept.filter { $0.name != "prefix" }.map(\.content)
+        let preface = kept.filter { $0.name != "prefix" }.map {
+            $0.name == "screen" ? screenLabel + $0.content : $0.content
+        }
 
         guard !preface.isEmpty else {
             // No context to condition on: hand the model the bare text and let it continue.
             return prefix
         }
-        // A blank line separates the conditioning preface from the live text without a label the
-        // model could copy. The prefix remains the final bytes of the prompt.
-        return preface.joined(separator: "\n") + "\n\n" + prefix
+        // The live text is the writer's own turn after the context. Behind a bare blank line, a
+        // small base model read it as one more paragraph of the screen text and continued in the
+        // screen's voice; the turn cue keeps it writing as the person typing and lets it run on
+        // for more words. On real typed fields with typing history it saved 0.25 points more
+        // keystrokes on Qwen3.5 2B and was within noise on Gemma 4 E4B. The cue sits on the
+        // prefix's own line, before its first byte, so it never changes while the user types and
+        // the prefix remains the final bytes of the prompt.
+        return preface.joined(separator: "\n") + "\n\n" + draftTurnCue + prefix
     }
+
+    /// Opens the writer's turn before the caret text. `PromptPrefaceEchoFilter` cuts it, and the
+    /// screen label, wherever a completion writes them out.
+    static let draftTurnCue = "Human: "
 
     /// Token-aware budgeting (opt-in): when a token budget is supplied, fill sections against an
     /// estimated-token window instead of the character approximation. Defaults to the character
@@ -179,6 +194,8 @@ enum BaseCompletionPromptRenderer {
     }
 
     private static let historyMaxCharacters = 760
+    /// On its own line, so the excerpt's first row reads as a row rather than the label's object.
+    static let screenLabel = "Context on screen:\n"
 
     private static func contextSection(
         _ name: String,

@@ -22,12 +22,18 @@ nonisolated struct VisualContextConfiguration: Equatable, Sendable {
     /// 2400 lost 13% of the words Vision read at full size (40 stored captures) and saved no time,
     /// and small text such as a popover's quote came out garbled ("full-prompt" read as "tull
     /// prompi").
+    ///
+    /// The excerpt keeps the 2,000 characters nearest the field. The model draws on screen text
+    /// almost only for words near the field: on real typed fields, 2,000 saved as many
+    /// keystrokes as 4,000 on Qwen3.5 2B and Gemma 4 E4B (1,000 lost about 0.3 points), and the
+    /// prompt is about half as long, so a prompt reread after a screen change takes about 150 ms
+    /// less on an M4 Max.
     static let local = VisualContextConfiguration(
         snapshotDimension: 700,
         maxImageDimension: 4096,
         minRecognizedCharacterCount: 12,
         maxRecognizedCharacters: 12000,
-        maxSummaryCharacters: 4000,
+        maxSummaryCharacters: 2000,
         capturesEntireWindow: true
     )
 
