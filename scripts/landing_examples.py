@@ -79,6 +79,6 @@ if __name__ == "__main__":
         short_report=runs / "gemma-8/report.json",
         long_report=runs / "gemma-24/report.json",
         model="Gemma 4 E4B",
-        commit="83923d4b",
+        commit="b2dd0cee",
     )
     write_examples(examples, ROOT / "docs/examples.js")

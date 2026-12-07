@@ -74,7 +74,7 @@ decides where a result fits, by its text and the keys still in transit, `Suggest
 Each `Fix…` switch is the fix for one counterexample TLC found. Turn one off and TLC finds that
 bug again. `cex/<switch>.txt` keeps the trace that found it, printed by the model version of
 that day (`InstallRule.txt` is the floor dropped by Predict Ahead's answer at a moved caret). Status as of the fork's main
-at `339ce7d8` (the restructuring, its input-method fixes, and content-addressed placement):
+at `8d948eef` (the restructuring, its input-method fixes, and content-addressed placement):
 
 | Switch | The bug it fixes | In the code |
 |---|---|---|
@@ -139,7 +139,7 @@ shows the field, what the host published, the ghost drawn after its anchor, the 
 
 ## Results (Dec 5, 2026)
 
-The model found 15 counterexamples in the code before the restructuring (`506ae438`), two more in
+The model found 15 counterexamples in the code before the restructuring (`ecffdf75`), two more in
 the restructuring itself (the `FixDeliverAfterTab` and `FixRebasedExtend` rows) and five in
 input-method composition (the `FixEnterCommit`, `FixHoldBlocksPresent`, `FixReleaseAwait` and
 `FixImeSpace` rows). All of these are fixed in the code. Content-addressed placement then brought five
