@@ -1,7 +1,7 @@
 import Foundation
 
 /// The model download Tako Tab is waiting on before it can suggest anything, so the menu bar icon
-/// and menu can say so instead of looking ready (Jiayi, Dec 5: on a fresh install only Settings
+/// and menu can say so instead of looking ready (Dec 5: on a fresh install only Settings
 /// showed that the model was still downloading).
 struct BlockingModelDownload: Equatable {
     let model: DownloadableRuntimeModel

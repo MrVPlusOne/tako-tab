@@ -91,7 +91,7 @@ struct MenuBarView: View {
 
                 Spacer(minLength: 0)
 
-                // This build is Jiayi's fork, so the source link points there.
+                // This build is a fork, so the source link points there.
                 if let projectURL = URL(string: "https://github.com/MrVPlusOne/tako-tab") {
                     Link("GitHub", destination: projectURL)
                         .buttonStyle(.borderless)
@@ -389,7 +389,7 @@ struct MenuBarView: View {
 
     /// No "Check for Updates": Sparkle is compiled out of Tako Tab, and in a release build of this
     /// fork it would offer upstream's release in place of the fork. No "Report Bug" either: this is
-    /// Jiayi's own fork.
+    /// a personal fork.
     @ViewBuilder
     private var footerSection: some View {
         Divider()

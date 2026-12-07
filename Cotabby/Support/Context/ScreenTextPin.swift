@@ -8,7 +8,7 @@ import Foundation
 /// reread the whole prompt (200-450 ms on the 2B model, about a second on 4B). Requests in the same
 /// field keep the pinned text; it changes only when the field changes (another field, or the same
 /// one focused again) or when the caller refreshes it at a pause in typing and reads the new
-/// prompt into the model in the background, so a later request finds it ready (Jiayi, Dec 4).
+/// prompt into the model in the background, so a later request finds it ready (Dec 4).
 nonisolated struct ScreenTextPin {
     /// Keystrokes closer together than this count as one stretch of typing.
     static let typingPause: TimeInterval = 2

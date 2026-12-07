@@ -56,7 +56,7 @@ struct MirrorOverlayView: View {
 
     /// The card follows the system appearance (dark card in dark mode, light card in light mode),
     /// so it can use the same colors as the host: the repeated text before the caret as solid as
-    /// typed text, and the suggestion in the inline ghost's gray, as Jiayi picked (Dec 5) so gray
+    /// typed text, and the suggestion in the inline ghost's gray, as chosen (Dec 5) so gray
     /// means "suggestion" in the card as it does inline.
     @Environment(\.colorScheme) private var colorScheme
 

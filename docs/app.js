@@ -288,7 +288,7 @@
    * One reply written in real time, the way the app shows it. After each key the app asks again
    * (a debounce of about 10 ms on this hardware) and the replayed answer for the new text streams
    * in word by word over its measured decode time, the first word at a fifth of it: Tako Tab
-   * measured 28 ms to the first word of Gemma 4 E4B's 149 ms decodes (p50, Jiayi's prompts). A key
+   * measured 28 ms to the first word of Gemma 4 E4B's 149 ms decodes (p50, real prompts). A key
    * that matches the ghost types through it and the ghost stays; any other key retires it.
    *
    * While keys keep coming, the ghost shows only its next word ("Only show the next word while
@@ -297,7 +297,7 @@
    *
    * The writer types at a quick human pace and takes a shown word with Tab when `tabs(unit)` says
    * so, 180-220 ms after it is on screen and 150-205 ms after another Tab (reaction times from
-   * Jiayi's completion log). Returns one frame per visible change, stamped with its time `at`.
+   * a real completion log). Returns one frame per visible change, stamped with its time `at`.
    */
   function liveTyping(id, tabs, random) {
     const sc = data.scenarios[id];

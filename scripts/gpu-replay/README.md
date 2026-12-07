@@ -54,7 +54,7 @@ rerun this check after bumping the CotabbyInference revision or porting a change
 
 ## Speed
 
-Wall time on one node with 8 H100s, model loading included, against the native replay on an M4 Max:
+Wall time on one machine with 8 NVIDIA H100s, model loading included, against the native replay on an M4 Max:
 
 | Run | GPU | Mac |
 |---|---|---|
@@ -70,25 +70,29 @@ independent. Two processes per GPU were fastest (35 s, against 44 s with one and
 
 ## Use
 
-The corpus is the user's own typing and screen text: keep exports and outputs in a private
-directory on the GPU machine (the defaults here are mode 700 under the user's home), never on shared
-storage, and delete them when the comparison is done.
+The corpus is your own typing and screen text: keep exports and outputs in a private directory on
+the GPU machine, never on shared storage, and delete them when the comparison is done.
 
 ```bash
-# Mac
+# Mac: export (the test host loads no model)
 python3 scripts/phrase_eval.py run --corpus <corpus.json> --context screen --token-limit 8 --workers 1 \
   --workspace build/cotabby-dependencies/Cotabby.xcworkspace --export-requests ~/tmp/replay-exports/<name>
 
-# GPU machine: build once (about 2 minutes)
+# GPU machine (Linux, CUDA toolkit, a clone of this repo): build once, about 2 minutes
 scripts/gpu-replay/build.sh
 
-# GPU node: decode (models are the same GGUF files the app downloads; check their SHA-256)
-<root>/run_gpus.sh <model.gguf> <root>/data/<name> <root>/data/<name>-<model> [processes per GPU]
+# GPU machine: copy the export there, then decode it (models are the same GGUF files the app
+# downloads; check their SHA-256 against the Mac's)
+scripts/gpu-replay/run_gpus.sh <model.gguf> <export dir> <new run dir> [processes per GPU]
 
-# Mac again: score the outputs (copy the run directory back first)
-python3 scripts/phrase_eval.py run --corpus <corpus.json> --context screen --token-limit 8 \
+# Mac again: copy the run directory back and score it
+python3 scripts/phrase_eval.py run --corpus <corpus.json> --context screen --token-limit 8 --workers 1 \
   --workspace build/cotabby-dependencies/Cotabby.xcworkspace --skip-build --recorded-outputs <run dir>
 ```
+
+Run the export and the scoring with the same corpus and options (mode, token limit, context scale)
+as each other; a mismatch shows up as requests with no recorded output. On a cluster, run
+`run_gpus.sh` inside a job that has the node's GPUs; it uses every GPU `nvidia-smi` lists.
 
 `GPU_REPLAY_ARGS=--no-reuse` reads every prompt from scratch instead of reusing the cache within a
 phrase: a check of the cache-reuse port, which should change nothing but floating-point paths.

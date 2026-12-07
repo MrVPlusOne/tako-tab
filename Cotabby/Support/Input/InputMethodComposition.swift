@@ -7,7 +7,7 @@ import Foundation
 /// Accessibility reports a composition as marked text only in some hosts. Elsewhere the composing
 /// letters look like typed text and nothing marks the key that ends the composition, so the
 /// coordinator read Return (which commits English typed through a Chinese input method) as a
-/// dismissal and Space (which picks a Chinese candidate) as a typed space (Jiayi, Dec 5, writing
+/// dismissal and Space (which picks a Chinese candidate) as a typed space (Dec 5, writing
 /// English inside Chinese with WeChat's input method). This value follows the keys while a
 /// composing input source is selected (`KeyboardInputSourceMonitor`) and names the role of each:
 /// letters compose, Return or Enter commits them as typed, Space or a digit picks a candidate,

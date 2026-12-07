@@ -96,7 +96,7 @@ struct GhostTypingScript {
     )
 
     /// Chinese prose with English words in it, typed with the input method on throughout: the English
-    /// is committed with Return (Jiayi's way of writing mixed text, Dec 5). Its field reports no marked
+    /// is committed with Return (a common way of writing mixed text, Dec 5). Its field reports no marked
     /// text, as many hosts don't, so only the keys tell the composition apart.
     static let mixed = GhostTypingScript(
         prefill: """

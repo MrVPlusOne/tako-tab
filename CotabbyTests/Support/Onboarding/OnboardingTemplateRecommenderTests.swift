@@ -43,7 +43,7 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
 
     func testOpenSourceTiersMapToTheirLocalModels() {
         let expected: [OnboardingTemplate: String] = [
-            // Qwen3.5 2B is the getting-started default (Jiayi, Dec 5); Gemma 4 E4B is Powerful's.
+            // Qwen3.5 2B is the getting-started default (Dec 5); Gemma 4 E4B is Powerful's.
             .quick: "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
             .everyday: "Qwen3.5-2B-Base.i1-Q6_K.gguf",
             .powerful: "gemma-4-E4B.i1-Q4_K_M.gguf",
@@ -56,7 +56,7 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
     }
 
     func testCuratedTiersEachInstallADifferentModel() {
-        // Two cards offering the same model make the choice meaningless (Jiayi, Dec 5).
+        // Two cards offering the same model make the choice meaningless (Dec 5).
         let filenames = OnboardingTemplate.curatedTiers.map(\.openSourceModelFilename)
         XCTAssertEqual(Set(filenames).count, filenames.count)
     }

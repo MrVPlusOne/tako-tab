@@ -16,13 +16,13 @@ final class GhostScenarioScriptedTests: SuggestionCoordinatorRigTestCase {
         await run(.english, phrases: 4, seed: 1)
     }
 
-    /// Typed through an input method, as Jiayi types Chinese: every offer is taken by Tab.
+    /// Typed through an input method, as Chinese is usually typed: every offer is taken by Tab.
     func testChineseThroughInputMethod() async {
         await run(.chinese, phrases: nil, seed: 3)
     }
 
     /// Chinese with English words, all typed with the input method on: English is committed with
-    /// Return, which must not dismiss the suggestion or stop the next one (Jiayi, Dec 5).
+    /// Return, which must not dismiss the suggestion or stop the next one (Dec 5).
     func testMixedChineseAndEnglishThroughInputMethod() async {
         await run(.mixed, phrases: nil, seed: 5)
     }

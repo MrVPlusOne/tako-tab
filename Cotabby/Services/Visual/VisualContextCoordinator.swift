@@ -123,7 +123,7 @@ final class VisualContextCoordinator {
     /// Back in a window read a moment ago, its last excerpt is ready from the first keystroke while
     /// the settle delay and a fresh capture (about 1.5 s of OCR on a busy window) run. A field that
     /// started without screen text had no context for its first ten or so characters, where
-    /// first-word accuracy is lowest (Jiayi's log, Dec 5: 69% of requests in a field's first five
+    /// first-word accuracy is lowest (completion log, Dec 5: 69% of requests in a field's first five
     /// characters had none). The fresh capture replaces it, or keeps it byte-identical when the
     /// screen is the same, the way any refresh does. False when no recent excerpt fits.
     private func startWithRecentWindowExcerpt(for snapshotContext: FocusedInputSnapshot) -> Bool {

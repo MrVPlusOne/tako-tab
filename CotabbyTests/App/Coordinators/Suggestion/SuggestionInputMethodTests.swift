@@ -5,7 +5,7 @@ import XCTest
 /// English typed through a Chinese input method (WeChat, Sogou, Apple Pinyin): the letters compose as
 /// marked text, and Return commits them as English and closes the candidate list instead of choosing a
 /// Chinese candidate. That Return belongs to the input method, not to the suggestion: afterwards the
-/// suggestion goes on (or a new one comes) as after any typed word (Jiayi, Dec 5: no suggestion came
+/// suggestion goes on (or a new one comes) as after any typed word (Dec 5: no suggestion came
 /// after such a word, and the one on screen was dismissed).
 @MainActor
 final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {

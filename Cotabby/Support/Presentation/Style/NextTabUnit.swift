@@ -4,7 +4,7 @@ import Foundation
 /// The part of the ghost the next Tab accepts: one acceptance unit
 /// (`SuggestionUnits.next(in:)`) after what the host already holds. The inline
 /// ghost underlines it (`GhostTextPanelView`), so it is visible why one Tab takes "report" and the
-/// next ", and" (Jiayi chose the underline over a dimmed tail and an accent color, Dec 4).
+/// next ", and" (the underline was chosen over a dimmed tail and an accent color, Dec 4).
 enum NextTabUnit {
     /// The UTF-16 range of `fullText` the next Tab accepts, given how much of it the host already
     /// holds; nil when nothing is left.

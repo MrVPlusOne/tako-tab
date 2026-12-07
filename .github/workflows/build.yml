@@ -14,7 +14,7 @@ name: Build
 on:
   pull_request:
     branches: [main]
-  # Not on jiayi/ branches: Tests compiles the same scheme there, and the fork's free macOS
+  # Not on other branches: Tests compiles the same scheme there, and the fork's free macOS
   # runners are few, so an extra macOS job per push only makes other runs queue.
   push:
     branches: [main]

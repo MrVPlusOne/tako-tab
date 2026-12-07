@@ -5,7 +5,7 @@ import XCTest
 /// character counts (spaces and punctuation too), each press costs one keystroke, and text deleted
 /// after its Tab saves nothing.
 final class TabKeystrokeSavingsTests: XCTestCase {
-    /// Jiayi's case (Dec 5): finishing a word with three letters left saves two keystrokes, while
+    /// The motivating case (Dec 5): finishing a word with three letters left saves two keystrokes, while
     /// taking a long word saves almost all of it.
     func test_aTabSavesTheCharactersItInsertedMinusItself() {
         let tail = TabKeystrokeSavings(displayed: "ant", tabbed: [0..<3], kept: "ant is")

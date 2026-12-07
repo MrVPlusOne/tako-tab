@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs TLC locally: run.sh <module> [cfg] [TLC args...], e.g. `run.sh MC_en MC_en_L2 -dumpTrace json /tmp/cex.json`.
-# The cfg defaults to the module's own. TLA2TOOLS and JAVA point at tla2tools.jar and a Java 11+.
+# The cfg defaults to the module's own. TLA2TOOLS points at tla2tools.jar and JAVA at a Java 11+
+# (default: java on the PATH); TLC_WORKERS and TLC_HEAP size the run.
 set -euo pipefail
 cd "$(dirname "$0")"
 mc=$1; shift

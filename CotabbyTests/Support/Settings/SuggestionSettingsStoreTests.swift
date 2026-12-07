@@ -28,7 +28,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.resetToDefaults(configuration: .standard).showsNextWordOnlyWhileTyping)
     }
 
-    /// Tab-accept sparks are opt-in (Jiayi, Dec 5): off for a fresh install, saved when turned on,
+    /// Tab-accept sparks are opt-in (Dec 5): off for a fresh install, saved when turned on,
     /// and off again after a reset.
     func test_tabAcceptSparks_defaultsOffPersistsAndResets() async {
         let defaults = IsolatedUserDefaults.make()

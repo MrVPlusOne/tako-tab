@@ -34,7 +34,7 @@ final class SuggestionWindowTests: XCTestCase {
         XCTAssertEqual(visible(half, halfTokens, limit: 6, isOpen: true), "")
     }
 
-    /// Jiayi's stability rule: accepting a word only makes room. Everything still shown after it
+    /// The stability rule: accepting a word only makes room. Everything still shown after it
     /// is what was shown before, then possibly more, for every accept along the suggestion.
     func test_acceptingAWordNeverChangesTheWordsAfterIt() {
         let (text, tokens) = decoded(

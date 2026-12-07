@@ -164,7 +164,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
     /// once less than a decode is left ahead of the caret. Counting only the tokens past the shown
     /// words never did: the held-back last word (". I'll", three tokens) kept that count at three
     /// while typing shrank the ghost to one word, "ions" after "any quest" (found by the ghost
-    /// end-to-end test, the one-word ghosts Jiayi reported on Dec 4).
+    /// end-to-end test, the one-word ghosts reported on Dec 4).
     func testTypingIntoABufferEndingInAHeldBackWordAsksForMore() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Let me know if you have any ques"),
@@ -260,7 +260,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
     }
 
     /// Every finished word shows as soon as it is decoded, not only the first one with the rest at
-    /// the end (Jiayi, Dec 4): the ghost grows through the partials, each presentation adding to
+    /// the end (Dec 4): the ghost grows through the partials, each presentation adding to
     /// the one before, and the final result only adds the rest.
     func testWordsShowAsTheyAreDecoded() async {
         let rig = retained(makeCoordinatorRig(
@@ -294,7 +294,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
     /// Typing the first word a stream showed early keeps that stream running, with no typing
     /// candidate collecting it (as for the speculative requests most keys start); its final result
     /// then extends the shown session in place, typed letters kept, to the full window. Cancelling
-    /// it left that one word as the whole suggestion (Jiayi, Dec 4).
+    /// it left that one word as the whole suggestion (Dec 4).
     func testTypingThroughAStreamedFirstWordKeepsTheStreamAndExtendsTheSession() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),

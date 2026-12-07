@@ -1,0 +1,4 @@
+# Built by build.sh
+src/
+build-*
+tako-tab-replay

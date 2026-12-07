@@ -35,7 +35,7 @@ final class SuggestionWordAcceptanceTests: XCTestCase {
     }
 
     /// A Tab never takes punctuation the writer did not choose: it comes only with the next word
-    /// (Jiayi's rule, every length mode).
+    /// (a design rule, every length mode).
     func test_unit_neverEndsWithPunctuation() {
         XCTAssertEqual(SuggestionUnits.next(in: "you? Yes."), "you")
         XCTAssertEqual(SuggestionUnits.next(in: "? Yes."), "? Yes")

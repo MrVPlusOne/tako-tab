@@ -1414,7 +1414,7 @@ NoShrink == c.shrunk = <<>>
 NoFalseDrop == c.dropped = <<>>
 
 \* The ghost is drawn at the user's caret. Until the host publishes what a Return did, the ghost
-\* stays where it was (Jiayi, Dec 5: only Escape dismisses), so that stretch is exempt.
+\* stays where it was (Dec 5: only Escape dismisses), so that stretch is exempt.
 GhostAtCaret == c.ov.vis => (c.ov.anchor = field \/ ReturnInTransit(c, ax))
 
 \* The ghost shows the session's current offer.

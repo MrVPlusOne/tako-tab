@@ -120,7 +120,11 @@ spent. Check a change with 1-2 minute local runs of the configurations it touche
 features it involves switched on and small bounds, and reach for a long run only to answer a
 specific question.
 
+`run.sh` needs a Java 11 or later and `tla2tools.jar` from the
+[TLA+ releases](https://github.com/tlaplus/tlaplus/releases):
+
 ```bash
+export TLA2TOOLS=~/tools/tla2tools.jar
 ./run.sh MC_en -dumpTrace json /tmp/cex.json   # module MC_en with MC_en.cfg
 ./run.sh MC_en MC_en_L2                        # module MC_en with MC_en_L2.cfg
 python3 trace.py /tmp/cex.json                 # a counterexample, one line per event

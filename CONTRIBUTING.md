@@ -197,7 +197,7 @@ xcodebuild test-without-building \
 Pick the test classes that mirror the files you changed (tests follow the production layout),
 plus the classes of their direct callers when you change a shared interface.
 
-For the full suite, push the branch to a `jiayi/` branch on the fork instead of running it
+For the full suite, push the branch to the fork instead of running it
 locally: Tests, Lint and XcodeGen run there on every push (and on demand from the Actions
 tab), and a change lands on `main` only after that branch's runs are green. A Tests run takes
 5 to 8 minutes: about 3 to build and 2 to 3 to test, since CI runs the test classes in parallel,
@@ -359,7 +359,7 @@ in the actual diff and validation output.
 
 ## CI Expectations
 
-PRs into `main` and pushes to `main` run the checks below; pushes to `jiayi/` branches run all but
+PRs into `main` and pushes to `main` run the checks below; pushes to any other branch run all but
 Build, whose compile the Tests run already covers:
 
 - Build: `xcodebuild` compile check

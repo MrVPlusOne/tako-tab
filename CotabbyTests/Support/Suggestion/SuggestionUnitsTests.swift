@@ -77,11 +77,11 @@ final class SuggestionUnitsTests: XCTestCase {
     func test_wordsInChunkSplitsOnlyScriptsWithoutSpaces() {
         let words = { (chunk: String) in SuggestionUnits.words(inChunk: Substring(chunk)).map(String.init) }
         XCTAssertEqual(words("regards,"), ["regards,"])
-        XCTAssertEqual(words("q-3465"), ["q-3465"])
+        XCTAssertEqual(words("rc-3465"), ["rc-3465"])
         XCTAssertEqual(words("我们明天用Gemma跑一下。"), ["我们", "明天", "用", "Gemma", "跑", "一下。"])
         XCTAssertEqual(words("好的，明天"), ["好", "的，", "明天"])
         XCTAssertEqual(words("（测试）"), ["（测试）"])
-        XCTAssertEqual(words("q-3465的问题"), ["q-3465", "的", "问题"])
+        XCTAssertEqual(words("rc-3465的问题"), ["rc-3465", "的", "问题"])
         for chunk in ["我们明天用Gemma跑一下。", "（测试）", "，", "这个PR没问题！"] {
             XCTAssertEqual(words(chunk).joined(), chunk)
         }

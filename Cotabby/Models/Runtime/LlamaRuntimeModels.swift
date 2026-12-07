@@ -118,7 +118,7 @@ enum RuntimeModelCatalog {
 
     /// Canonical downloadable base GGUF models for Cotabby 2's base-model continuation path.
     /// Qwen3.5 / Gemma base checkpoints from mradermacher's i1 GGUF repos. Qwen3.5 2B is the
-    /// getting-started default (Jiayi, Dec 5): a 1.6 GB download that runs on any Apple silicon Mac,
+    /// getting-started default (Dec 5): a 1.6 GB download that runs on any Apple silicon Mac,
     /// with Gemma 4 E4B offered as the best-quality choice for Macs with 16 GB of memory or more. On
     /// 172 real failed completions from the completion log (137 English, 35 Chinese, with their
     /// screen text) the two were within noise on next-word accuracy; their first words came about

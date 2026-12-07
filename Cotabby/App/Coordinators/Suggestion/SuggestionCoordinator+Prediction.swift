@@ -348,7 +348,7 @@ extension SuggestionCoordinator {
     /// Extends an open buffer once accepts or type-through leave less than one generation's decode
     /// (`SuggestionLength.decodeTokens`) ahead of the caret, so the ghost keeps its full length while
     /// the user takes words. The model keeps decoding from its own last token with the
-    /// suggestion's prompt unchanged (Jiayi's rule, Dec 4: the prompt stays frozen while the user
+    /// suggestion's prompt unchanged (a design rule, Dec 4: the prompt stays frozen while the user
     /// accepts or types what is shown), so nothing already written is decoded again and a refill
     /// can never disagree with what is shown; it only adds words after it. When something else
     /// used the engine meanwhile (a background read of newer screen text at a pause), the refill
@@ -408,7 +408,7 @@ extension SuggestionCoordinator {
     }
 
     /// True while more of `session` is on its way (its `tail`): the stream it came from is still
-    /// running, or its decode can be refilled. A used-up session then waits for it (Jiayi, Dec 4)
+    /// running, or its decode can be refilled. A used-up session then waits for it (Dec 4)
     /// instead of ending, so typing or Tabbing through a suggestion never starts a new request from
     /// the caret while the user is still following it.
     func isAwaitingExtension(_ session: ActiveSuggestionSession) -> Bool {
@@ -580,8 +580,8 @@ extension SuggestionCoordinator {
 
     /// At a pause in typing, refreshes the pinned screen text and writing samples, and when either
     /// changed reads the new prompt into the model in the background, so the next request does not
-    /// pay for rereading it. These are the only changes to those sections within a field (Jiayi,
-    /// Dec 4). Skipped while the shown suggestion can still grow: reading another prompt in would
+    /// pay for rereading it. These are the only changes to those sections within a field (Dec 4).
+    /// Skipped while the shown suggestion can still grow: reading another prompt in would
     /// give up the decode its refills continue.
     func readNewerScreenTextIfPaused() {
         guard state != .generating, let raw = focusModel.snapshot.context,
@@ -675,7 +675,7 @@ extension SuggestionCoordinator {
     /// typing candidate rebases it only after AX confirms the exact append. All other edits still
     /// retire the work ID.
     private func applyStreamedPartial(_ partial: SuggestionResult, workID: UInt64) {
-        // Every finished word shows as soon as it is decoded (Jiayi, Dec 4: word by word, not the
+        // Every finished word shows as soon as it is decoded (Dec 4: word by word, not the
         // first word early and the rest at once): a partial's session is open, so its window holds
         // back the word still being decoded. With animated streaming the words also show while they
         // form.

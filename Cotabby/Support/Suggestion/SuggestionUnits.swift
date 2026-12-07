@@ -17,7 +17,7 @@ import Foundation
 nonisolated enum SuggestionUnits {
     /// Accepts optional leading whitespace plus the next visible token.
     ///
-    /// A chunk never ends with punctuation (Jiayi's rule, every length mode): punctuation after a
+    /// A chunk never ends with punctuation (a design rule, every length mode): punctuation after a
     /// word starts the next chunk instead, bound to the word that follows it (`you` then `? Yes`,
     /// `資料` then `、内容`), so a Tab never takes a period or comma the writer did not choose; it
     /// comes only together with the next word. Punctuation with no word after it is the last chunk
@@ -240,7 +240,7 @@ nonisolated enum SuggestionUnits {
     /// The words of `chunk`, a run of text without whitespace, for features that count or match
     /// words (typing-history phrases and search). A run of a script without spaces splits at ICU word
     /// boundaries ("我们明天" is "我们", "明天"); every other run stays whole, so a chunk with no such
-    /// script comes back unchanged ("regards,", "q-3465"). Punctuation joins the word before it
+    /// script comes back unchanged ("regards,", "rc-3465"). Punctuation joins the word before it
     /// ("一下。", "的，"), or the word after it when nothing precedes it ("（测试）"). Joined, the words
     /// give back `chunk`.
     static func words(inChunk chunk: Substring) -> [Substring] {

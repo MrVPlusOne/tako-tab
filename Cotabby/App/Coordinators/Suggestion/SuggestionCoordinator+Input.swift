@@ -294,7 +294,7 @@ extension SuggestionCoordinator {
     /// not taken back, remembered as turned down, or advanced by a space; what the host publishes
     /// decides what follows (the session reconciles against it, or a new suggestion is asked for).
     /// Read as a dismissal, Return dropped the suggestion and held its words back, so nothing came
-    /// after the English word (Jiayi, Dec 5).
+    /// after the English word (Dec 5).
     private func handleCompositionEnd(_ role: InputMethodComposition.KeyRole) -> Bool {
         // Return commits letters the field already shows, so what it will read stays known. A
         // candidate replaces them, and a cancel removes them, with text no key tells.
@@ -408,7 +408,7 @@ extension SuggestionCoordinator {
         }
     }
 
-    /// How long the user must stop typing before a suggestion shows more than its next word. Jiayi's
+    /// How long the user must stop typing before a suggestion shows more than its next word. Real
     /// keystrokes (Dec 5, 647 suggestions replaced by typing in the completion log, key to key
     /// estimated as first-word latency plus time on screen) peak at 150-200 ms and thin out past
     /// 350 ms: twice the usual interval, so keys within a burst keep the hold and a real pause ends it.
@@ -418,7 +418,7 @@ extension SuggestionCoordinator {
     /// next word (`SuggestionInteractionState.holdFollowingWords`) until the user stops typing for
     /// `typingPauseBeforeFollowingWords`, or a Tab takes a word. Generation is unchanged: only what
     /// the ghost offers is held back, so a suggestion answered again after every key does not stream
-    /// its following words in over and over (Jiayi, Dec 5).
+    /// its following words in over and over (Dec 5).
     private func holdFollowingWordsWhileTyping() {
         followingWordsRevealGeneration &+= 1
         guard settingsSnapshot.showsNextWordOnlyWhileTyping else {

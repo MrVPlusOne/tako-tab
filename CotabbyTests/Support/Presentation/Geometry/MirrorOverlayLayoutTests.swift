@@ -345,7 +345,7 @@ final class MirrorOverlayLayoutTests: XCTestCase {
     // MARK: - Text before the caret
 
     /// The card repeats the word being typed and the one before it, behind an ellipsis when the
-    /// line holds more (Jiayi, Dec 5: "So I think the an" showed only "swer is").
+    /// line holds more (Dec 5: "So I think the an" showed only "swer is").
     func test_caretContext_repeatsTheLastTwoWordsBehindAnEllipsis() {
         XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "So I think the an"), "\u{2026}the an")
         XCTAssertEqual(MirrorOverlayLayout.caretContext(before: "So I think the "), "\u{2026}think the ")

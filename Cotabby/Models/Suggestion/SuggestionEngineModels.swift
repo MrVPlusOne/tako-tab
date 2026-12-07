@@ -8,7 +8,7 @@ import Foundation
 /// - a local GGUF file is a model option inside the llama runtime
 /// - the local runtime vs. a configured endpoint is an engine choice above the runtime layer
 ///
-/// Apple Intelligence was an engine until Dec 5, 2026 (Jiayi's decision after it scored 10% next-word
+/// Apple Intelligence was an engine until Dec 5, 2026 (decided after it scored 10% next-word
 /// accuracy against 32% for Qwen3.5 2B on the real failure set). A saved `appleIntelligence` value no
 /// longer decodes, so the settings store reads it as the Open Source default.
 enum SuggestionEngineKind: String, CaseIterable, Equatable, Hashable, Sendable, Identifiable {

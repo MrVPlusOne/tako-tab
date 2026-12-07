@@ -408,8 +408,8 @@ is a regression even when its own log counters improve.
 Run targeted tests for changed pure logic when available. If validation fails, report the exact
 failure and distinguish a successful build-for-testing step from actual test execution.
 
-Run the full suite on CI, not on the Mac: push the branch to a `jiayi/` branch on the fork, where
-Tests, Lint and XcodeGen run on every push, and land only on green runs. Locally, run the
+Run the full suite on CI, not on the Mac: push the branch to the fork, where
+Tests, Lint and XcodeGen run on every branch push, and land only on green runs. Locally, run the
 test classes your change touches (`CONTRIBUTING.md`, "Targeted tests while working"), plus the
 Mac-only checks CI cannot run when the change touches them.
 

@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import Cotabby
 
-/// "Only show the next word while typing fast" (Jiayi, Dec 5): a suggestion answered while the user
+/// "Only show the next word while typing fast" (Dec 5): a suggestion answered while the user
 /// types offers only its next word, and the rest shows once they pause or take a word with Tab.
 /// Generation is the same either way.
 @MainActor

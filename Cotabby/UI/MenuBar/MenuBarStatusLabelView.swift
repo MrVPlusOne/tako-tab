@@ -3,7 +3,7 @@ import SwiftUI
 /// File overview:
 /// Renders the tiny always-visible menu-bar label. This view stays intentionally separate from
 /// the larger menu content so the menu-bar extra can stay minimal even as the panel layout evolves.
-/// The accepted-word count no longer shows here (Jiayi, Dec 4: menu bar space is precious); it is
+/// The accepted-word count no longer shows here (Dec 4: menu bar space is precious); it is
 /// in Settings > Performance.
 ///
 /// This label lives in its own view because `MenuBarExtra` does not automatically observe
@@ -19,7 +19,7 @@ struct MenuBarStatusLabelView: View {
 
     var body: some View {
         // One image per state, all on the same canvas, so the status item never changes width
-        // (Jiayi, Dec 4) and no second glyph sits beside the cat (Jiayi, Dec 5: it looked untidy).
+        // (Dec 4) and no second glyph sits beside the cat (Dec 5: it looked untidy).
         // Only the label's first image is drawn by the status item, so the state lives in that image.
         Image(status.iconName)
             .renderingMode(.template)

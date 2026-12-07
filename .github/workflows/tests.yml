@@ -17,9 +17,9 @@ name: Tests
 on:
   pull_request:
     branches: [main]
-  # Workers push their branches under jiayi/ so a change is checked here before it lands on main.
+  # Every branch push is checked, so a change can be checked here before it lands on main.
   push:
-    branches: [main, "jiayi/**"]
+    branches: ["**"]
   workflow_dispatch:
 
 concurrency:

@@ -36,7 +36,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     let tail: SuggestionTail
     /// True while the user is typing fast: the ghost offers only the next word of its window, so a
     /// suggestion answered again after every key does not stream its following words in over and
-    /// over (Jiayi, Dec 5). Set and cleared by `SuggestionInteractionState`; what is already shown
+    /// over (Dec 5). Set and cleared by `SuggestionInteractionState`; what is already shown
     /// stays (`shownCharacterCount`).
     let showsNextWordOnly: Bool
 
@@ -118,7 +118,7 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     /// Tokens of the buffer from the caret on: what the ghost can still be cut from. Counted from
     /// the caret, not from the end of what is shown, because an open buffer holds back the word that
     /// reaches its end: a held-back word of three tokens kept the count past the shown words at three
-    /// while Tabs and typing shrank the ghost to one word, and no refill started (Jiayi, Dec 4).
+    /// while Tabs and typing shrank the ghost to one word, and no refill started (Dec 4).
     var tokensAheadOfCaret: Int {
         SuggestionWindow.tokenCount(tokens, from: consumedCharacterCount, to: fullText.count)
     }
