@@ -14,7 +14,8 @@ enum PhrasePredictionScreenContext {
         settings: SuggestionSettingsSnapshot,
         configuration: SuggestionConfiguration,
         promptVariant: String = "production",
-        history: (any SuggestionHistoryProviding)? = nil
+        history: (any SuggestionHistoryProviding)? = nil,
+        contextScale: Double = 1
     ) -> SuggestionRequest {
         let context = CotabbyTestFixtures.focusedInputContext(
             applicationName: scenario.applicationName, bundleIdentifier: scenario.bundleIdentifier,
@@ -39,7 +40,7 @@ enum PhrasePredictionScreenContext {
             excerpt = VisualContextExcerptSelector.select(
                 lines: lines, fieldText: checkpoint.prefix,
                 focusBounds: CGRect(x: 0.12, y: 0.05, width: 0.78, height: 0.15),
-                maxCharacters: visual.maxSummaryCharacters
+                maxCharacters: Int(Double(visual.maxSummaryCharacters) * contextScale)
             )
         } else {
             excerpt = nil
@@ -51,6 +52,9 @@ enum PhrasePredictionScreenContext {
             visualContextSummary: excerpt,
             historyExamples: history?.historyExamples(for: context, engine: settings.selectedEngine) ?? []
         ).request
+        if contextScale > 1 {
+            return scaled(request, context: context, excerpt: excerpt, scale: contextScale, configuration: configuration)
+        }
         guard ["compact-surface", "compact-language"].contains(promptVariant) else { return request }
         // Keep rejected prompt experiments opt-in and outside app settings. Production uses
         // the factory unchanged; comparisons replace only the prompt representation.
@@ -77,6 +81,50 @@ enum PhrasePredictionScreenContext {
             completionLengthInstruction: request.completionLengthInstruction, userName: request.userName, extendedContext: request.extendedContext,
             languageInstruction: request.languageInstruction,
             visualContextSummary: request.visualContextSummary, surfaceContext: request.surfaceContext,
+            isMultiLineEnabled: request.isMultiLineEnabled, requestID: request.requestID
+        )
+    }
+
+    /// The production request with every prompt length limit multiplied by `scale`: the screen
+    /// excerpt's characters and its 1,200-token estimate, the prompt's character budget and screen
+    /// section, and (through `configuration`) the token budget. The other request fields and the
+    /// renderer are the product's, so only the amount of context differs.
+    private static func scaled(
+        _ request: SuggestionRequest, context: FocusedInputContext, excerpt: String?, scale: Double,
+        configuration: SuggestionConfiguration
+    ) -> SuggestionRequest {
+        let screenCharacters = Int(4000 * scale)
+        var summary = excerpt.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).suffix(screenCharacters)) }
+        // Same estimate and non-ASCII surcharge as `SuggestionRequestFactory.activeVisualContextSummary`.
+        let surcharge = { (text: String) in
+            text.unicodeScalars.filter { !$0.isASCII && !SuggestionUnits.isSpaceless(Character($0)) }.count * 2
+        }
+        while let text = summary, TokenCountEstimator.estimate(text) + surcharge(text) > Int(1200 * scale) {
+            summary = String(text.suffix(text.count * 9 / 10))
+        }
+        summary = summary?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let text = summary, !text.contains(where: { $0.isLetter || $0.isNumber }) { summary = nil }
+        let prompt = BaseCompletionPromptRenderer.prompt(
+            prefixText: request.prefixText, userName: request.userName, trailingText: context.trailingText,
+            maxSuffixCharacters: request.maxSuffixCharacters, extendedContext: request.extendedContext,
+            languageInstruction: request.languageInstruction, visualContextSummary: summary,
+            surfaceContext: request.surfaceContext, historyExamples: request.historyExamples,
+            contextBudget: Int(Double(BaseCompletionPromptRenderer.defaultContextBudget) * scale),
+            maxScreenCharacters: screenCharacters,
+            tokenBudget: SuggestionRequestFactory.promptTokenBudget(
+                configuredBudget: configuration.llamaPromptTokenBudget, maxPredictionTokens: request.maxPredictionTokens
+            )
+        )
+        return SuggestionRequest(
+            context: request.context, prefixText: request.prefixText, prompt: prompt,
+            generation: request.generation, maxPredictionTokens: request.maxPredictionTokens,
+            temperature: request.temperature, topK: request.topK, topP: request.topP,
+            minP: request.minP, repetitionPenalty: request.repetitionPenalty, randomSeed: request.randomSeed,
+            maxSuffixCharacters: request.maxSuffixCharacters,
+            completionLengthInstruction: request.completionLengthInstruction, userName: request.userName,
+            extendedContext: request.extendedContext, languageInstruction: request.languageInstruction,
+            visualContextSummary: summary, surfaceContext: request.surfaceContext,
+            historyExamples: request.historyExamples,
             isMultiLineEnabled: request.isMultiLineEnabled, requestID: request.requestID
         )
     }

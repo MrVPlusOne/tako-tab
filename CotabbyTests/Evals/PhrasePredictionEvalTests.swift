@@ -35,7 +35,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         try corpus.validate(canonical: options.corpusURL == nil)
         let selected = try options.select(corpus.phrases)
         let shards = try PhrasePredictionReplayPlan.shards(phraseCount: selected.count, workers: options.workers)
-        let managers = try shards.map { _ in try LlamaEvalRuntime.makeManager() }
+        let managers = try shards.map { _ in try LlamaEvalRuntime.makeManager(contextWindowTokens: options.contextWindowTokens) }
         // Keep every context alive until the task group has drained, including on cancellation.
         // Each manager owns a separate native core, sampler and KV cache: sharing a manager would
         // serialize all workers on that core's autocomplete lock.
@@ -60,6 +60,8 @@ final class PhrasePredictionEvalTests: XCTestCase {
             child.label.map { ($0, String(describing: child.value)) }
         })
         configurationRecord["promptVariant"] = options.promptVariant
+        configurationRecord["contextScale"] = String(options.contextScale)
+        configurationRecord["contextWindowTokens"] = options.contextWindowTokens.map(String.init) ?? "default"
         configurationRecord["profile"] = options.profile
         configurationRecord["tokenLimit"] = String(options.tokenLimit)
         configurationRecord["settings"] = "single-line; surface metadata and prior draft fixed; synthetic OCR varies; no clipboard/custom rules; profile=\(options.profile); prompt=\(options.promptVariant)"
@@ -116,7 +118,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
                                 observations.append(try await self.observe(
                                     checkpoint, scenario: scenario, condition: condition, engine: engine, spellChecker: spellChecker,
                                     settings: settings, configuration: configuration, promptVariant: options.promptVariant,
-                                    history: history
+                                    history: history, contextScale: options.contextScale
                                 ))
                             }
                             let result = PhrasePredictionReport.PhraseResult(phrase: phrase, observations: observations, condition: condition)
@@ -232,7 +234,8 @@ final class PhrasePredictionEvalTests: XCTestCase {
         condition: PhrasePredictionScorer.ContextCondition, engine: LlamaSuggestionEngine,
         spellChecker: CurrentWordSpellChecker, settings: SuggestionSettingsSnapshot,
         configuration: SuggestionConfiguration, promptVariant: String,
-        history: ReplayHistory.Provider? = nil
+        history: ReplayHistory.Provider? = nil,
+        contextScale: Double = 1
     ) async throws -> PhrasePredictionObservation {
         guard SuggestionRequestFactory.shouldGenerateSuggestion(for: checkpoint.prefix) else {
             return .init(checkpoint: checkpoint, raw: "", shown: nil, suppression: "pre-generation-gate", latencyMilliseconds: 0, error: nil)
@@ -244,7 +247,8 @@ final class PhrasePredictionEvalTests: XCTestCase {
         }
         let request = PhrasePredictionScreenContext.request(
             checkpoint: checkpoint, scenario: scenario, condition: condition,
-            settings: settings, configuration: configuration, promptVariant: promptVariant, history: history
+            settings: settings, configuration: configuration, promptVariant: promptVariant, history: history,
+            contextScale: contextScale
         )
         // A phrase history is confident about answers instantly in the app (`TypingHistoryPhraseEngine`).
         if let phrase = history?.phraseContinuation(for: request, engine: settings.selectedEngine),
@@ -323,6 +327,11 @@ final class PhrasePredictionEvalTests: XCTestCase {
         let splitSeed: UInt32
         let screenPerCategory: Int
         let configuration: SuggestionConfiguration
+        /// `COTABBY_PHRASE_CONTEXT_SCALE`: multiplies every prompt length limit (screen text, the
+        /// character budget and the token budget) to measure what a longer prompt buys. 1 is the
+        /// product. Above 1 the runtime's KV capacity grows to fit (`contextWindowTokens`).
+        let contextScale: Double
+        let contextWindowTokens: Int32?
         let workers: Int
         let output: URL
         let label: String
@@ -364,7 +373,14 @@ final class PhrasePredictionEvalTests: XCTestCase {
                 throw Self.invalid("Screen per-category count must be between 1 and 190")
             }
             screenPerCategory = screenCount
-            configuration = try Self.samplingConfiguration(environment)
+            guard let scale = Double(environment["COTABBY_PHRASE_CONTEXT_SCALE"] ?? "1"), (1...8).contains(scale) else {
+                throw Self.invalid("Context scale must be between 1 and 8")
+            }
+            contextScale = scale
+            // Room for the scaled prompt plus the output ceiling and margin, in 1,024-token steps.
+            contextWindowTokens = scale == 1 ? nil
+                : Int32((Double(SuggestionConfiguration.derivedLlamaPromptTokenBudget) * scale / 1024).rounded(.up) * 1024)
+            configuration = try Self.samplingConfiguration(environment, contextWindowTokens: contextWindowTokens)
             guard let tokenLimit = Int(environment["COTABBY_PHRASE_TOKEN_LIMIT"] ?? String(configuration.defaultSuggestionTokenLimit)),
                   SuggestionLength.tokenLimits.contains(tokenLimit) else {
                 throw Self.invalid("Token limit must be between 1 and 32")
@@ -434,7 +450,9 @@ final class PhrasePredictionEvalTests: XCTestCase {
         /// Each replay owns one immutable configuration snapshot, copied from the shared eval
         /// defaults and modified only by explicit test-host variables. Passing this value through
         /// request construction reaches the native sampler without changing the app's settings.
-        private static func samplingConfiguration(_ environment: [String: String]) throws -> SuggestionConfiguration {
+        private static func samplingConfiguration(
+            _ environment: [String: String], contextWindowTokens: Int32?
+        ) throws -> SuggestionConfiguration {
             func number(_ name: String, default value: Double, range: ClosedRange<Double>) throws -> Double {
                 guard let raw = environment["COTABBY_PHRASE_\(name)"] else { return value }
                 guard let parsed = Double(raw), parsed.isFinite, range.contains(parsed) else {
@@ -457,7 +475,10 @@ final class PhrasePredictionEvalTests: XCTestCase {
                 temperature: temperature, topK: topK, topP: topP, minP: minP,
                 repetitionPenalty: penalty, randomSeed: seed,
                 maxPrefixWords: defaults.maxPrefixWords, maxPrefixCharacters: defaults.maxPrefixCharacters,
-                maxSuffixCharacters: defaults.maxSuffixCharacters, llamaPromptTokenBudget: defaults.llamaPromptTokenBudget,
+                maxSuffixCharacters: defaults.maxSuffixCharacters,
+                llamaPromptTokenBudget: contextWindowTokens.map {
+                    Int($0) - SuggestionConfiguration.llamaPromptOutputCeilingTokens - SuggestionConfiguration.llamaPromptSafetyMarginTokens
+                } ?? defaults.llamaPromptTokenBudget,
                 defaultUserName: defaults.defaultUserName, defaultSuggestionTokenLimit: defaults.defaultSuggestionTokenLimit,
                 focusPollIntervalMilliseconds: defaults.focusPollIntervalMilliseconds
             )

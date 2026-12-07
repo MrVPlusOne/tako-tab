@@ -42,7 +42,17 @@ final class ScreenTextReplayTests: XCTestCase {
             replay["cotabbyResponseLanguages"] = languages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             defaults.setVolatileDomain(replay, forName: UserDefaults.argumentDomain)
         }
-        let configuration = VisualContextConfiguration.local
+        // `TEST_RUNNER_COTABBY_SCREEN_REPLAY_MAX_CHARS` keeps more screen text than the product's
+        // 4,000 characters, for experiments with a longer prompt.
+        let base = VisualContextConfiguration.local
+        let configuration = environment["COTABBY_SCREEN_REPLAY_MAX_CHARS"].flatMap(Int.init).map {
+            VisualContextConfiguration(
+                snapshotDimension: base.snapshotDimension, maxImageDimension: base.maxImageDimension,
+                minRecognizedCharacterCount: base.minRecognizedCharacterCount,
+                maxRecognizedCharacters: max(base.maxRecognizedCharacters, $0), maxSummaryCharacters: $0,
+                capturesEntireWindow: base.capturesEntireWindow
+            )
+        } ?? base
         let extractor = ScreenTextExtractor(
             maxImageDimension: configuration.maxImageDimension,
             maxRecognizedCharacters: configuration.maxRecognizedCharacters

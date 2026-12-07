@@ -116,7 +116,7 @@ def read_selection(args):
                    for p in phrases)):
         raise ValueError("Invalid corpus: expected 1337 unique phrases, 191 per category, at least three words each")
     screens = [p.get("scenario", {}).get("screenText", "") for p in phrases]
-    if len(set(screens)) != len(phrases) or any(len(screen) < 40 or len(screen) > 4000 for screen in screens):
+    if len(set(screens)) != len(phrases) or any(len(screen) < 40 or len(screen) > (4000 if canonical else 16000) for screen in screens):
         raise ValueError("Every phrase requires a distinct bounded screen scenario")
     folded = lambda text: " ".join(words(text.lower()))
     for phrase in phrases:
@@ -154,7 +154,8 @@ def checkpoint_counts(phrases, mode, context):
     counts = collections.Counter()
     for phrase in phrases:
         scored = words(phrase["text"])[1:]
-        counts[phrase["category"]] += (len(scored) if mode == "word" else sum(map(len, scored))) * (2 if context == "paired" else 1)
+        per_word = {"word": lambda w: 1, "character": len, "tab": lambda w: max(1, len(w) - 3)}[mode]
+        counts[phrase["category"]] += sum(map(per_word, scored)) * (2 if context == "paired" else 1)
     return counts
 
 
@@ -538,6 +539,7 @@ def run(args):
         "selection": {"split": args.split, "splitSeed": args.split_seed, "screenPerCategory": args.screen_per_category,
                       "perCategory": args.per_category, "limit": args.limit},
         "screenChars": getattr(args, "screen_chars", None),
+        "contextScale": getattr(args, "context_scale", 1),
         "historySHA256": hashlib.sha256(args.history.read_bytes()).hexdigest() if getattr(args, "history", None) else None,
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -603,6 +605,7 @@ def run(args):
             "COTABBY_PHRASE_PROFILE": getattr(args, "profile", "plain"),
             "COTABBY_PHRASE_SPLIT": args.split, "COTABBY_PHRASE_SPLIT_SEED": str(args.split_seed),
             "COTABBY_PHRASE_SCREEN_PER_CATEGORY": str(args.screen_per_category),
+            "COTABBY_PHRASE_CONTEXT_SCALE": str(getattr(args, "context_scale", 1)),
         }
         if getattr(args, "token_limit", None):
             environment["COTABBY_PHRASE_TOKEN_LIMIT"] = str(args.token_limit)
@@ -704,7 +707,7 @@ def save_baseline(args):
     for field in ("mode", "contextMode", "corpusSHA256"):
         if metadata[field] != manifest[field]:
             raise ValueError(f"Run manifest and report disagree on {field}")
-    if metadata["mode"] not in ("word", "character") or metadata["contextMode"] not in ("none", "screen", "paired"):
+    if metadata["mode"] not in ("word", "character", "tab") or metadata["contextMode"] not in ("none", "screen", "paired"):
         raise ValueError("Unsupported checkpoint or context mode")
     conditions = ("none", "screen") if metadata["contextMode"] == "paired" else (metadata["contextMode"],)
     expected = [(phrase_id, condition) for phrase_id in manifest["phraseIDs"] for condition in conditions]
@@ -805,10 +808,13 @@ def main():
         command.add_argument("--token-limit", type=int, choices=range(1, 33), metavar="1-32",
                              help="Tokens of each suggestion the ghost may show; omitted inherits the product default")
         command.add_argument("--profile", choices=("plain", "personalized"), default="plain", help="personalized includes a synthetic name and English language preference")
-        command.add_argument("--mode", choices=("word", "character"), default="word")
+        command.add_argument("--mode", choices=("word", "character", "tab"), default="word",
+                             help="tab: predict from each word's start until three letters are left")
         command.add_argument("--context", choices=("none", "screen", "paired"), default="paired")
         command.add_argument("--screen-chars", type=int,
                              help="Replay with each screen text cut to its last N characters, nearest the field")
+        command.add_argument("--context-scale", type=float, default=1,
+                             help="Multiply every prompt length limit (screen text, character and token budgets); the runtime's context grows to fit")
         command.add_argument("--workers", type=int, choices=(1, 2, 3), default=3,
                              help="Independent inference workers (default: 3); use 1 for uncontended latency")
         command.add_argument("--per-category", type=int, help="N scenarios per selected category; corpus order for all, hash order within a split")

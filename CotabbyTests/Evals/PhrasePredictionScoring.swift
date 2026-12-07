@@ -56,7 +56,7 @@ struct PhrasePredictionCorpus: Codable {
                         "Phrase needs at least three words (two outside the canonical corpus)")
             guard let scene = phrase.scenario else { throw ValidationError.invalid("Missing scenario: \(phrase.id)") }
             try require(!scene.applicationName.isEmpty && !scene.bundleIdentifier.isEmpty && !scene.kind.isEmpty, "Incomplete surface")
-            try require(scene.screenText.count >= 40 && scene.screenText.count <= 4000, "Screen context outside fixture bounds")
+            try require(scene.screenText.count >= 40 && scene.screenText.count <= (canonical ? 4000 : 16000), "Screen context outside fixture bounds")
             let answer = Self.normalizedWords(phrase.text)
             let source = Self.normalizedWords(scene.screenText + " " + scene.documentPrefix)
             try require(!source.contains(answer), "Complete reference phrase leaked into context: \(phrase.id)")
@@ -78,7 +78,10 @@ struct PhrasePredictionCorpus: Codable {
 /// Pure replay and scoring rules shared by the real-model runner and ordinary unit tests.
 /// Only prefixes enter inference; the target word and the rest of the phrase stay in this layer.
 enum PhrasePredictionScorer {
-    enum Mode: String, Codable { case word, character }
+    /// Where in each word to predict: at its start (`word`), after every typed letter
+    /// (`character`), or only where a Tab can still save keystrokes (`tab`: from the start until
+    /// three letters are left, the writer model's "more than three letters left").
+    enum Mode: String, Codable { case word, character, tab }
     enum ContextCondition: String, Codable { case none, screen }
     enum ContextMode: String, Codable {
         case none, screen, paired
@@ -121,7 +124,12 @@ enum PhrasePredictionScorer {
     static func checkpoints(for phrase: PhrasePredictionCorpus.Phrase, mode: Mode) -> [Checkpoint] {
         wordRanges(in: phrase.text).enumerated().dropFirst().flatMap { index, range in
             let word = String(phrase.text[range])
-            let offsets = mode == .word ? [0] : Array(0..<word.count)
+            let offsets: [Int]
+            switch mode {
+            case .word: offsets = [0]
+            case .character: offsets = Array(0..<word.count)
+            case .tab: offsets = Array(0..<max(1, word.count - 3))
+            }
             return offsets.map { offset in
                 let caret = phrase.text.index(range.lowerBound, offsetBy: offset)
                 return Checkpoint(

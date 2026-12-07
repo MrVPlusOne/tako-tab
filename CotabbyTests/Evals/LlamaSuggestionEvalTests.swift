@@ -282,7 +282,8 @@ enum LlamaEvalRuntime {
         )
     }
 
-    static func makeManager() throws -> LlamaRuntimeManager {
+    /// `contextWindowTokens` replaces the product's KV capacity for experiments with longer prompts.
+    static func makeManager(contextWindowTokens: Int32? = nil) throws -> LlamaRuntimeManager {
         guard let path = ProcessInfo.processInfo.environment["COTABBY_EVAL_MODEL_PATH"], !path.isEmpty else {
             return LlamaRuntimeManager()
         }
@@ -297,7 +298,7 @@ enum LlamaEvalRuntime {
             configuration: LlamaRuntimeConfiguration(
                 runtimeDirectoryPath: url.deletingLastPathComponent().path,
                 preferredModelNames: [url.lastPathComponent],
-                contextWindowTokens: defaults.contextWindowTokens,
+                contextWindowTokens: contextWindowTokens ?? defaults.contextWindowTokens,
                 batchSize: defaults.batchSize,
                 gpuLayerCount: defaults.gpuLayerCount
             ),
