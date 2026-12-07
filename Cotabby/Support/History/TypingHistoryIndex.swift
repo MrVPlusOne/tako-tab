@@ -122,7 +122,10 @@ nonisolated struct TypingHistoryIndex: Sendable {
         guard !queryTerms.isEmpty, maxCandidates > 0 else { return [] }
 
         var scores: [Int32: Double] = [:]
-        for term in queryTerms {
+        // Sorted so the sums, and with them the ranking, come out the same in every process: a
+        // Set's order changes from launch to launch, and floating-point addition does not commute
+        // exactly.
+        for term in queryTerms.sorted() {
             guard let weight = inverseDocumentFrequency[term], let documentIDs = postings[term] else { continue }
             for documentID in documentIDs {
                 scores[documentID, default: 0] += weight
@@ -138,7 +141,9 @@ nonisolated struct TypingHistoryIndex: Sendable {
                 return (documentID, boosted)
             }
             .filter { $0.1 >= Self.minimumScore }
-            .sorted { $0.1 > $1.1 }
+            .sorted { (lhs: (Int32, Double), rhs: (Int32, Double)) -> Bool in
+                lhs.1 == rhs.1 ? lhs.0 < rhs.0 : lhs.1 > rhs.1
+            }
 
         var candidates: [Candidate] = []
         for (documentID, _) in ranked {

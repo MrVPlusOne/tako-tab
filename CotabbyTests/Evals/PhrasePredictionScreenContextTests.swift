@@ -85,6 +85,17 @@ final class PhrasePredictionScreenContextTests: XCTestCase {
         XCTAssertTrue(compact.prompt.hasSuffix(checkpoint.prefix))
     }
 
+    func testLongScreenKeepsTheLinesNearestTheField() {
+        // A corpus screen is in prompt order, nearest the field last; past the budget the excerpt
+        // must keep that end, as the app's geometry-based selection does.
+        let checkpoint = PhrasePredictionScorer.Checkpoint(wordIndex: 1, typedCharacters: 0,
+            prefix: "Please confirm ", typedWordPrefix: "", expectedWord: "Tuesday")
+        let lines = (0..<120).map { "Message \($0) in a long thread, with enough words to fill the screen" }
+        let excerpt = request(checkpoint, scene(lines.joined(separator: "\n")), .screen).visualContextSummary ?? ""
+        XCTAssertTrue(excerpt.hasSuffix(lines[119]))
+        XCTAssertFalse(excerpt.contains(lines[0] + "\n"))
+    }
+
     private func request(_ checkpoint: PhrasePredictionScorer.Checkpoint, _ scene: PhrasePredictionCorpus.ScreenScenario,
                          _ condition: PhrasePredictionScorer.ContextCondition) -> SuggestionRequest {
         PhrasePredictionScreenContext.request(

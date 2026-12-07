@@ -27,10 +27,15 @@ enum PhrasePredictionScreenContext {
             // Fixed geometry models document/thread content above a composer. Include only the
             // already-typed draft as an OCR echo; the production selector must remove it. The
             // complete reference sentence is never available at this boundary.
+            // Each line gets its own height, top down from 0.95 to 0.3, so the selector's nearest-first
+            // ranking follows the text's order: a corpus screen re-read from a real capture is already
+            // in prompt order, nearest the field last. A floor shared by every line past the twelfth
+            // once made long screens keep lines near their top and drop the ones next to the field.
             let sourceLines = scenario.screenText.components(separatedBy: .newlines)
+            let step = 0.65 / Double(max(1, sourceLines.count - 1))
             var lines = sourceLines.enumerated().map { index, text in
                 OCRTextHygiene.OCRLine(text: text, confidence: 0.99,
-                    boundingBox: CGRect(x: 0.12, y: max(0.3, 0.95 - Double(index) * 0.055), width: 0.78, height: 0.04))
+                    boundingBox: CGRect(x: 0.12, y: 0.95 - Double(index) * step, width: 0.78, height: 0.04))
             }
             lines += checkpoint.prefix.components(separatedBy: .newlines).map {
                 OCRTextHygiene.OCRLine(text: $0, confidence: 0.99,
@@ -66,7 +71,8 @@ enum PhrasePredictionScreenContext {
             extendedContext: request.extendedContext,
             languageInstruction: promptVariant == "compact-language" ? compactLanguage : request.languageInstruction,
             visualContextSummary: request.visualContextSummary,
-            surfaceContext: request.surfaceContext, usesCompactSurfaceContext: promptVariant == "compact-surface",
+            surfaceContext: request.surfaceContext, historyExamples: request.historyExamples,
+            usesCompactSurfaceContext: promptVariant == "compact-surface",
             tokenBudget: SuggestionRequestFactory.promptTokenBudget(
                 configuredBudget: configuration.llamaPromptTokenBudget,
                 maxPredictionTokens: request.maxPredictionTokens
@@ -81,6 +87,7 @@ enum PhrasePredictionScreenContext {
             completionLengthInstruction: request.completionLengthInstruction, userName: request.userName, extendedContext: request.extendedContext,
             languageInstruction: request.languageInstruction,
             visualContextSummary: request.visualContextSummary, surfaceContext: request.surfaceContext,
+            historyExamples: request.historyExamples,
             isMultiLineEnabled: request.isMultiLineEnabled, requestID: request.requestID
         )
     }
@@ -93,7 +100,7 @@ enum PhrasePredictionScreenContext {
         _ request: SuggestionRequest, context: FocusedInputContext, excerpt: String?, scale: Double,
         configuration: SuggestionConfiguration
     ) -> SuggestionRequest {
-        let screenCharacters = Int(4000 * scale)
+        let screenCharacters = Int(Double(VisualContextConfiguration.local.maxSummaryCharacters) * scale)
         var summary = excerpt.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).suffix(screenCharacters)) }
         // Same estimate and non-ASCII surcharge as `SuggestionRequestFactory.activeVisualContextSummary`.
         let surcharge = { (text: String) in

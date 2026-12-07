@@ -89,7 +89,10 @@ final class PhrasePredictionEvalTests: XCTestCase {
         configurationRecord["selectionSplitSeed"] = String(options.splitSeed)
         configurationRecord["selectionScreenPerCategory"] = String(options.screenPerCategory)
         configurationRecord["typingHistory"] = options.history.map {
-            "\($0.entryCount) entries, each phrase sees those before it"
+            "\($0.entryCount) entries, each phrase sees those before it; examples \($0.use.examples), "
+                + "phrases \($0.use.phrases)"
+                + ($0.use.examples.hasPrefix("recent") ? ", latest \($0.use.recentLimit) within \(Int($0.use.recentMinutes)) min"
+                    + ($0.use.recentSameApp ? " in the same app" : "") : "")
         } ?? "none"
         let modelPath: String
         if export != nil {
@@ -136,7 +139,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
                         try Task.checkCancellation()
                         let phrase = selected[index]
                         let scenario = try XCTUnwrap(phrase.scenario)
-                        let history = try options.history?.provider(for: phrase.id)
+                        let history = try options.history?.provider(for: phrase.id, bundleIdentifier: scenario.bundleIdentifier)
                         for condition in PhrasePredictionReplayPlan.conditions(at: index, mode: options.contextMode) {
                             await engine.resetCachedGenerationContext()
                             var observations: [PhrasePredictionObservation] = []
@@ -536,6 +539,11 @@ final class PhrasePredictionEvalTests: XCTestCase {
 /// with its time, and gives every phrase only what was written before it (`cutoffs`), so a
 /// phrase never sees its own later text. Snapshots of one message (the completion log keeps one
 /// per request) collapse to the latest before the cutoff, as the app keeps one record per field.
+///
+/// `excluded` lists, per phrase, entries that are another version of the phrase's own text (a
+/// corpus typed from the field's start would otherwise be shown its own ending as an example: the
+/// app's same-document check only sees the text typed so far). `use` picks the history condition
+/// for ablations; without it the replay uses history as the app does.
 @MainActor
 final class ReplayHistory {
     private struct Entry: Decodable {
@@ -544,13 +552,48 @@ final class ReplayHistory {
         let createdAt: Date
     }
 
+    /// How the replay uses the history.
+    struct Use: Decodable {
+        /// `index`: the app's ranked examples (`TypingHistoryIndex`). `recent`: the writer's latest
+        /// messages before the phrase, newest last, whatever they say. `recent+index`: the best
+        /// ranked example, then the latest message. `none`: no examples.
+        var examples: String = "index"
+        /// Whether phrase shortcuts (`TypingHistoryPhrasePredictor`) may answer.
+        var phrases: Bool = true
+        /// `recent` only: how far back a message may be, and whether it must be in the same app.
+        var recentMinutes: Double = 120
+        var recentSameApp: Bool = true
+        var recentLimit: Int = 2
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            examples = try container.decodeIfPresent(String.self, forKey: .examples) ?? examples
+            phrases = try container.decodeIfPresent(Bool.self, forKey: .phrases) ?? phrases
+            recentMinutes = try container.decodeIfPresent(Double.self, forKey: .recentMinutes) ?? recentMinutes
+            recentSameApp = try container.decodeIfPresent(Bool.self, forKey: .recentSameApp) ?? recentSameApp
+            recentLimit = try container.decodeIfPresent(Int.self, forKey: .recentLimit) ?? recentLimit
+            guard ["index", "recent", "recent+index", "none"].contains(examples) else {
+                throw PhrasePredictionCorpus.ValidationError.invalid("History examples must be index, recent, recent+index, or none")
+            }
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case examples, phrases, recentMinutes, recentSameApp, recentLimit
+        }
+    }
+
     private struct File: Decodable {
         let entries: [Entry]
         let cutoffs: [String: Date]
+        let excluded: [String: [Int]]?
+        let use: Use?
     }
 
     private let file: File
     var entryCount: Int { file.entries.count }
+    var use: Use { file.use ?? Use() }
 
     init(url: URL) throws {
         let decoder = JSONDecoder()
@@ -559,12 +602,17 @@ final class ReplayHistory {
     }
 
     /// The history as the app would have held it when the phrase's completion was recorded.
-    func provider(for phraseID: String) throws -> Provider {
+    func provider(for phraseID: String, bundleIdentifier: String) throws -> Provider {
         guard let cutoff = file.cutoffs[phraseID] else {
             throw PhrasePredictionCorpus.ValidationError.invalid("History has no cutoff for \(phraseID)")
         }
+        let excluded = Set(file.excluded?[phraseID] ?? [])
         var kept: [Entry] = []
-        for entry in file.entries.filter({ $0.createdAt < cutoff }).sorted(by: { $0.text.count > $1.text.count }) {
+        let visible = file.entries.indices.filter { file.entries[$0].createdAt < cutoff && !excluded.contains($0) }
+        let longestFirst = visible.map { file.entries[$0] }.sorted { (lhs: Entry, rhs: Entry) -> Bool in
+            lhs.text.count == rhs.text.count ? lhs.createdAt < rhs.createdAt : lhs.text.count > rhs.text.count
+        }
+        for entry in longestFirst {
             let opening = entry.text.prefix(40)
             if kept.contains(where: { $0.bundleIdentifier == entry.bundleIdentifier && $0.text.hasPrefix(opening) }) { continue }
             kept.append(entry)
@@ -573,20 +621,77 @@ final class ReplayHistory {
             TypingHistoryRecord(id: UUID(), bundleIdentifier: $0.bundleIdentifier, domain: nil,
                                 createdAt: $0.createdAt, updatedAt: $0.createdAt, text: $0.text, source: .recorded)
         }
-        return Provider(index: TypingHistoryIndex(records: records), phrases: TypingHistoryPhrasePredictor(records: records))
+        let use = self.use
+        var recent: [TypingHistoryIndex.Candidate] = []
+        if use.examples.hasPrefix("recent") {
+            // Oldest first, so the latest message sits right before the caret text.
+            recent = kept
+                .filter { cutoff.timeIntervalSince($0.createdAt) <= use.recentMinutes * 60 }
+                .filter { !use.recentSameApp || $0.bundleIdentifier == bundleIdentifier }
+                .sorted { $0.createdAt > $1.createdAt }
+                .prefix(use.recentLimit * 3)
+                .reversed()
+                .map { TypingHistoryIndex.Candidate(documentText: $0.text, passage: Self.ending(of: $0.text)) }
+        }
+        return Provider(
+            index: TypingHistoryIndex(records: records), phrases: TypingHistoryPhrasePredictor(records: records),
+            use: use, recent: recent
+        )
+    }
+
+    /// A message's last sentences, up to the length the app gives one example.
+    private static func ending(of text: String, maxCharacters: Int = 320) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > maxCharacters else { return trimmed }
+        let tail = trimmed.suffix(maxCharacters)
+        // Start at a sentence when one starts inside the tail, else at a word.
+        if let end = tail.firstIndex(where: \.isSentenceTerminator), tail.index(after: end) < tail.endIndex,
+           tail.distance(from: tail.startIndex, to: end) < maxCharacters / 2 {
+            return String(tail[tail.index(after: end)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard let space = tail.firstIndex(where: \.isWhitespace) else { return String(tail) }
+        return String(tail[space...]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Answers as `TypingHistoryStore` does, without its caches and stickiness across requests.
     final class Provider: SuggestionHistoryProviding {
         private let index: TypingHistoryIndex
         private let phrases: TypingHistoryPhrasePredictor
+        private let use: Use
+        private let recent: [TypingHistoryIndex.Candidate]
 
-        init(index: TypingHistoryIndex, phrases: TypingHistoryPhrasePredictor) {
+        init(index: TypingHistoryIndex, phrases: TypingHistoryPhrasePredictor, use: Use, recent: [TypingHistoryIndex.Candidate]) {
             self.index = index
             self.phrases = phrases
+            self.use = use
+            self.recent = recent
         }
 
         func historyExamples(for context: FocusedInputContext, engine: SuggestionEngineKind) -> [String] {
+            switch use.examples {
+            case "recent":
+                return latest(use.recentLimit, context: context)
+            case "recent+index":
+                let latest = latest(1, context: context)
+                let ranked = rankedExamples(for: context).filter { !latest.contains($0) }
+                return Array(ranked.prefix(1)) + latest
+            case "none":
+                return []
+            default:
+                return rankedExamples(for: context)
+            }
+        }
+
+        /// Fixed for the whole field: the latest `count` messages that are not another version of
+        /// the field's own text.
+        private func latest(_ count: Int, context: FocusedInputContext) -> [String] {
+            let usable = recent.filter {
+                !TypingHistoryIndex.examples(from: [$0], currentFieldText: context.precedingText).isEmpty
+            }
+            return usable.suffix(count).map(\.passage)
+        }
+
+        private func rankedExamples(for context: FocusedInputContext) -> [String] {
             let stableText = TypingHistoryQuery.stableText(from: context.precedingText)
             let query = TypingHistoryQuery(
                 text: [stableText, context.windowTitle ?? ""].joined(separator: " "),
@@ -596,7 +701,8 @@ final class ReplayHistory {
         }
 
         func phraseContinuation(for request: SuggestionRequest, engine: SuggestionEngineKind) -> String? {
-            phrases.continuation(
+            guard use.phrases else { return nil }
+            return phrases.continuation(
                 after: request.context.precedingText,
                 limits: TypingHistoryPhrasePredictor.Limits(
                     maxWords: request.suggestionTokenLimit.map { max(1, $0 * 3 / 4) } ?? 8, allowsNewlines: false
