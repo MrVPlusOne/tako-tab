@@ -36,6 +36,8 @@ final class LlamaRuntimeModelsTests: XCTestCase {
             ("Qwen3.5-4B-Base.i1-Q5_K_M.gguf", "Qwen3.5 4B"),
             ("gemma-4-E4B.i1-Q4_K_M.gguf", "Gemma 4 E4B"),
             ("Qwen3.5-9B-Base.i1-Q4_K_M.gguf", "Qwen3.5 9B"),
+            ("granite-4.0-micro-base-Q6_K.gguf", "Granite 4 Micro"),
+            ("Qwen2.5-Coder-3B.i1-Q6_K.gguf", "Qwen2.5 Coder 3B"),
             // Retired models fall back to their raw filename like any unknown local GGUF.
             ("gemma-4-E2B.i1-Q6_K.gguf", "gemma-4-E2B.i1-Q6_K.gguf"),
             ("Qwen3.5-2B-Base.i1-Q4_K_M.gguf", "Qwen3.5-2B-Base.i1-Q4_K_M.gguf"),
@@ -97,7 +99,7 @@ final class LlamaRuntimeModelsTests: XCTestCase {
     func test_downloadableModelCatalog_entriesAreUniqueHuggingFaceGGUFDownloads() {
         let models = RuntimeModelCatalog.downloadableModels
 
-        XCTAssertEqual(models.count, 4)
+        XCTAssertEqual(models.count, 6)
         XCTAssertEqual(Set(models.map(\.id)).count, models.count)
         for model in models {
             XCTAssertTrue(model.filename.hasSuffix(".gguf"), "\(model.filename) should be a GGUF")

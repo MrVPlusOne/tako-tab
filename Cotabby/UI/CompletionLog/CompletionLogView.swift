@@ -182,6 +182,8 @@ private struct CompletionDetailView: View {
     @State private var maxTokens = 12
     @State private var editsPrompt = false
     @State private var editedPrompt = ""
+    /// File name of the installed model the replay runs on.
+    @State private var replayModel = ""
     @State private var replayError: String?
     @State private var isReplaying = false
     /// Bumped by ⌘F to open the prompt's find bar.
@@ -222,6 +224,7 @@ private struct CompletionDetailView: View {
             tokenLimit = record.tokenLimit
             maxTokens = record.settings.maxTokens
             editedPrompt = record.prompt
+            replayModel = replayer.currentModel ?? ""
         }
     }
 
@@ -366,15 +369,23 @@ private struct CompletionDetailView: View {
                     .frame(minHeight: 160)
                     .border(Color.secondary.opacity(0.3))
             }
+            // Any installed model: one other than the model in use is loaded for the replay.
+            Picker("Model", selection: $replayModel) {
+                ForEach(replayer.installedModels) { model in
+                    Text(model.filename == replayer.currentModel ? "\(model.displayName) (in use)" : model.displayName)
+                        .tag(model.filename)
+                }
+            }
             HStack {
-                Button(isReplaying ? "Running…" : "Replay on the current model") { runReplay() }
-                    .disabled(isReplaying)
+                Button(isReplaying ? "Running…" : "Replay") { runReplay() }
+                    .disabled(isReplaying || replayModel.isEmpty)
                 if let replayError { Text(replayError).foregroundStyle(.red).font(.caption) }
             }
             ForEach(record.replays.reversed()) { replay in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(replay.model ?? "model")"
+                    Text("\(replay.model.map(RuntimeModelCatalog.displayName(for:)) ?? "model")"
                         + "\(replay.tokenLimit.map { " · \($0) tokens" } ?? "") · \(replay.latencyMilliseconds) ms"
+                        + (replay.fillInTheMiddle == true ? " · fill-in-the-middle" : "")
                         + (replay.editedPrompt == nil ? "" : " · edited prompt"))
                         .font(.caption).foregroundStyle(.secondary)
                     Text(replay.shown.isEmpty ? "∅" : replay.shown).font(.system(.body, design: .monospaced))
@@ -391,7 +402,8 @@ private struct CompletionDetailView: View {
         replayError = nil
         let request = CompletionReplayer.Request(
             tokenLimit: tokenLimit, maxTokens: maxTokens,
-            editedPrompt: editsPrompt && editedPrompt != record.prompt ? editedPrompt : nil
+            editedPrompt: editsPrompt && editedPrompt != record.prompt ? editedPrompt : nil,
+            model: replayModel
         )
         Task {
             do {

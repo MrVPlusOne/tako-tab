@@ -3,7 +3,7 @@ import Foundation
 /// The coarse kind of writing surface the focused app presents. Drives prompt conditioning: what
 /// surface the model is told it is continuing, and for which surfaces saying anything at all would
 /// hurt (app metadata biases small base models toward code/numbers in editors and terminals).
-nonisolated enum AppSurfaceClass: Equatable, Sendable {
+nonisolated enum AppSurfaceClass: String, Codable, Equatable, Sendable {
     case codeEditor
     case terminal
     case email

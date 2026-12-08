@@ -3,7 +3,7 @@ import Foundation
 /// Immutable writing-surface facts carried by a suggestion request: the app class/name plus the
 /// sanitized title, URL host, and field placeholder. Keeping facts separate from their rendered
 /// labels lets each prompt renderer use its own format.
-nonisolated struct SurfaceContext: Equatable, Sendable {
+nonisolated struct SurfaceContext: Codable, Equatable, Sendable {
     let surfaceClass: AppSurfaceClass
     let applicationName: String
     let windowTitle: String?

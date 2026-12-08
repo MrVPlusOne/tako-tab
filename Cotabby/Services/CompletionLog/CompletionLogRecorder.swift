@@ -118,7 +118,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         var record = CompletionRecord(
             id: UUID().uuidString, dedupeKey: dedupeKey, createdAt: now, lastSeenAt: now,
             applicationName: context.applicationName, bundleIdentifier: context.bundleIdentifier,
-            windowTitle: context.windowTitle, prompt: request.prompt,
+            windowTitle: context.windowTitle, prompt: request.prompt, promptSource: request.promptSource,
             inputs: .init(
                 typedText: request.prefixText,
                 textAfterCaret: String(context.trailingText.prefix(request.maxSuffixCharacters)),

@@ -62,6 +62,9 @@ struct SuggestionRequest: Equatable, Sendable {
     /// `RequestID.generate()` in `SuggestionRequestFactory`. Defaulted in the init so test fixtures
     /// that build requests directly do not need to change.
     let requestID: String
+    /// What `prompt` was rendered from, so the completion log can render it again for a replay on
+    /// another model. Nil for requests built by hand (tests, evals).
+    let promptSource: SuggestionPromptSource?
 
     init(
         context: FocusedInputContext,
@@ -85,7 +88,8 @@ struct SuggestionRequest: Equatable, Sendable {
         historyExamples: [String] = [],
         isMultiLineEnabled: Bool,
         requestID: String = "req_unknown",
-        suggestionTokenLimit: Int? = nil
+        suggestionTokenLimit: Int? = nil,
+        promptSource: SuggestionPromptSource? = nil
     ) {
         self.context = context
         self.prefixText = prefixText
@@ -109,5 +113,6 @@ struct SuggestionRequest: Equatable, Sendable {
         self.isMultiLineEnabled = isMultiLineEnabled
         self.requestID = requestID
         self.suggestionTokenLimit = suggestionTokenLimit
+        self.promptSource = promptSource
     }
 }

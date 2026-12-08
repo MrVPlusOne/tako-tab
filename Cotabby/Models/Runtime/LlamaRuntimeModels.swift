@@ -105,6 +105,10 @@ enum RuntimeModelCatalog {
             return "Qwen3.5 9B"
         case "gemma-4-E4B.i1-Q4_K_M.gguf":
             return "Gemma 4 E4B"
+        case "granite-4.0-micro-base-Q6_K.gguf":
+            return "Granite 4 Micro"
+        case "Qwen2.5-Coder-3B.i1-Q6_K.gguf":
+            return "Qwen2.5 Coder 3B"
         default:
             return filename
         }
@@ -126,6 +130,12 @@ enum RuntimeModelCatalog {
     /// changed prompt faster. Qwen3.5 2B runs at 6 bits, which measured better than 4 bits for that model. `expectedSizeBytes` and
     /// `sha256` stay nil pending CDN-header capture; the download manager skips size/hash
     /// validation when they are nil. Old instruct GGUFs are intentionally no longer listed.
+    ///
+    /// Two base models trained for fill-in-the-middle follow (Dec 8), for the opt-in infill prompt:
+    /// Granite 4.0 Micro Base and Qwen2.5-Coder 3B base. On real typing with the normal prompt
+    /// they saved slightly more keystrokes than Qwen3.5 2B in English and fewer in Chinese, and
+    /// took longer to the first suggestion in a field (about 760 and 560 ms against 350 at the
+    /// median), with 1.5 to 2 GB more memory in use.
     static let downloadableModels: [DownloadableRuntimeModel] = [
         DownloadableRuntimeModel(
             filename: "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
@@ -152,6 +162,24 @@ enum RuntimeModelCatalog {
             downloadURL: hfURL("mradermacher/gemma-4-E4B-i1-GGUF", "gemma-4-E4B.i1-Q4_K_M.gguf"),
             approximateSizeInGigabytes: 5.0,
             role: "Best quality, for Macs with 16 GB of memory or more"
+        ),
+        DownloadableRuntimeModel(
+            filename: "granite-4.0-micro-base-Q6_K.gguf",
+            displayName: displayName(for: "granite-4.0-micro-base-Q6_K.gguf"),
+            downloadURL: hfURL("ibm-granite/granite-4.0-micro-base-GGUF", "granite-4.0-micro-base-Q6_K.gguf"),
+            approximateSizeInGigabytes: 2.8,
+            role: "Fill-in-the-middle; a little better in English, weaker in Chinese",
+            expectedSizeBytes: 2_795_611_264,
+            sha256: "2914b8b4a51bbc96b4ff6435aa8fc26f6b37863ec1b6f5c38366293aec775fa5"
+        ),
+        DownloadableRuntimeModel(
+            filename: "Qwen2.5-Coder-3B.i1-Q6_K.gguf",
+            displayName: displayName(for: "Qwen2.5-Coder-3B.i1-Q6_K.gguf"),
+            downloadURL: hfURL("mradermacher/Qwen2.5-Coder-3B-i1-GGUF", "Qwen2.5-Coder-3B.i1-Q6_K.gguf"),
+            approximateSizeInGigabytes: 2.5,
+            role: "Fill-in-the-middle; faster than Granite, weaker in Chinese",
+            expectedSizeBytes: 2_538_159_616,
+            sha256: "2e24c77ee06b3b5e0cd4e5b7e8c92adf977dfe8edb9e15fd1469ce4af877b3d9"
         )
     ]
 }
@@ -172,7 +200,9 @@ struct LlamaRuntimeConfiguration: Equatable, Sendable {
             "Qwen3.5-2B-Base.i1-Q6_K.gguf",
             "gemma-4-E4B.i1-Q4_K_M.gguf",
             "Qwen3.5-4B-Base.i1-Q5_K_M.gguf",
-            "Qwen3.5-0.8B-Base.i1-Q6_K.gguf"
+            "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
+            "granite-4.0-micro-base-Q6_K.gguf",
+            "Qwen2.5-Coder-3B.i1-Q6_K.gguf"
         ],
         contextWindowTokens: 4096,
         batchSize: 512,

@@ -95,42 +95,29 @@ enum SuggestionRequestFactory {
             configuredBudget: configuration.llamaPromptTokenBudget,
             maxPredictionTokens: maxPredictionTokens
         )
-        // The opt-in infill prompt, for the Open Source engine only and only when the caller knows
-        // the loaded model has infill tokens; otherwise the shipped base prompt.
-        let fillInTheMiddlePrompt = usesFillInTheMiddle && settings.selectedEngine != .openAICompatible
-            ? FillInTheMiddlePrompt.prompt(
-                .init(
-                    task: FillInTheMiddlePrompt.task(
-                        surface: surfaceContext.map { SurfaceContextComposer.prefaceLines(for: $0).joined(separator: " ") },
-                        languageInstruction: languageInstruction, notes: activeExtendedContext,
-                        hasPastWriting: !activeHistoryExamples.isEmpty
-                    ),
-                    screen: boundedVisualContextSummary ?? "", pastWriting: activeHistoryExamples, prefix: prefixText,
-                    suffix: String(context.trailingText.prefix(configuration.maxSuffixCharacters))
-                ),
-                tokenBudget: tokenBudget
-            )
-            : nil
-        let prompt = fillInTheMiddlePrompt ?? BaseCompletionPromptRenderer.prompt(
+        let isEndpoint = settings.selectedEngine == .openAICompatible
+        let promptSource = SuggestionPromptSource(
             prefixText: prefixText,
-            userName: userName,
             // The endpoint backend shares this renderer, but adding document-tail content to a
             // network request needs its own disclosure and consent. Keep this new context local.
-            trailingText: settings.selectedEngine == .openAICompatible ? "" : context.trailingText,
-            maxSuffixCharacters: configuration.maxSuffixCharacters,
-            extendedContext: activeExtendedContext,
+            trailingText: isEndpoint ? "" : String(context.trailingText.prefix(configuration.maxSuffixCharacters)),
+            userName: userName,
+            notes: activeExtendedContext,
             languageInstruction: languageInstruction,
-            visualContextSummary: boundedVisualContextSummary,
-            surfaceContext: surfaceContext,
-            historyExamples: activeHistoryExamples,
-            contextBudget: settings.selectedEngine == .openAICompatible ? 2400 : BaseCompletionPromptRenderer.defaultContextBudget,
-            maxScreenCharacters: settings.selectedEngine == .openAICompatible
-                ? 500 : VisualContextConfiguration.local.maxSummaryCharacters,
-            screenPriority: settings.selectedEngine == .openAICompatible ? 30 : 45,
+            screenText: boundedVisualContextSummary,
+            surface: surfaceContext,
+            pastWriting: activeHistoryExamples,
             // One budget for every engine: the endpoint shares the llama prefix window, and the
             // request's whole output allowance has to fit beside it (see `promptTokenBudget`).
-            tokenBudget: tokenBudget
+            tokenBudget: tokenBudget,
+            contextBudget: isEndpoint ? 2400 : BaseCompletionPromptRenderer.defaultContextBudget,
+            maxScreenCharacters: isEndpoint ? 500 : VisualContextConfiguration.local.maxSummaryCharacters,
+            screenPriority: isEndpoint ? 30 : 45,
+            // The opt-in infill prompt, for the Open Source engine only and only when the caller
+            // knows the loaded model has infill tokens; otherwise the shipped base prompt.
+            fillInTheMiddle: usesFillInTheMiddle && !isEndpoint
         )
+        let prompt = promptSource.prompt
 
         let request = SuggestionRequest(
             context: context,
@@ -154,7 +141,8 @@ enum SuggestionRequestFactory {
             historyExamples: activeHistoryExamples,
             isMultiLineEnabled: settings.isMultiLineEnabled,
             requestID: RequestID.generate(),
-            suggestionTokenLimit: length.tokenLimit
+            suggestionTokenLimit: length.tokenLimit,
+            promptSource: promptSource
         )
 
         return SuggestionRequestBuildResult(

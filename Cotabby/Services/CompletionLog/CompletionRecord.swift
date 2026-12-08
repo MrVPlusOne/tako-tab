@@ -97,7 +97,8 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var fieldBounds: CGRect?
     }
 
-    /// A rerun of the recorded prompt from the viewer, with other settings or an edited prompt.
+    /// A rerun of the recorded prompt from the viewer, with other settings, an edited prompt or
+    /// another model.
     nonisolated struct Replay: Codable, Equatable, Identifiable, Sendable {
         var id = UUID().uuidString
         var createdAt: Date
@@ -107,6 +108,8 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var maxTokens: Int
         /// The prompt when it was edited; nil when the recorded prompt was used.
         var editedPrompt: String?
+        /// Whether it ran the fill-in-the-middle prompt; nil in replays from before Dec 8, 2026.
+        var fillInTheMiddle: Bool?
         var raw: String
         var shown: String
         var latencyMilliseconds: Int
@@ -123,6 +126,9 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
     var bundleIdentifier: String
     var windowTitle: String?
     var prompt: String
+    /// What the prompt was rendered from, so a replay can render it for another model (in the
+    /// format that model reads). Nil in records before Dec 8, 2026, which replay `prompt` as is.
+    var promptSource: SuggestionPromptSource?
     var inputs: Inputs
     var settings: Settings
     var output: Output

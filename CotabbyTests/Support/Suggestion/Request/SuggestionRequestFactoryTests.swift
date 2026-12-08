@@ -71,6 +71,30 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         XCTAssertFalse(FillInTheMiddlePrompt.isFillInTheMiddle(prompt(.openAICompatible, fim: true)))
     }
 
+    /// The request keeps what its prompt was rendered from: rendered again, in either format, it
+    /// gives exactly the prompt the factory builds in that format, also after a JSON round trip (the
+    /// completion log's replay renders it for another model this way).
+    func test_promptSourceRendersEitherFormatExactlyAsBuilt() throws {
+        let context = CotabbyTestFixtures.focusedInputContext(
+            applicationName: "Mail", bundleIdentifier: "com.apple.mail",
+            precedingText: "Thanks again for ", trailingText: " see you then.", windowTitle: "Re: Q3 budget - Mail"
+        )
+        func request(fim: Bool) -> SuggestionRequest {
+            SuggestionRequestFactory.buildRequest(
+                context: context, settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard,
+                visualContextSummary: "Sam: the report?", historyExamples: ["See you soon."], usesFillInTheMiddle: fim
+            ).request
+        }
+        let infill = request(fim: true)
+        let base = request(fim: false)
+        let source = try XCTUnwrap(infill.promptSource)
+        let stored = try JSONDecoder().decode(SuggestionPromptSource.self, from: JSONEncoder().encode(source))
+        XCTAssertEqual(stored, source)
+        XCTAssertEqual(stored.prompt, infill.prompt)
+        XCTAssertEqual(stored.prompt(fillInTheMiddle: false), base.prompt)
+        XCTAssertEqual(base.promptSource?.prompt(fillInTheMiddle: true), infill.prompt)
+    }
+
     /// A Chinese character costs about a token, so a dense Chinese screen keeps at most the screen
     /// token budget's worth of characters, leaving the prompt room for the rest.
     func test_denseUnicodeScreenTextLeavesRoomForLocalInstructionsAndCaret() {
