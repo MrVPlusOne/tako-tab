@@ -28,6 +28,20 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.resetToDefaults(configuration: .standard).showsNextWordOnlyWhileTyping)
     }
 
+    /// The fill-in-the-middle prompt is opt-in: off for a fresh install, saved when turned on, and
+    /// off again after a reset.
+    func test_fillInTheMiddle_defaultsOffPersistsAndResets() async {
+        let defaults = IsolatedUserDefaults.make()
+        let store = SuggestionSettingsStore(userDefaults: defaults)
+        XCTAssertFalse(store.load(configuration: .standard).isFillInTheMiddleEnabled)
+
+        store.saveFillInTheMiddleEnabled(true)
+        XCTAssertTrue(store.load(configuration: .standard).isFillInTheMiddleEnabled)
+        XCTAssertEqual(defaults.object(forKey: "cotabbyFillInTheMiddleEnabled") as? Bool, true)
+
+        XCTAssertFalse(store.resetToDefaults(configuration: .standard).isFillInTheMiddleEnabled)
+    }
+
     /// Tab-accept sparks are opt-in (Dec 5): off for a fresh install, saved when turned on,
     /// and off again after a reset.
     func test_tabAcceptSparks_defaultsOffPersistsAndResets() async {

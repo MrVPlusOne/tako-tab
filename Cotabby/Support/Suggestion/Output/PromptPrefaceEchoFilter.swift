@@ -31,6 +31,11 @@ nonisolated enum PromptPrefaceEchoFilter {
     /// the model eval). Not in the prompt, so kept apart from the wording the renderer writes.
     static let replyTurnPhrases = ["Assistant:"]
 
+    /// Section tags of the opt-in fill-in-the-middle prompt (`FillInTheMiddlePrompt`), which a
+    /// model may write out after the message. Not in the default prompt.
+    static let structuredPromptTags = ["your_task", "screen_context", "past_writing", "user_message"]
+        .flatMap { ["<\($0)>", "</\($0)>"] }
+
     /// The surface line (`SurfaceContextComposer.prefaceLines`) opens "Format: <kind>; App: ".
     /// "Format:" alone is ordinary prose and note-taking ("Format: PDF, two pages"), even at the
     /// start of a line, so it is matched only in the rendered form: the format word plus the
@@ -54,7 +59,7 @@ nonisolated enum PromptPrefaceEchoFilter {
     /// is none; empty when the completion is nothing but an echo.
     static func truncated(_ text: String) -> String {
         var cut = text.endIndex
-        for phrase in anywherePhrases + replyTurnPhrases {
+        for phrase in anywherePhrases + replyTurnPhrases + structuredPromptTags {
             if let range = text.range(of: phrase), range.lowerBound < cut {
                 cut = range.lowerBound
             }

@@ -46,6 +46,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case engine
     case modelStatus
     case selectedModel
+    case fillInTheMiddle
     case lowPowerModeAutoDisable
     case downloadModels
     case huggingFaceBrowser
@@ -112,6 +113,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .engine: return "Engine"
         case .modelStatus: return "Model Status"
         case .selectedModel: return "Selected Model"
+        case .fillInTheMiddle: return "Fill-in-the-Middle Prompt"
         case .lowPowerModeAutoDisable: return "Pause in Low Power Mode"
         case .downloadModels: return "Download Models"
         case .huggingFaceBrowser: return "Hugging Face Model Browser"
@@ -173,6 +175,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .engine: return "cpu"
         case .modelStatus: return "info.circle"
         case .selectedModel: return "shippingbox"
+        case .fillInTheMiddle: return "text.insert"
         case .lowPowerModeAutoDisable: return "bolt.slash.circle"
         case .downloadModels: return "arrow.down.circle"
         case .huggingFaceBrowser: return "magnifyingglass"
@@ -217,7 +220,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return .appearance
         case .useScreenContext, .includeAppContext, .name, .extendedContext, .contextLivePreview, .typingHistory:
             return .context
-        case .engine, .modelStatus, .selectedModel, .lowPowerModeAutoDisable,
+        case .engine, .modelStatus, .selectedModel, .fillInTheMiddle, .lowPowerModeAutoDisable,
              .downloadModels, .huggingFaceBrowser, .modelsFolder, .lmStudio,
              .endpointBaseURL, .endpointAPIMode, .endpointAPIKey, .endpointStatus, .endpointModel:
             return .engineAndModel
@@ -270,6 +273,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .engine: return "Bundled Open Source models or a local endpoint."
         case .modelStatus: return "Whether the local model is loaded and ready."
         case .selectedModel: return "Which downloaded model generates suggestions."
+        case .fillInTheMiddle: return "Experimental prompt that fills the gap at the cursor."
         case .lowPowerModeAutoDisable: return "Pause suggestions while Low Power Mode is active."
         case .downloadModels: return "Curated models you can download and run."
         case .huggingFaceBrowser: return "Search Hugging Face for GGUF models."
@@ -389,6 +393,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .selectedModel:
             return ["model", "gguf", "pick", "selected", "active model", "choose model",
                     "current model", "default model"]
+        case .fillInTheMiddle:
+            return ["fill in the middle", "fim", "infill", "prompt", "experimental", "text after cursor",
+                    "prompt format", "special tokens"]
         case .lowPowerModeAutoDisable:
             return ["low power mode", "battery saver", "pause", "power", "automatic", "auto disable"]
         case .downloadModels:

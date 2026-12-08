@@ -20,7 +20,7 @@ nonisolated struct TokenHealingPlan {
         TokenHealingPlan(promptTokens: tokens, replayBytes: [])
     }
 
-    private init(promptTokens: [Int32], replayBytes: [UInt8]) {
+    init(promptTokens: [Int32], replayBytes: [UInt8]) {
         self.promptTokens = promptTokens
         self.replayBytes = replayBytes
     }

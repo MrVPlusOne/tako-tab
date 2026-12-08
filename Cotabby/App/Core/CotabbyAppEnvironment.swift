@@ -286,6 +286,9 @@ final class CotabbyAppEnvironment {
         suggestionCoordinator.composingInputSourceProvider = { [weak keyboardInputSourceMonitor] in
             assumesComposingInputSource || (keyboardInputSourceMonitor?.isComposingIMEActive ?? false)
         }
+        suggestionCoordinator.fillInTheMiddleAvailable = { [weak runtimeManager] in
+            runtimeManager?.supportsFillInTheMiddle ?? false
+        }
         // A click may place the caret, so no suggestion starts there until the user types.
         inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard, weak suggestionCoordinator] point in
             calendarAccessibilityCaptureGuard?.handlePointerDown(atAccessibilityPoint: point)

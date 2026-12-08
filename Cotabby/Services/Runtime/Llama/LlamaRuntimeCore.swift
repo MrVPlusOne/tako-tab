@@ -20,6 +20,8 @@ struct PreparedLlamaRuntime: Sendable {
     let batchSize: Int
     let threadCount: Int
     let gpuLayerCount: Int
+    /// The model's fill-in-the-middle tokens, nil when it has none (`FillInTheMiddleTokens`).
+    var fillInTheMiddle: FillInTheMiddleTokens?
 }
 
 nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
@@ -112,7 +114,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             contextWindowTokens: Int(engine.getContextWindowTokens()),
             batchSize: Int(engine.getBatchSize()),
             threadCount: Int(engine.getThreadCount()),
-            gpuLayerCount: Int(engine.getGPULayerCount())
+            gpuLayerCount: Int(engine.getGPULayerCount()),
+            fillInTheMiddle: FillInTheMiddleTokens.find(inModelAt: resolvedRuntime.modelFileURL)
         )
         self.preparedRuntime = result
         loggedTrimRejectionForCurrentModel = false
@@ -124,6 +127,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 "batch_size": .stringConvertible(result.batchSize),
                 "threads": .stringConvertible(result.threadCount),
                 "gpu_layers": .stringConvertible(result.gpuLayerCount),
+                "fill_in_the_middle": .stringConvertible(result.fillInTheMiddle != nil),
                 "backend": .string("CotabbyInferenceEngine (llama.cpp in-process)")
             ]
         )
@@ -321,7 +325,10 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         }
 
         let promptBytes = Array(prompt.utf8)
-        let allPromptTokens = tokenize(prompt)
+        let infill = FillInTheMiddlePrompt.isFillInTheMiddle(prompt)
+            ? fillInTheMiddlePlan(prompt, tokens: preparedRuntime.fillInTheMiddle, options: options)
+            : nil
+        let allPromptTokens = infill?.promptTokens ?? tokenize(prompt)
         guard !allPromptTokens.isEmpty else {
             CotabbyLogger.runtime.error(
                 "Tokenization returned no prompt tokens",
@@ -341,14 +348,16 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         // Reconsider the entire bounded word fragment, not just its last vocabulary token.
         // The pure plan protects byte identity; native sampling enforces the resulting prefix.
         // A caret inside a word keeps the unhealed prompt so the whitespace mask stays in force.
-        let healing = options.forceWordContinuation
+        // A fill-in-the-middle prompt is healed at its caret instead (`fillInTheMiddlePlan`).
+        let healing = infill ?? (options.forceWordContinuation
             ? TokenHealingPlan.unhealed(tokens: allPromptTokens)
             : TokenHealingPlan(
                 prompt: prompt, tokens: allPromptTokens, singleLine: options.singleLine,
                 piece: { Array(engine.tokenPiece($0)) }
-            )
+            ))
         let tokens = healing.promptTokens
         let healingPrefix = healing.replayBytes
+        dumpTokensIfRequested(tokens, replay: healingPrefix)
         // A byte-fallback vocabulary can replay at most one token per prefix byte. Reserve a
         // separate bounded allowance so healing cannot consume the user's output-token budget.
         // A front-truncated prompt shifts every token position, so its token prefix no longer
@@ -881,6 +890,73 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         guard utf8Count > 0 else { return [] }
         let vec = engine.tokenize(text, Int32(utf8Count))
         return Array(vec)
+    }
+
+    /// Eval seam (the phrase replay's `--token-dump`; nil in the app): when set, every prompt's final
+    /// token list, after healing, is appended to this file as one JSON line with each token's text
+    /// (infill tokens by name) and the bytes healing forces as the output's start, so a prompt
+    /// format can be checked against exactly what the model reads.
+    nonisolated(unsafe) static var tokenDump: URL?
+
+    private func dumpTokensIfRequested(_ tokens: [Int32], replay: [UInt8]) {
+        guard let url = Self.tokenDump else { return }
+        let infill = preparedRuntime?.fillInTheMiddle
+        let names: [Int32: String] = infill.map {
+            [$0.prefix: FillInTheMiddlePrompt.Mark.prefix.displayName, $0.suffix: FillInTheMiddlePrompt.Mark.suffix.displayName,
+             $0.middle: FillInTheMiddlePrompt.Mark.middle.displayName]
+        } ?? [:]
+        let pieces = tokens.map { names[$0] ?? String(bytes: engine.tokenPiece($0), encoding: .utf8) ?? "\u{FFFD}" }
+        let line: [String: Any] = ["tokens": tokens.map(Int.init), "pieces": pieces,
+                                   "replay": String(bytes: replay, encoding: .utf8) ?? "\u{FFFD}"]
+        guard var data = try? JSONSerialization.data(withJSONObject: line) else { return }
+        data.append(0x0A)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            try? data.write(to: url)
+        }
+    }
+
+    /// Tokens and healing for a `FillInTheMiddlePrompt`. The engine never parses special tokens out
+    /// of text, so the text between marks is tokenized as text and each infill mark becomes the
+    /// loaded model's own token. The caret mark is not a token: the text before it ends the way the
+    /// shipped prompt does, so it is healed the same way (its last token, or the word it ends in, is
+    /// dropped and forced as the output's first bytes), and the rest of the prompt follows unchanged.
+    /// A caret inside a word keeps the whitespace mask instead, as the shipped prompt does. A model
+    /// without infill tokens (the setting turned on, then another model loaded) reads the text alone.
+    private func fillInTheMiddlePlan(
+        _ prompt: String, tokens infill: FillInTheMiddleTokens?, options: LlamaGenerationOptions
+    ) -> TokenHealingPlan {
+        guard let infill else {
+            CotabbyLogger.runtime.error("Fill-in-the-middle prompt for a model without infill tokens; reading it as text")
+            return TokenHealingPlan.unhealed(tokens: tokenize(FillInTheMiddlePrompt.sanitized(prompt)))
+        }
+        var before: [Int32] = []
+        var after: [Int32] = []
+        var beforeText = ""
+        var pastCaret = false
+        for piece in FillInTheMiddlePrompt.pieces(of: prompt) {
+            let pieceTokens: [Int32]
+            switch piece {
+            case .text(let text):
+                pieceTokens = tokenize(text)
+                if !pastCaret { beforeText += text }
+            case .mark(.prefix): pieceTokens = [infill.prefix]
+            case .mark(.suffix): pieceTokens = [infill.suffix]
+            case .mark(.middle): pieceTokens = [infill.middle]
+            case .mark(.caret):
+                pastCaret = true
+                continue
+            }
+            if pastCaret { after += pieceTokens } else { before += pieceTokens }
+        }
+        let plan = options.forceWordContinuation
+            ? TokenHealingPlan.unhealed(tokens: before)
+            : TokenHealingPlan(prompt: beforeText, tokens: before, singleLine: options.singleLine,
+                               piece: { Array(self.engine.tokenPiece($0)) })
+        return TokenHealingPlan(promptTokens: plan.promptTokens + after, replayBytes: plan.replayBytes)
     }
 
     private func setCompletionPrefix(_ bytes: [UInt8], sequenceID: Int32) {

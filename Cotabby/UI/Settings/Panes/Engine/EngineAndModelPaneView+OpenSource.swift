@@ -6,6 +6,18 @@ import SwiftUI
 extension EngineAndModelPaneView {
 // MARK: - Open Source
 
+    /// What the infill prompt is, and whether the loaded model can use it.
+    var fillInTheMiddleDescription: String {
+        let what = "Writes the prompt as a message with a gap at the cursor, using the model's " +
+            "fill-in-the-middle tokens, so text after the cursor is part of it. Off by default: " +
+            "on test typing it saved fewer keystrokes than the normal prompt."
+        guard runtimeModel.supportsFillInTheMiddle else {
+            return what + " Not available with the loaded model: it has no fill-in-the-middle tokens, " +
+                "so the normal prompt is used."
+        }
+        return what
+    }
+
     @ViewBuilder
     var openSourceSections: some View {
         Section("Runtime") {
@@ -47,6 +59,16 @@ extension EngineAndModelPaneView {
                     )
                 }
                 .settingsItem(.selectedModel)
+
+                Toggle(isOn: suggestionSettings.binding(\.isFillInTheMiddleEnabled) { $0.setFillInTheMiddleEnabled($1) }) {
+                    SettingsRowLabel(
+                        title: "Fill-in-the-Middle Prompt (Experimental)",
+                        description: fillInTheMiddleDescription,
+                        systemImage: "text.insert"
+                    )
+                }
+                .disabled(!runtimeModel.supportsFillInTheMiddle && !suggestionSettings.isFillInTheMiddleEnabled)
+                .settingsItem(.fillInTheMiddle)
             }
 
             DownloadableModelCatalogView(

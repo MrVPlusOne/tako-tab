@@ -616,6 +616,7 @@ def run(args):
             "COTABBY_PHRASE_SPLIT": args.split, "COTABBY_PHRASE_SPLIT_SEED": str(args.split_seed),
             "COTABBY_PHRASE_SCREEN_PER_CATEGORY": str(args.screen_per_category),
             "COTABBY_PHRASE_CONTEXT_SCALE": str(getattr(args, "context_scale", 1)),
+            "COTABBY_PHRASE_TOKEN_DUMP": str(args.token_dump.resolve()) if getattr(args, "token_dump", None) else "",
         }
         if getattr(args, "token_limit", None):
             environment["COTABBY_PHRASE_TOKEN_LIMIT"] = str(args.token_limit)
@@ -835,7 +836,7 @@ def main():
         command = commands.add_parser(name)
         command.add_argument("--corpus", type=pathlib.Path, help="Explicit version-2 regression corpus; default is the canonical 1337 scenarios")
         command.add_argument("--history", type=pathlib.Path, help="Typing history JSON from completion_log.py history; each phrase sees the writing before it")
-        command.add_argument("--prompt-variant", choices=("production", "content-only", "compact-surface", "compact-language"), default="production", help="Test-only ablation: content-only omits surface/profile/language hints, retaining screen text")
+        command.add_argument("--prompt-variant", choices=("production", "content-only", "compact-surface", "compact-language", "fill-in-the-middle"), default="production", help="Test-only ablation: content-only omits surface/profile/language hints, retaining screen text; fill-in-the-middle uses the opt-in infill prompt (models with infill tokens)")
         command.add_argument("--token-limit", type=int, choices=range(1, 33), metavar="1-32",
                              help="Tokens of each suggestion the ghost may show; omitted inherits the product default")
         command.add_argument("--profile", choices=("plain", "personalized"), default="plain", help="personalized includes a synthetic name and English language preference")
@@ -844,6 +845,7 @@ def main():
         command.add_argument("--context", choices=("none", "screen", "paired"), default="paired")
         command.add_argument("--screen-chars", type=int,
                              help="Replay with each screen text cut to its last N characters, nearest the field")
+        command.add_argument("--token-dump", type=pathlib.Path, help="Test-only: append each prompt's final tokens (pieces, healing bytes) to this JSONL file")
         command.add_argument("--context-scale", type=float, default=1,
                              help="Multiply every prompt length limit (screen text, character and token budgets); the runtime's context grows to fit")
         command.add_argument("--workers", type=int, choices=(1, 2, 3), default=3,

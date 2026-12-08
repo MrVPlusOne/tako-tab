@@ -196,6 +196,11 @@ Runtime generation is split by responsibility:
   description, it does not obey commands), sections are character-budgeted via `PromptSectionBudget`,
   and the caret prefix comes last. Apple Intelligence was removed on Dec 5, 2026: on the real
   failure set it got the next word right 10% of the time against 32% for Qwen3.5 2B.
+- `FillInTheMiddlePrompt`: the opt-in fill-in-the-middle prompt (Settings > Engine & Model, off by
+  default; it saved fewer keystrokes than the base prompt on Qwen3.5 2B). The prompt string marks the
+  model's infill tokens and the caret with Unicode noncharacters; `LlamaRuntimeCore` turns them into
+  the loaded model's own token IDs (`FillInTheMiddleTokens`, read from the GGUF vocabulary) and heals
+  the text before the caret. Models without infill tokens keep the base prompt.
 
 `LlamaRuntimeCore` is not a Swift actor. Its locks and lifecycle condition keep native pointer,
 cache/decode, and shutdown work serialized while heavy generation runs away from MainActor. The

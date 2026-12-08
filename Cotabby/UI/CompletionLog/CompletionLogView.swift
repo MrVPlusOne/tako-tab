@@ -197,7 +197,7 @@ private struct CompletionDetailView: View {
                 if let trace = record.output.trace {
                     section("Tokens (probability, decoded at)") { TokenFlowView(trace: trace) }
                 }
-                section("Prompt") {
+                section(record.promptFormatTitle) {
                     PromptTextView(record: record, findRequests: promptFindRequests)
                         .frame(height: 420)
                 } accessory: {
@@ -502,11 +502,12 @@ private struct PromptTextView: NSViewRepresentable {
     }
 
     private var attributed: NSAttributedString {
-        let text = NSMutableAttributedString(string: record.prompt, attributes: [
+        let shown = record.displayPrompt
+        let text = NSMutableAttributedString(string: shown, attributes: [
             .font: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
             .foregroundColor: NSColor.labelColor
         ])
-        let prompt = record.prompt as NSString
+        let prompt = shown as NSString
         let marks: [(String?, NSColor)] = [
             (record.inputs.screenText, .systemOrange), (record.inputs.typedText, .systemBlue)
         ]

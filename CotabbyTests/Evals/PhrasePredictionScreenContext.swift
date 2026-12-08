@@ -19,7 +19,7 @@ enum PhrasePredictionScreenContext {
     ) -> SuggestionRequest {
         let context = CotabbyTestFixtures.focusedInputContext(
             applicationName: scenario.applicationName, bundleIdentifier: scenario.bundleIdentifier,
-            precedingText: checkpoint.prefix, trailingText: "",
+            precedingText: checkpoint.prefix, trailingText: scenario.documentSuffix ?? "",
             windowTitle: scenario.windowTitle, fieldPlaceholder: scenario.fieldPlaceholder
         )
         let excerpt: String?
@@ -55,7 +55,9 @@ enum PhrasePredictionScreenContext {
         let request = SuggestionRequestFactory.buildRequest(
             context: context, settings: settings, configuration: configuration,
             visualContextSummary: excerpt,
-            historyExamples: history?.historyExamples(for: context, engine: settings.selectedEngine) ?? []
+            historyExamples: history?.historyExamples(for: context, engine: settings.selectedEngine) ?? [],
+            // The app's opt-in infill prompt, as the factory builds it when the model can read it.
+            usesFillInTheMiddle: promptVariant == "fill-in-the-middle"
         ).request
         if contextScale > 1 {
             return scaled(request, context: context, excerpt: excerpt, scale: contextScale, configuration: configuration)

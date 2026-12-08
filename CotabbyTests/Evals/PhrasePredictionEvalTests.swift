@@ -62,6 +62,10 @@ final class PhrasePredictionEvalTests: XCTestCase {
             try await manager.prepare()
         }
         let configuration = options.configuration
+        // `COTABBY_PHRASE_TOKEN_DUMP`: write every prompt's final tokens there (`LlamaRuntimeCore.tokenDump`).
+        LlamaRuntimeCore.tokenDump = ProcessInfo.processInfo.environment["COTABBY_PHRASE_TOKEN_DUMP"]
+            .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+        defer { LlamaRuntimeCore.tokenDump = nil }
         let settings = CotabbyTestFixtures.settingsSnapshot(
             selectedEngine: .llamaOpenSource, suggestionTokenLimit: options.tokenLimit,
             isSurfaceContextEnabled: options.promptVariant != "content-only",
@@ -270,7 +274,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         history: ReplayHistory.Provider? = nil,
         contextScale: Double = 1
     ) async throws -> PhrasePredictionObservation {
-        guard SuggestionRequestFactory.shouldGenerateSuggestion(for: checkpoint.prefix) else {
+        guard SuggestionRequestFactory.shouldGenerateSuggestion(for: checkpoint.prefix, trailingText: scenario.documentSuffix ?? "") else {
             return .init(checkpoint: checkpoint, raw: "", shown: nil, suppression: "pre-generation-gate", latencyMilliseconds: 0, error: nil)
         }
         guard !TypoGate.suppresses(precedingText: checkpoint.prefix,
@@ -381,7 +385,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
             } else { corpusURL = nil }
             promptVariant = environment["COTABBY_PHRASE_PROMPT_VARIANT"] ?? "production"
             profile = environment["COTABBY_PHRASE_PROFILE"] ?? "plain"
-            guard ["production", "content-only", "compact-surface", "compact-language"].contains(promptVariant),
+            guard ["production", "content-only", "compact-surface", "compact-language", "fill-in-the-middle"].contains(promptVariant),
                   ["plain", "personalized"].contains(profile) else {
                 throw Self.invalid("Unknown prompt variant or profile")
             }

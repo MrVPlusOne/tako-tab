@@ -630,8 +630,14 @@ extension SuggestionCoordinator {
             settings: settingsSnapshot,
             configuration: configuration,
             visualContextSummary: visualContextSummary,
-            historyExamples: historyExamples(for: context)
+            historyExamples: historyExamples(for: context),
+            usesFillInTheMiddle: usesFillInTheMiddle(settingsSnapshot)
         )
+    }
+
+    /// The opt-in infill prompt applies when the user turned it on and the loaded model can read it.
+    func usesFillInTheMiddle(_ settings: SuggestionSettingsSnapshot) -> Bool {
+        settings.isFillInTheMiddleEnabled && fillInTheMiddleAvailable()
     }
 
     /// Records `request` as the one in flight, so log lines join on its id and a result's leading

@@ -28,6 +28,9 @@ struct PhrasePredictionCorpus: Codable {
         let fieldPlaceholder: String
         let documentPrefix: String
         let screenText: String
+        /// Text after the caret, which stays after it while the phrase is typed. Absent in corpora
+        /// typed at the end of the field.
+        var documentSuffix: String? = nil
     }
 
     func validate(canonical: Bool = true) throws {
@@ -58,7 +61,7 @@ struct PhrasePredictionCorpus: Codable {
             try require(!scene.applicationName.isEmpty && !scene.bundleIdentifier.isEmpty && !scene.kind.isEmpty, "Incomplete surface")
             try require(scene.screenText.count >= 40 && scene.screenText.count <= (canonical ? 4000 : 16000), "Screen context outside fixture bounds")
             let answer = Self.normalizedWords(phrase.text)
-            let source = Self.normalizedWords(scene.screenText + " " + scene.documentPrefix)
+            let source = Self.normalizedWords(scene.screenText + " " + scene.documentPrefix + " " + (scene.documentSuffix ?? ""))
             try require(!source.contains(answer), "Complete reference phrase leaked into context: \(phrase.id)")
         }
     }

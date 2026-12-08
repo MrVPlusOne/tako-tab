@@ -120,4 +120,7 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     /// When true, a plain Tab bound to Accept Word passes through to the host in single-line fields,
     /// so form navigation keeps working. See `SuggestionShortcutSettings.tabLeavesSingleLineFields`.
     let tabLeavesSingleLineFields: Bool
+    /// The user's opt-in to the fill-in-the-middle prompt. The request factory uses it only when the
+    /// loaded model has infill tokens (`SuggestionCoordinator.fillInTheMiddleAvailable`).
+    var isFillInTheMiddleEnabled: Bool = false
 }

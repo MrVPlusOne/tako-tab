@@ -202,7 +202,8 @@ final class LlamaSuggestionEngine {
             CotabbyLogger.llmIO.debug(
                 "llama generation",
                 metadata: baseMetadata.merging([
-                    "prompt": .string(request.prompt),
+                    "prompt": .string(FillInTheMiddlePrompt.displayText(request.prompt)),
+                    "prompt_format": .string(FillInTheMiddlePrompt.isFillInTheMiddle(request.prompt) ? "fill-in-the-middle" : "normal"),
                     "completion_raw": .string(rawSuggestion),
                     "completion_normalized": .string(normalizedSuggestion),
                     "prompt_bytes": .stringConvertible(request.prompt.utf8.count),

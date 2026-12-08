@@ -43,7 +43,8 @@ enum SuggestionRequestFactory {
         settings: SuggestionSettingsSnapshot,
         configuration: SuggestionConfiguration,
         visualContextSummary: String? = nil,
-        historyExamples: [String] = []
+        historyExamples: [String] = [],
+        usesFillInTheMiddle: Bool = false
     ) -> SuggestionRequestBuildResult {
         let prefixText = truncatedPromptPrefix(from: context.precedingText, configuration: configuration)
         let length = SuggestionLength(tokenLimit: settings.suggestionTokenLimit)
@@ -90,7 +91,27 @@ enum SuggestionRequestFactory {
         // prompt is always the base render: no instruction blob, exact caret prefix last.
         // Custom instructions and persona condition the output rather than being obeyed. This
         // prompt string is consumed by the llama engine and the endpoint.
-        let prompt = BaseCompletionPromptRenderer.prompt(
+        let tokenBudget = promptTokenBudget(
+            configuredBudget: configuration.llamaPromptTokenBudget,
+            maxPredictionTokens: maxPredictionTokens
+        )
+        // The opt-in infill prompt, for the Open Source engine only and only when the caller knows
+        // the loaded model has infill tokens; otherwise the shipped base prompt.
+        let fillInTheMiddlePrompt = usesFillInTheMiddle && settings.selectedEngine != .openAICompatible
+            ? FillInTheMiddlePrompt.prompt(
+                .init(
+                    task: FillInTheMiddlePrompt.task(
+                        surface: surfaceContext.map { SurfaceContextComposer.prefaceLines(for: $0).joined(separator: " ") },
+                        languageInstruction: languageInstruction, notes: activeExtendedContext,
+                        hasPastWriting: !activeHistoryExamples.isEmpty
+                    ),
+                    screen: boundedVisualContextSummary ?? "", pastWriting: activeHistoryExamples, prefix: prefixText,
+                    suffix: String(context.trailingText.prefix(configuration.maxSuffixCharacters))
+                ),
+                tokenBudget: tokenBudget
+            )
+            : nil
+        let prompt = fillInTheMiddlePrompt ?? BaseCompletionPromptRenderer.prompt(
             prefixText: prefixText,
             userName: userName,
             // The endpoint backend shares this renderer, but adding document-tail content to a
@@ -108,10 +129,7 @@ enum SuggestionRequestFactory {
             screenPriority: settings.selectedEngine == .openAICompatible ? 30 : 45,
             // One budget for every engine: the endpoint shares the llama prefix window, and the
             // request's whole output allowance has to fit beside it (see `promptTokenBudget`).
-            tokenBudget: promptTokenBudget(
-                configuredBudget: configuration.llamaPromptTokenBudget,
-                maxPredictionTokens: maxPredictionTokens
-            )
+            tokenBudget: tokenBudget
         )
 
         let request = SuggestionRequest(

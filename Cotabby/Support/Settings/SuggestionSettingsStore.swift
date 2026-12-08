@@ -142,6 +142,7 @@ struct SuggestionSettingsStore {
     private static let suggestWithinWordsDefaultsKey = "cotabbySuggestWithinWords"
     private static let nextWordOnlyWhileTypingDefaultsKey = "cotabbyNextWordOnlyWhileTyping"
     private static let tabAcceptSparksDefaultsKey = "cotabbyTabAcceptSparks"
+    private static let fillInTheMiddleEnabledDefaultsKey = "cotabbyFillInTheMiddleEnabled"
     private static let acceptanceKeyCodeDefaultsKey = "cotabbyAcceptanceKeyCode"
     private static let acceptanceKeyModifiersDefaultsKey = "cotabbyAcceptanceKeyModifiers"
     private static let acceptanceKeyLabelDefaultsKey = "cotabbyAcceptanceKeyLabel"
@@ -199,6 +200,7 @@ struct SuggestionSettingsStore {
         suggestWithinWordsDefaultsKey,
         nextWordOnlyWhileTypingDefaultsKey,
         tabAcceptSparksDefaultsKey,
+        fillInTheMiddleEnabledDefaultsKey,
         acceptanceKeyCodeDefaultsKey,
         acceptanceKeyModifiersDefaultsKey,
         acceptanceKeyLabelDefaultsKey,
@@ -385,7 +387,8 @@ struct SuggestionSettingsStore {
                 selectedEngine: resolvedEngine,
                 openAICompatibleBaseURL: resolvedOpenAICompatibleBaseURL,
                 openAICompatibleModelName: resolvedOpenAICompatibleModelName,
-                openAICompatibleAPIMode: resolvedOpenAICompatibleAPIMode
+                openAICompatibleAPIMode: resolvedOpenAICompatibleAPIMode,
+                isFillInTheMiddleEnabled: userDefaults.bool(forKey: Self.fillInTheMiddleEnabledDefaultsKey)
             ),
             completion: SuggestionCompletionSettings(
                 suggestionTokenLimit: resolvedSuggestionTokenLimit,
@@ -465,6 +468,7 @@ struct SuggestionSettingsStore {
         saveMultiLineEnabled(data.isMultiLineEnabled)
         saveSuggestWithinWords(data.suggestWithinWords)
         saveShowsNextWordOnlyWhileTyping(data.showsNextWordOnlyWhileTyping)
+        saveFillInTheMiddleEnabled(data.isFillInTheMiddleEnabled)
         saveTabAcceptSparks(data.showsTabAcceptSparks)
         saveAcceptanceKey(data.shortcuts.acceptance)
         saveFullAcceptance(data.shortcuts.fullAcceptance)
@@ -692,6 +696,10 @@ struct SuggestionSettingsStore {
 
     func saveShowsNextWordOnlyWhileTyping(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.nextWordOnlyWhileTypingDefaultsKey)
+    }
+
+    func saveFillInTheMiddleEnabled(_ enabled: Bool) {
+        userDefaults.set(enabled, forKey: Self.fillInTheMiddleEnabledDefaultsKey)
     }
 
     func saveTabAcceptSparks(_ enabled: Bool) {

@@ -53,6 +53,24 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         }
     }
 
+    /// The infill prompt is used only when asked for, and only by the local engine; the text after
+    /// the caret becomes its suffix.
+    func test_fillInTheMiddlePromptOnlyWhenAskedAndLocal() {
+        let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Please send ", trailingText: " by noon.")
+        func prompt(_ engine: SuggestionEngineKind, fim: Bool) -> String {
+            SuggestionRequestFactory.buildRequest(
+                context: context, settings: CotabbyTestFixtures.settingsSnapshot(selectedEngine: engine),
+                configuration: .standard, visualContextSummary: "Sam: the report?", usesFillInTheMiddle: fim
+            ).request.prompt
+        }
+        let infill = FillInTheMiddlePrompt.displayText(prompt(.llamaOpenSource, fim: true))
+        XCTAssertTrue(infill.hasPrefix("<|fim_prefix|><your_task>\nThis document records one message"))
+        XCTAssertTrue(infill.contains("<screen_context>\nSam: the report?\n</screen_context>"))
+        XCTAssertTrue(infill.hasSuffix("<user_message>\nPlease send <|fim_suffix|> by noon.\n</user_message><|fim_middle|>"))
+        XCTAssertFalse(FillInTheMiddlePrompt.isFillInTheMiddle(prompt(.llamaOpenSource, fim: false)))
+        XCTAssertFalse(FillInTheMiddlePrompt.isFillInTheMiddle(prompt(.openAICompatible, fim: true)))
+    }
+
     /// A Chinese character costs about a token, so a dense Chinese screen keeps at most the screen
     /// token budget's worth of characters, leaving the prompt room for the rest.
     func test_denseUnicodeScreenTextLeavesRoomForLocalInstructionsAndCaret() {

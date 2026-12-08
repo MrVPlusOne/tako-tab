@@ -53,6 +53,14 @@ final class LlamaRuntimeManager: ObservableObject {
         return runtime.resolvedRuntime.modelFileURL
     }
 
+    /// Whether the loaded model has fill-in-the-middle tokens, so the opt-in infill prompt can be
+    /// used (`FillInTheMiddleTokens`). False while nothing is loaded. Read again whenever `state`
+    /// publishes, which a model load always does.
+    var supportsFillInTheMiddle: Bool {
+        guard case .loaded(let runtime) = loadPhase else { return false }
+        return runtime.fillInTheMiddle != nil
+    }
+
     convenience init() {
         self.init(
             configuration: .default,

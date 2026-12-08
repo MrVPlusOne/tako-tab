@@ -70,6 +70,10 @@ final class SuggestionCoordinator: ObservableObject {
     /// the app from `KeyboardInputSourceMonitor`. With it, `inputMethodComposition` tells the keys that
     /// end a composition from typed text in hosts that never report marked text.
     var composingInputSourceProvider: () -> Bool = { false }
+    /// Whether the loaded model has fill-in-the-middle tokens; set by the app from
+    /// `LlamaRuntimeManager`. Requests use the opt-in infill prompt only when this and the user's
+    /// setting are both on (`usesFillInTheMiddle`).
+    var fillInTheMiddleAvailable: () -> Bool = { false }
     var inputMethodComposition = InputMethodComposition()
 
     // Mutable coordinator state from here down. The session and the debounce/generation tasks

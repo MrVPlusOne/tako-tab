@@ -91,6 +91,9 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var suggestWithinWords: Bool
     /// The store owns durability; snapshots carry this live choice to the coordinator.
     @Published private(set) var showsNextWordOnlyWhileTyping: Bool
+    /// Opt-in fill-in-the-middle prompt (`FillInTheMiddlePrompt`); used only when the loaded model
+    /// has infill tokens. Snapshots carry it to the request factory.
+    @Published private(set) var isFillInTheMiddleEnabled: Bool
     /// Whether each Tab accept throws sparks off the accepted word. Read live by
     /// `OverlayController` at the accept; it never reaches generation.
     @Published private(set) var showsTabAcceptSparks: Bool
@@ -152,6 +155,7 @@ final class SuggestionSettingsModel: ObservableObject {
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
+        isFillInTheMiddleEnabled = data.isFillInTheMiddleEnabled
         suggestionTokenLimit = data.suggestionTokenLimit
         isSurfaceContextEnabled = data.isSurfaceContextEnabled
         isFastModeEnabled = data.isFastModeEnabled
@@ -201,6 +205,7 @@ final class SuggestionSettingsModel: ObservableObject {
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
+        isFillInTheMiddleEnabled = data.isFillInTheMiddleEnabled
         suggestionTokenLimit = data.suggestionTokenLimit
         isSurfaceContextEnabled = data.isSurfaceContextEnabled
         isFastModeEnabled = data.isFastModeEnabled
@@ -250,7 +255,8 @@ final class SuggestionSettingsModel: ObservableObject {
                 selectedEngine: selectedEngine,
                 openAICompatibleBaseURL: openAICompatibleBaseURL,
                 openAICompatibleModelName: openAICompatibleModelName,
-                openAICompatibleAPIMode: openAICompatibleAPIMode
+                openAICompatibleAPIMode: openAICompatibleAPIMode,
+                isFillInTheMiddleEnabled: isFillInTheMiddleEnabled
             ),
             completion: SuggestionCompletionSettings(
                 suggestionTokenLimit: suggestionTokenLimit,
@@ -312,7 +318,8 @@ final class SuggestionSettingsModel: ObservableObject {
             mirrorPreference: settings.presentation.mirrorPreference,
             suppressCompletionsOnTypo: settings.correction.suppressCompletionsOnTypo,
             doubleTapAcceptsEntireSuggestion: settings.shortcuts.fullAcceptance.isDoubleTap,
-            tabLeavesSingleLineFields: settings.shortcuts.tabLeavesSingleLineFields
+            tabLeavesSingleLineFields: settings.shortcuts.tabLeavesSingleLineFields,
+            isFillInTheMiddleEnabled: settings.engine.isFillInTheMiddleEnabled
         )
     }
 
@@ -562,6 +569,12 @@ final class SuggestionSettingsModel: ObservableObject {
     /// `nil` while Accept Word is unbound.
     var doubleTapRecordingKey: SuggestionShortcutBindingSettings? {
         acceptanceShortcuts.doubleTapRecordingKey
+    }
+
+    func setFillInTheMiddleEnabled(_ enabled: Bool) {
+        guard isFillInTheMiddleEnabled != enabled else { return }
+        isFillInTheMiddleEnabled = enabled
+        store.saveFillInTheMiddleEnabled(enabled)
     }
 
     func setShowsNextWordOnlyWhileTyping(_ enabled: Bool) {
@@ -933,9 +946,10 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
         )
         // What a press of an accept key does: whether a double tap takes the rest, and whether Tab
         // leaves single-line fields.
-        let acceptance = Publishers.CombineLatest(
+        let acceptance = Publishers.CombineLatest3(
             $fullAcceptanceShortcut.map { $0.isDoubleTap },
-            $tabLeavesSingleLineFields
+            $tabLeavesSingleLineFields,
+            $isFillInTheMiddleEnabled
         )
         return Publishers.CombineLatest3(
             primary,
@@ -955,7 +969,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 let (userName, responseLanguages) = profile
                 let (debounce, focusPoll, generationToggles, nextWordOnlyWhileTyping) = timing
                 let (multiLine, suggestWithinWords) = generationToggles
-                let (doubleTapAcceptsEntireSuggestion, tabLeavesSingleLineFields) = acceptanceTuple
+                let (doubleTapAcceptsEntireSuggestion, tabLeavesSingleLineFields, fillInTheMiddleEnabled) = acceptanceTuple
                 let (extendedContext, suggestInIntegratedTerminals, surfaceContextEnabled, lowPowerModeAutoDisableEnabled) =
                     extendedContextTuple
                 return SuggestionSettingsSnapshot(
@@ -979,7 +993,8 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                     mirrorPreference: mirrorPreference,
                     suppressCompletionsOnTypo: suppressOnTypo,
                     doubleTapAcceptsEntireSuggestion: doubleTapAcceptsEntireSuggestion,
-                    tabLeavesSingleLineFields: tabLeavesSingleLineFields
+                    tabLeavesSingleLineFields: tabLeavesSingleLineFields,
+                    isFillInTheMiddleEnabled: fillInTheMiddleEnabled
                 )
             }
             .removeDuplicates()

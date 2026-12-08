@@ -198,7 +198,8 @@ extension SuggestionCoordinator {
                 settings: settings,
                 configuration: configuration,
                 visualContextSummary: self.screenExcerpt(for: prewarmContext),
-                historyExamples: self.historyExamples(for: prewarmContext)
+                historyExamples: self.historyExamples(for: prewarmContext),
+                usesFillInTheMiddle: self.usesFillInTheMiddle(settings)
             ).request
             await suggestionEngine.prewarm(for: request)
         }

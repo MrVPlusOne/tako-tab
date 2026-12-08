@@ -258,6 +258,15 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         return lines
     }
 
+    /// The prompt as the model read it: a fill-in-the-middle prompt with its infill tokens written
+    /// out (the stored prompt marks them with characters no text contains, `FillInTheMiddlePrompt`).
+    var displayPrompt: String { FillInTheMiddlePrompt.displayText(prompt) }
+
+    /// "Prompt", or "Prompt (fill-in-the-middle)" when the request used the opt-in infill prompt.
+    var promptFormatTitle: String {
+        FillInTheMiddlePrompt.isFillInTheMiddle(prompt) ? "Prompt (fill-in-the-middle)" : "Prompt"
+    }
+
     /// Markdown for pasting into a chat with an AI to analyse the completion.
     var markdown: String {
         var lines = [
@@ -283,7 +292,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
             lines.append("- Tokens: " + tokens.joined(separator: " · ")
                 + (trace.rejected.map { " · stopped before `\($0.text)` \(String(format: "%.0f%%", $0.probability * 100))" } ?? ""))
         }
-        lines += ["", "### Prompt", "", "````", prompt, "````"]
+        lines += ["", "### \(promptFormatTitle)", "", "````", displayPrompt, "````"]
         for replay in replays {
             lines.append("- Replay (\(replay.model ?? "model")"
                 + "\(replay.editedPrompt == nil ? "" : ", edited prompt")): `\(replay.shown)`")
