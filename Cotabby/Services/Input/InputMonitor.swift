@@ -505,7 +505,8 @@ final class InputMonitor {
                 InputMonitorKeyEvent(
                     keyCode: keyCode(from: event),
                     characters: event.unicodeString,
-                    flags: event.flags
+                    flags: event.flags,
+                    isAutorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0
                 )
             )
             return Unmanaged.passUnretained(event)
@@ -674,28 +675,31 @@ final class InputMonitor {
     private func classify(keyEvent: InputMonitorKeyEvent, recognizesAcceptance: Bool = true) -> CapturedInputEvent {
         let keyCode = keyEvent.keyCode
         let flags = keyEvent.flags
+        func event(_ kind: CapturedInputEvent.Kind, _ characters: String = "") -> CapturedInputEvent {
+            CapturedInputEvent(kind: kind, keyCode: keyCode, characters: characters, flags: flags, isAutorepeat: keyEvent.isAutorepeat)
+        }
 
         if recognizesAcceptance, let kind = acceptanceKind(for: keyEvent) {
-            return CapturedInputEvent(kind: kind, keyCode: keyCode, characters: "", flags: flags)
+            return event(kind)
         }
 
         // We classify events by behavior instead of raw key codes alone.
         // That keeps the prediction layer coupled to "what happened" rather than "which key fired."
         if ClassifiedKeyCodes.arrows.contains(keyCode) {
-            return CapturedInputEvent(kind: .navigation, keyCode: keyCode, characters: "", flags: flags)
+            return event(.navigation)
         }
 
         // Backspace and forward delete mutate field content.
         if ClassifiedKeyCodes.deletions.contains(keyCode) {
-            return CapturedInputEvent(kind: .textMutation, keyCode: keyCode, characters: "", flags: flags)
+            return event(.textMutation)
         }
 
         if ClassifiedKeyCodes.returns.contains(keyCode) {
-            return CapturedInputEvent(kind: .returnKey, keyCode: keyCode, characters: "", flags: flags)
+            return event(.returnKey)
         }
 
         if keyCode == ClassifiedKeyCodes.escape {
-            return CapturedInputEvent(kind: .dismissal, keyCode: keyCode, characters: "", flags: flags)
+            return event(.dismissal)
         }
 
         // Command shortcuts other than select-all, undo, cut and paste are left to what the field
@@ -705,15 +709,15 @@ final class InputMonitor {
         if flags.contains(.maskCommand) {
             let kind: CapturedInputEvent.Kind =
                 ClassifiedKeyCodes.commandMutations.contains(keyCode) ? .shortcutMutation : .other
-            return CapturedInputEvent(kind: kind, keyCode: keyCode, characters: "", flags: flags)
+            return event(kind)
         }
 
         let characters = keyEvent.characters
         if !characters.trimmingCharacters(in: .controlCharacters).isEmpty {
-            return CapturedInputEvent(kind: .textMutation, keyCode: keyCode, characters: characters, flags: flags)
+            return event(.textMutation, characters)
         }
 
-        return CapturedInputEvent(kind: .other, keyCode: keyCode, characters: characters, flags: flags)
+        return event(.other, characters)
     }
 
     private func acceptanceKind(for keyEvent: InputMonitorKeyEvent) -> CapturedInputEvent.Kind? {

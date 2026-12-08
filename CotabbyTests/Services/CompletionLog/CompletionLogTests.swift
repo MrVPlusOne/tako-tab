@@ -140,10 +140,11 @@ final class CompletionLogTests: XCTestCase {
         var result = SuggestionResult(generation: 1, rawText: " office", text: " office", latency: 0.05)
         result.trace = GenerationTrace(tokens: [.init(text: " office", probability: 0.4)], stopReason: "low_certainty")
 
-        recorder.record(request, result: result, shownText: " office", hiddenReason: nil)
-        recorder.noteAccepted(" office", from: ActiveSuggestionSession(
+        let session = ActiveSuggestionSession(
             baseContext: FocusedInputContext(snapshot: typed, generation: 1), fullText: " office", latency: 0.05
-        ))
+        )
+        recorder.record(request, result: result, shown: session, hiddenReason: nil)
+        recorder.noteAccepted(" office", from: session)
         focus.send(CotabbyTestFixtures.focusSnapshot(for: CotabbyTestFixtures.focusedInputSnapshot(
             precedingText: "See you at the office tomorrow.")))
 
@@ -172,13 +173,12 @@ final class CompletionLogTests: XCTestCase {
             store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: Self.recordingDefaults()
         )
         func record(after text: String, suggestion: String) {
+            let context = FocusedInputContext(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: text), generation: 1)
             let request = SuggestionRequestFactory.buildRequest(
-                context: FocusedInputContext(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: text), generation: 1),
-                settings: CotabbyTestFixtures.settingsSnapshot(),
-                configuration: .standard
+                context: context, settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
             ).request
             recorder.record(request, result: SuggestionResult(generation: 1, rawText: suggestion, text: suggestion, latency: 0.05),
-                            shownText: suggestion, hiddenReason: nil)
+                            shown: ActiveSuggestionSession(baseContext: context, fullText: suggestion, latency: 0.05), hiddenReason: nil)
         }
         func type(_ text: String) {
             focus.send(CotabbyTestFixtures.focusSnapshot(for: CotabbyTestFixtures.focusedInputSnapshot(precedingText: text)))
@@ -261,9 +261,9 @@ final class CompletionLogTests: XCTestCase {
             context: context, settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
         ).request
         let suggestion = " set the defaults"
-        recorder.record(request, result: SuggestionResult(generation: 1, rawText: suggestion, text: suggestion, latency: 0.05),
-                        shownText: suggestion, hiddenReason: nil)
         let session = ActiveSuggestionSession(baseContext: context, fullText: suggestion, latency: 0.05)
+        recorder.record(request, result: SuggestionResult(generation: 1, rawText: suggestion, text: suggestion, latency: 0.05),
+                        shown: session, hiddenReason: nil)
         func type(_ text: String) {
             focus.send(CotabbyTestFixtures.focusSnapshot(for: CotabbyTestFixtures.focusedInputSnapshot(precedingText: text)))
         }
@@ -300,9 +300,9 @@ final class CompletionLogTests: XCTestCase {
         let request = SuggestionRequestFactory.buildRequest(
             context: context, settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
         ).request
-        recorder.record(request, result: SuggestionResult(generation: 1, rawText: " see you", text: " see you", latency: 0.05),
-                        shownText: " see you", hiddenReason: nil)
         let session = ActiveSuggestionSession(baseContext: context, fullText: " see you", latency: 0.05)
+        recorder.record(request, result: SuggestionResult(generation: 1, rawText: " see you", text: " see you", latency: 0.05),
+                        shown: session, hiddenReason: nil)
         recorder.noteAccepted(" see", from: session)
         recorder.noteAccepted(" you", from: session.withConsumedCharacters(4))
         for text in ["Thanks, see you", ""] {
@@ -312,6 +312,37 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertTrue(store.records.isEmpty)
         XCTAssertEqual(judged, [TabKeystrokeSavings(tabPresses: 2, keptTabPresses: 2, keptCharacters: 8)])
         XCTAssertEqual(judged.first?.keystrokesSaved, 6)
+    }
+
+    /// A suggestion can appear only after the user typed a few more letters: the model's answer is
+    /// rebased past them and its session starts at the later caret. Its Tab presses still go to the
+    /// record of its request, placed after those letters, and are judged.
+    func test_tabsOnASuggestionShownPastItsRequestsCaretAreJudged() throws {
+        let store = CompletionLogStore(directory: directory)
+        let focus = PassthroughSubject<FocusSnapshot, Never>()
+        let recorder = CompletionLogRecorder(
+            store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: Self.recordingDefaults()
+        )
+        var judged: [TabKeystrokeSavings] = []
+        recorder.onTabsJudged = { savings, _ in judged.append(savings) }
+        let requested = FocusedInputContext(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "See you at the off"), generation: 1)
+        let request = SuggestionRequestFactory.buildRequest(
+            context: requested, settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
+        ).request
+        let shownAt = FocusedInputContext(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "See you at the offi"), generation: 2)
+        let session = ActiveSuggestionSession(baseContext: shownAt, fullText: "ce tomorrow", latency: 0.05)
+        recorder.record(request, result: SuggestionResult(generation: 1, rawText: "ice tomorrow", text: "ice tomorrow", latency: 0.05),
+                        shown: session, hiddenReason: nil)
+        recorder.noteAccepted("ce", from: session)
+        focus.send(CotabbyTestFixtures.focusSnapshot(for: CotabbyTestFixtures.focusedInputSnapshot(
+            precedingText: "See you at the office later. Thanks a lot")))
+
+        let saved = try XCTUnwrap(store.records.first)
+        XCTAssertEqual(saved.output.shown, "ce tomorrow")
+        XCTAssertEqual(saved.outcome.displayedText, "ice tomorrow")
+        XCTAssertEqual(saved.outcome.tabbedSpans, [CompletionRecord.Span(start: 1, end: 3)])
+        XCTAssertEqual(saved.outcome.takenCharacters, 3)
+        XCTAssertEqual(judged, [TabKeystrokeSavings(tabPresses: 1, keptTabPresses: 1, keptCharacters: 2)])
     }
 
     /// The record keeps how far its suggestion reached on screen (only growth, and only for the
@@ -329,7 +360,7 @@ final class CompletionLogTests: XCTestCase {
         ).request
         let session = ActiveSuggestionSession(baseContext: context, fullText: " office tomorrow at noon", latency: 0.05)
         recorder.record(request, result: SuggestionResult(generation: 1, rawText: " office", text: " office", latency: 0.05),
-                        shownText: " office", hiddenReason: nil)
+                        shown: ActiveSuggestionSession(baseContext: context, fullText: " office", latency: 0.05), hiddenReason: nil)
 
         recorder.noteDisplayed(session)
         recorder.noteDisplayed(session.withConsumedCharacters(7))
@@ -363,7 +394,8 @@ final class CompletionLogTests: XCTestCase {
             configuration: .standard
         ).request
         recorder.record(request, result: SuggestionResult(generation: 1, rawText: " office", text: " office", latency: 0.05),
-                        shownText: " office", hiddenReason: nil)
+                        shown: ActiveSuggestionSession(baseContext: FocusedInputContext(snapshot: typed, generation: 1),
+                                                       fullText: " office", latency: 0.05), hiddenReason: nil)
         now = now.addingTimeInterval(0.25)
         recorder.noteHidden("Overlay hidden because screen context was invalidated.")
         recorder.noteHidden("a later hide is not the reason")
@@ -392,7 +424,7 @@ final class CompletionLogTests: XCTestCase {
             configuration: .standard
         ).request
         recorder.record(request, result: SuggestionResult(generation: 1, rawText: "", text: "", latency: 0),
-                        shownText: nil, hiddenReason: nil)
+                        shown: nil, hiddenReason: nil)
         XCTAssertTrue(store.records.isEmpty)
     }
 

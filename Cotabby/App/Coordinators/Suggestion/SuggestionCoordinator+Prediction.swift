@@ -567,11 +567,10 @@ extension SuggestionCoordinator {
         if state == .idle, producedNothing, let live = focusModel.snapshot.context {
             statusIndicator?.show(.noSuggestion, in: live)
         }
-        let shown = state == .ready ? interactionState.activeSession?.remainingText : nil
         var hiddenReason: String?
         if case let .hidden(reason) = overlayController.state { hiddenReason = reason }
-        completionLog?.record(request, result: result, shownText: shown, hiddenReason: hiddenReason)
-        if shown != nil, let session = interactionState.activeSession { completionLog?.noteDisplayed(session) }
+        completionLog?.record(request, result: result, shown: state == .ready ? interactionState.activeSession : nil,
+                              hiddenReason: hiddenReason)
     }
 
     /// The screen excerpt a request for `context` may carry. Screen Recording is optional, so a

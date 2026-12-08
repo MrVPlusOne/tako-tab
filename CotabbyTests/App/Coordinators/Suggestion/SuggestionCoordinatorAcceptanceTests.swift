@@ -525,7 +525,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
     }
 
     /// The keys typing the text takes count toward the keystrokes the user pressed; shortcuts,
-    /// navigation and Escape do not.
+    /// navigation and Escape do not, and a held key counts once, not once per repeat.
     func test_typingKeystrokesAreCharactersDeletionsAndReturn() {
         func event(_ kind: CapturedInputEvent.Kind, _ keyCode: CGKeyCode, _ characters: String = "") -> CapturedInputEvent {
             CapturedInputEvent(kind: kind, keyCode: keyCode, characters: characters, flags: [])
@@ -534,6 +534,9 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.textMutation, 49, " ")))
         XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.textMutation, InputMethodComposition.backspaceKeyCode)))
         XCTAssertTrue(SuggestionCoordinator.isTypingKeystroke(event(.returnKey, 36)))
+        XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(CapturedInputEvent(
+            kind: .textMutation, keyCode: InputMethodComposition.backspaceKeyCode, characters: "", flags: [], isAutorepeat: true
+        )), "a repeat of a held Backspace")
         XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(event(.dismissal, 53)), "Escape")
         XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(event(.navigation, 123)))
         XCTAssertFalse(SuggestionCoordinator.isTypingKeystroke(event(.shortcutMutation, 9, "v")))

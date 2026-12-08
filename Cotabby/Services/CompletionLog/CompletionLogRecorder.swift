@@ -30,12 +30,22 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     private var cancellables = Set<AnyCancellable>()
 
     /// A suggestion waiting for the text the user keeps after it, with how far it reached on screen,
-    /// how much of it the user took and what each Tab press inserted, all counted from its caret.
-    /// `recordID` is nil when debug recording is off: the suggestion is only judged, not stored.
+    /// how much of it the user took and what each Tab press inserted, all counted from its
+    /// request's caret. `recordID` is nil when debug recording is off: the suggestion is only
+    /// judged, not stored.
+    ///
+    /// A suggestion can appear a few letters past that caret: letters typed while the model was
+    /// still answering are taken off its front (`TypingPredictionCandidate.rebased`), and its
+    /// session starts at the later caret, `anchor`. Those letters (`lead`) count as typed through,
+    /// so what was displayed and each Tab press are placed after them. Matched by the request's
+    /// caret instead, such a suggestion's Tabs were never judged (before Dec 8, 2026), and most
+    /// suggestions that finish the word being typed appear this way.
     private struct Pending {
         let recordID: String?
         let app: UsageApp
         let precedingText: String
+        let anchor: String
+        let lead: String
         let createdAt: Date
         var displayed: String
         var takenCount = 0
@@ -69,19 +79,25 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
 
     var isEnabled: Bool { CotabbyDebugOptions.isRecording(defaults) }
 
-    func record(_ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?) {
+    /// `shown` is the session the result put on screen, nil when nothing was shown.
+    func record(_ request: SuggestionRequest, result: SuggestionResult, shown: ActiveSuggestionSession?, hiddenReason: String?) {
         guard !request.context.isSecure else { return }
         let context = request.context
         let fieldKey = Self.fieldKey(context.elementIdentifier, context.focusChangeSequence)
         let now = clock()
-        // The full field text, not the prompt's window of it: in a long field the window starts
-        // mid-document, and the live text would never start with it.
+        let shownText = shown?.remainingText
         dropExpiredPending(now: now)
         let id = isEnabled ? storeRecord(request, result: result, shownText: shownText, hiddenReason: hiddenReason, now: now) : nil
+        // The full field text, not the prompt's window of it: in a long field the window starts
+        // mid-document, and the live text would never start with it.
+        let anchor = shown?.baseContext.precedingText ?? context.precedingText
+        let lead = anchor.hasPrefix(context.precedingText) ? String(anchor.dropFirst(context.precedingText.count)) : ""
         pending[fieldKey, default: []].append(Pending(
             recordID: id, app: UsageApp(bundleIdentifier: context.bundleIdentifier, name: context.applicationName),
-            precedingText: context.precedingText, createdAt: now, displayed: shownText ?? ""
+            precedingText: context.precedingText, anchor: lead.isEmpty ? context.precedingText : anchor, lead: lead,
+            createdAt: now, displayed: lead + (shownText ?? "")
         ))
+        if let shown { noteDisplayed(shown) }
     }
 
     /// Stores the record of a finished request and returns its id.
@@ -133,8 +149,10 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     /// newer request's record would otherwise collect another suggestion's Tabs.
     func noteAccepted(_ text: String, from session: ActiveSuggestionSession) {
         latestShownAt = nil
-        guard let (key, index) = pendingIndex(for: session), let entry = pending[key]?[index] else { return }
-        let span = CompletionRecord.Span(start: session.consumedCharacterCount, end: session.consumedCharacterCount + text.count)
+        let (key, index) = pendingIndex(for: session) ?? follow(session)
+        guard let entry = pending[key]?[index] else { return }
+        let start = entry.lead.count + session.consumedCharacterCount
+        let span = CompletionRecord.Span(start: start, end: start + text.count)
         pending[key]?[index].takenCount = max(entry.takenCount, span.end)
         pending[key]?[index].tabbed.append(span.start..<span.end)
         guard let recordID = entry.recordID else { return }
@@ -160,8 +178,8 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     /// a suggestion keystroke by keystroke rewrites nothing.
     func noteDisplayed(_ session: ActiveSuggestionSession) {
         guard let (key, index) = pendingIndex(for: session), let entry = pending[key]?[index] else { return }
-        let displayed = String(session.fullText.prefix(session.consumedCharacterCount)) + session.remainingText
-        let taken = session.consumedCharacterCount
+        let displayed = entry.lead + String(session.fullText.prefix(session.consumedCharacterCount)) + session.remainingText
+        let taken = entry.lead.count + session.consumedCharacterCount
         guard displayed.count > entry.displayed.count || taken > entry.takenCount else { return }
         if displayed.count > entry.displayed.count { pending[key]?[index].displayed = displayed }
         pending[key]?[index].takenCount = max(entry.takenCount, taken)
@@ -172,11 +190,25 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         }
     }
 
-    /// The waiting record made for `session`'s suggestion: same field, same text before the caret.
+    /// Starts following a suggestion no request was recorded for (one restored from the recent-
+    /// suggestion cache, or a stream's first words Tabbed before its request finished), so its Tab
+    /// presses are judged too. Nothing is stored for it.
+    private func follow(_ session: ActiveSuggestionSession) -> (String, Int) {
+        let context = session.baseContext
+        let key = Self.fieldKey(context.elementIdentifier, context.focusChangeSequence)
+        pending[key, default: []].append(Pending(
+            recordID: nil, app: UsageApp(bundleIdentifier: context.bundleIdentifier, name: context.applicationName),
+            precedingText: context.precedingText, anchor: context.precedingText, lead: "", createdAt: clock(),
+            displayed: String(session.fullText.prefix(session.consumedCharacterCount)) + session.remainingText
+        ))
+        return (key, pending[key, default: []].count - 1)
+    }
+
+    /// The waiting record made for `session`'s suggestion: same field, same caret it was shown at.
     private func pendingIndex(for session: ActiveSuggestionSession) -> (String, Int)? {
         let context = session.baseContext
         let key = Self.fieldKey(context.elementIdentifier, context.focusChangeSequence)
-        guard let index = pending[key]?.lastIndex(where: { $0.precedingText == context.precedingText }) else { return nil }
+        guard let index = pending[key]?.lastIndex(where: { $0.anchor == context.precedingText }) else { return nil }
         return (key, index)
     }
 

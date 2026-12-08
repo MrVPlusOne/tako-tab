@@ -51,7 +51,11 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var visibleMilliseconds: Int?
         /// The furthest the suggestion reached on screen, from the caret it was made for: what was
         /// shown first plus the words revealed as the user accepted or typed through it (the decoded
-        /// lookahead and refills). Nil in older records, which have only `Output.shown`.
+        /// lookahead and refills). When the suggestion appeared only after the user had typed a few
+        /// more letters (letters typed while the model answered), it starts with those letters, which
+        /// count as typed through; `Output.shown` starts after them. Records before Dec 8, 2026 lack
+        /// these letters, and their Tab presses on such suggestions are missing. Nil in older records,
+        /// which have only `Output.shown`.
         var displayedText: String?
         /// How many characters of `displayedText` the user took while the suggestion was up, with
         /// Tab or by typing the same, counted from the same caret. Nil in older records.

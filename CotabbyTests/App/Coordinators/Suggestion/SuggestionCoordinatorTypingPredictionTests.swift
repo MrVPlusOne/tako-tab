@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 @testable import Cotabby
@@ -26,6 +27,46 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         XCTAssertEqual(engine.requests.count, 1)
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         XCTAssertEqual(rig.inserter.insertedChunks.first?.trimmingCharacters(in: .whitespaces), "report")
+    }
+
+    /// Letters typed while the model answered come off the front of its answer, so the suggestion
+    /// appears at a caret its request never saw. A Tab on it is still judged for the keystroke
+    /// counters, against the request's record: matched only by the request's caret, these Tabs
+    /// were never counted.
+    func testTabOnASuggestionShownPastItsRequestIsJudged() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = IsolatedUserDefaults.make()
+        defaults.set(true, forKey: CotabbyDebugOptions.recordingDefaultsKey)
+        let store = CompletionLogStore(directory: directory)
+        let recorder = CompletionLogRecorder(store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: defaults)
+        var judged: [TabKeystrokeSavings] = []
+        recorder.onTabsJudged = { savings, _ in judged.append(savings) }
+        let engine = ControlledTypingEngine()
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I'll send "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(selectedEngine: .llamaOpenSource, debounceMilliseconds: 1),
+            generationEngine: engine, completionLog: recorder
+        ))
+        defer { rig.coordinator.stop(); engine.finishAll() }
+        rig.coordinator.schedulePrediction()
+        await waitUntil { engine.requests.count == 1 }
+        type("y", in: rig)
+        publish("I'll send y", in: rig)
+        engine.finish("you the report")
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "ou the report" }
+        await waitUntil("The completion was never recorded") { !store.records.isEmpty }
+
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        for text in ["I'll send you", "I'll send you the report tomorrow morning."] {
+            recorder.observe(CotabbyTestFixtures.focusedInputSnapshot(precedingText: text))
+        }
+
+        let record = try XCTUnwrap(store.records.first)
+        XCTAssertEqual(record.inputs.typedText, "I'll send ")
+        XCTAssertEqual(record.outcome.displayedText?.hasPrefix("you the"), true)
+        XCTAssertEqual(record.outcome.tabbedSpans, [CompletionRecord.Span(start: 1, end: 3)])
+        XCTAssertEqual(judged, [TabKeystrokeSavings(tabPresses: 1, keptTabPresses: 1, keptCharacters: 2)])
     }
 
     func testLlamaTypingAheadOfFirstTokenCanCatchUpWithoutRestarting() async {

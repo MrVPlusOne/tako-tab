@@ -262,7 +262,9 @@ protocol SuggestionStatusIndicating: AnyObject {
 /// (`CompletionLogRecorder`).
 @MainActor
 protocol SuggestionCompletionLogging: AnyObject {
-    func record(_ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?)
+    /// `shown` is the session the result put on screen (nil when nothing was shown); it may start a
+    /// few typed letters past the request's caret.
+    func record(_ request: SuggestionRequest, result: SuggestionResult, shown: ActiveSuggestionSession?, hiddenReason: String?)
     func noteAccepted(_ text: String, from session: ActiveSuggestionSession)
     func noteHidden(_ reason: String)
     /// A refill of the latest suggestion's buffer: what it added (nil when it could not continue

@@ -72,8 +72,8 @@ struct CapturedInputEvent: Equatable {
     let characters: String
     let flags: CGEventFlags
     /// True when the system generated this key-down because the key is being held
-    /// (`kCGKeyboardEventAutorepeat`). Only the accept tap stamps it: double-tap recognition is the
-    /// one consumer that must tell a held Accept Word key apart from a second, separate press.
+    /// (`kCGKeyboardEventAutorepeat`). Double-tap recognition tells a held Accept Word key apart
+    /// from a second, separate press by it, and the keystroke counters count a held key once.
     let isAutorepeat: Bool
 
     init(

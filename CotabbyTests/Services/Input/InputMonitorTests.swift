@@ -81,6 +81,15 @@ final class InputMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: 36, characters: "\r"))?.characters, "")
     }
 
+    /// A held key's repeats are marked, so the keystroke counters can count the key once.
+    func test_observerMarksTheRepeatsOfAHeldKey() {
+        let monitor = makeMonitor()
+        _ = recordKinds(on: monitor, accepts: false)
+
+        XCTAssertEqual(monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: 51, isAutorepeat: true))?.isAutorepeat, true)
+        XCTAssertEqual(monitor.handleObserverKeyDown(InputMonitorKeyEvent(keyCode: 0, characters: "a"))?.isAutorepeat, false)
+    }
+
     func test_observerSkipsClassificationWhenEventsShouldNotBeProcessed() {
         let monitor = makeMonitor()
         monitor.shouldProcessEventsProvider = { false }

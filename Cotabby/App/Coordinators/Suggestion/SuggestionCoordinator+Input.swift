@@ -362,9 +362,10 @@ extension SuggestionCoordinator {
 
     /// Whether `event` is a key typing the text takes, for the keystrokes-saved counters: a
     /// character, Backspace or Delete (all text mutations), or Return. Shortcuts, navigation,
-    /// Escape and accept keys are not (an accept that inserts text counts itself).
+    /// Escape and accept keys are not (an accept that inserts text counts itself). A held key is
+    /// one press: the repeats it sends (holding Backspace to clear a line) are not counted.
     nonisolated static func isTypingKeystroke(_ event: CapturedInputEvent) -> Bool {
-        event.kind == .textMutation || event.kind == .returnKey
+        (event.kind == .textMutation || event.kind == .returnKey) && !event.isAutorepeat
     }
 
     /// Records what `event` will do to the field once the host publishes it (`TextInTransit`): a typed
