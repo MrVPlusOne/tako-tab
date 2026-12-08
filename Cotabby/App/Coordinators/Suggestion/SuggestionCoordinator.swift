@@ -177,6 +177,11 @@ final class SuggestionCoordinator: ObservableObject {
     /// A result whose text the field has not caught up with yet (`SuggestionPlacement.Fit.pending`),
     /// applied again when the host publishes.
     var parkedResult: (result: SuggestionResult, workID: UInt64)?
+    /// Whether the user has typed at the caret since it was placed; no request starts until they
+    /// have (see `CaretTypingGate`).
+    var caretTypingGate = CaretTypingGate()
+    /// The app of the last focus snapshot, so moving to another app counts as placing the caret.
+    var lastFocusedBundleIdentifier: String?
 
     /// One bounded next-word request can outlive consumption of its source word. It has its own
     /// work identity so accepting the word it follows does not cancel the answer being prepared for it.

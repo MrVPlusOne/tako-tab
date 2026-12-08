@@ -17,6 +17,10 @@ One focused field with no text after the caret, and:
   (a single-line field, a key another app's UI took). The event tap sees each key before the host
   processes it. Only Escape dismisses a suggestion, so Return leaves the ghost until the host
   publishes what it did; until then a Tab goes to the host and a letter does not type through.
+  With `CaretPlacing` the user may also click at the caret without typing: a suggestion already
+  shown stays, but nothing is asked for again until the next key (`CaretTypingGate`; a click that
+  moves the caret is a caret move, which is not modelled). The run starts right after the user
+  typed the initial field, with a request pending.
 - **The host:** it publishes its text to Accessibility later than the user sees it, version by
   version (`pend`), so the coordinator's snapshot can lag by several keys.
 - **The coordinator**, one main-actor callback per action:
@@ -64,7 +68,7 @@ selection, focus changes, screen context, the presentation delay, full acceptanc
 ## Switches
 
 Feature switches choose what a run includes: `Speculation`, `PredictAhead` (always on in the app), `AnchorCache`,
-`Backspaces`, `PlainReturns`, `SlideNondet` (the overlay's slide may fail and fall back), `SeamNondet` and
+`Backspaces`, `PlainReturns`, `CaretPlacing`, `SlideNondet` (the overlay's slide may fail and fall back), `SeamNondet` and
 `SlowHost` (the host may publish after the poll's ceiling). Design switches choose the
 restructured design: `UnitModule` (one text-unit module), `InstallRule` (one never-shrink rule),
 `SessionTail` (the session owns where its next words come from) and `ContentPlacement` (one rule

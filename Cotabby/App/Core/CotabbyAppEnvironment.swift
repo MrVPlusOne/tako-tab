@@ -90,9 +90,6 @@ final class CotabbyAppEnvironment {
             suppressionController: suppressionController
         )
         let calendarAccessibilityCaptureGuard = CalendarAccessibilityCaptureGuard()
-        inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard] point in
-            calendarAccessibilityCaptureGuard?.handlePointerDown(atAccessibilityPoint: point)
-        }
         inputMonitor.globalToggleKeyCodeProvider = { suggestionSettings.globalToggleKeyCode }
         inputMonitor.globalToggleKeyModifiersProvider = { suggestionSettings.globalToggleKeyModifiers }
         inputMonitor.onGlobalToggleHotkey = { [weak suggestionSettings] in
@@ -288,6 +285,11 @@ final class CotabbyAppEnvironment {
             ProcessInfo.processInfo.environment["COTABBY_ASSUME_COMPOSING_INPUT_SOURCE"] == "1"
         suggestionCoordinator.composingInputSourceProvider = { [weak keyboardInputSourceMonitor] in
             assumesComposingInputSource || (keyboardInputSourceMonitor?.isComposingIMEActive ?? false)
+        }
+        // A click may place the caret, so no suggestion starts there until the user types.
+        inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard, weak suggestionCoordinator] point in
+            calendarAccessibilityCaptureGuard?.handlePointerDown(atAccessibilityPoint: point)
+            suggestionCoordinator?.notePointerDown()
         }
 
         self.permissionManager = permissionManager

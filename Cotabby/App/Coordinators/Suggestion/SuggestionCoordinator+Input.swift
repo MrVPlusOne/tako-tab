@@ -40,6 +40,11 @@ extension SuggestionCoordinator {
     }
 
     func handleFocusSnapshotChange(_ snapshot: FocusSnapshot) {
+        // Another app in front places the caret, even back in the field the user typed in before.
+        if let bundleIdentifier = snapshot.bundleIdentifier, bundleIdentifier != lastFocusedBundleIdentifier {
+            if lastFocusedBundleIdentifier != nil { caretTypingGate.caretPlaced() }
+            lastFocusedBundleIdentifier = bundleIdentifier
+        }
         let awaitedReturn = textInTransit.awaitsReturn
         textInTransit.observe(livePrecedingText: snapshot.context?.precedingText)
         // The publish that shows what Return did is the field's own text, not a host still catching
@@ -114,6 +119,8 @@ extension SuggestionCoordinator {
                     && [candidate.context.precedingText, candidate.context.precedingText + candidate.typedText]
                         .contains(focusedContext.precedingText)
             } ?? false
+            // Another field places the caret, unless the writing itself continues there.
+            if !shouldRestartTypingPrediction { caretTypingGate.caretPlaced() }
             cancelPredictionWork()
             resetCachedGenerationContext()
             dropFieldScopedCaches()
@@ -132,7 +139,7 @@ extension SuggestionCoordinator {
             prewarmEngineForCurrentField(rawContext: focusedContext)
             // Preserve the existing typing-lookahead restart behavior without treating passive
             // focus as new typing (which could trigger automatic typo replacement in the host).
-            // Other new fields resume on input or fresh visual context, after all old work is gone.
+            // Other new fields wait for a key typed there (`CaretTypingGate`), after all old work is gone.
             if shouldRestartTypingPrediction {
                 schedulePrediction()
             }
@@ -214,6 +221,7 @@ extension SuggestionCoordinator {
     }
 
     func handleInputEvent(_ event: CapturedInputEvent) -> Bool {
+        caretTypingGate.note(event.kind)
         recordInputPresentationTiming(event)
         // Any input answers the status mark: the user has moved on from what it said.
         statusIndicator?.hide()
@@ -317,6 +325,13 @@ extension SuggestionCoordinator {
     /// (`acceptSuggestion` hands it to the host).
     var isReturnInTransit: Bool {
         textInTransit.awaitsReturn(livePrecedingText: focusModel.snapshot.context?.precedingText)
+    }
+
+    /// A click anywhere may place the caret: no request starts until the user types again. A
+    /// suggestion already on screen stays while the caret it was made for is where it was; if the
+    /// click moved it, the next focus read drops the suggestion and asks for nothing.
+    func notePointerDown() {
+        caretTypingGate.caretPlaced()
     }
 
     /// What every key leaves behind before it is handled: the text it puts in transit, the typing
@@ -472,10 +487,15 @@ extension SuggestionCoordinator {
     private func schedulePredictionForInputWithoutSession(_ event: CapturedInputEvent) {
         if event.kind == .returnKey {
             // A request in flight was built for the text before Return, which may have added a line
-            // or sent it; its answer must not show there. The field's next text asks again.
+            // or sent it; its answer must not show there. Return is typing, so the field's next
+            // text asks again, like after any key: a new line gets a suggestion, and an emptied
+            // (sent) field gets what an empty field gets. A Return that changed nothing (a single-line
+            // field, a key the screenshot toolbar took) asks for nothing.
             cancelPredictionWork()
             settleDeferredScreenContextChange()
             state = .idle
+            schedulePredictionAfterHostPublishDelay(requiresTextChange: true)
+            return
         }
 
         if event.shouldClearSuggestion {

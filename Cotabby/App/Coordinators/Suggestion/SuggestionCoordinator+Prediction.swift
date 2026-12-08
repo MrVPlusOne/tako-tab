@@ -15,6 +15,16 @@ extension SuggestionCoordinator {
     static let freshSnapshotReuseWindowMilliseconds = 30
 
     func schedulePrediction(consumedDelayMilliseconds: Int = 0) {
+        // Every path that asks for a suggestion comes here: keys, a changed field, fresh screen
+        // context, a settings change, an input method's commit. None starts one before the user has
+        // typed where the caret now is (`CaretTypingGate`).
+        guard caretTypingGate.allowsSuggestion else {
+            cancelPredictionWork()
+            if state == .debouncing || state == .generating { state = .idle }
+            logStage("awaiting-typing", workID: currentWorkID,
+                     message: "No key typed since the caret was placed; not asking for a suggestion.")
+            return
+        }
         if usePreparedContinuationIfPossible() { return }
         cancelPreparedContinuation()
         clearTypingPrediction()

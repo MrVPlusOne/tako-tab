@@ -74,8 +74,10 @@ CONSTANTS
     FixHoldBlocksPresent, \* no path shows a ghost during a marked-text hold (refills included)
     ContentPlacement,  \* one rule decides where a result fits, by its text and the keys still in
                        \* transit (SuggestionPlacement, TextInTransit); replaces the speculative bet
-    PlainReturns       \* the user may press Return outside a composition: it sends the text or
+    PlainReturns,      \* the user may press Return outside a composition: it sends the text or
                        \* does nothing, and does not dismiss the suggestion
+    CaretPlacing       \* the user may click at the caret without typing (CaretTypingGate): no
+                       \* request starts until the next key
 
 VARIABLES
     field,   \* the field's text before the caret as the user sees it
@@ -364,9 +366,12 @@ Init ==
          nothing |-> NoText,       \* the text whose last generation had nothing to show
          tit |-> [path |-> <<>>, queued |-> <<>>],  \* TextInTransit
          parked |-> [on |-> FALSE],  \* a result waiting for the host to publish its text
-         replay |-> FALSE          \* the publish poll replays a parked result
+         replay |-> FALSE,         \* the publish poll replays a parked result
+         typed |-> TRUE            \* CaretTypingGate: a key since the caret was placed (the run
+                                   \* starts right after the user typed InitField)
        ]
-    /\ hist = [tabs |-> 0, typed |-> 0, viol |-> "none", hostTabs |-> 0, notes |-> {}, last |-> "none"]
+    /\ hist = [tabs |-> 0, typed |-> 0, viol |-> "none", hostTabs |-> 0, notes |-> {}, last |-> "none",
+               places |-> 0]
 
 -----------------------------------------------------------------------------
 (* Coordinator procedures: operators from a coordinator record to a coordinator record.     *)
@@ -570,10 +575,15 @@ Invalidate(k) ==
     IN Retire(CancelWork(k1))
 
 \* schedulePrediction: replaces the debounced work (a new work id)
-Schedule(k) == [CancelWork(k) EXCEPT !.deb = TRUE, !.phase = "debouncing"]
+\* schedulePrediction: nothing is asked for before a key at the caret (CaretTypingGate).
+Schedule(k) == IF k.typed THEN [CancelWork(k) EXCEPT !.deb = TRUE, !.phase = "debouncing"]
+               ELSE [CancelWork(k) EXCEPT !.phase = IF k.phase \in {"debouncing", "generating"} THEN "idle" ELSE k.phase]
 
 \* schedulePredictionAfterHostPublishDelay: a new poll chain against the current text
-SchedulePoll(k, Ax) == [k EXCEPT !.poll = [on |-> TRUE, base |-> Ax]]
+SchedulePoll(k, Ax) == [k EXCEPT !.poll = [on |-> TRUE, base |-> Ax, change |-> FALSE]]
+\* schedulePredictionAfterHostPublishDelay(requiresTextChange: true): at the ceiling without a
+\* change of text, nothing is asked for (abandonAtCeiling).
+SchedulePollForChange(k, Ax) == [k EXCEPT !.poll = [on |-> TRUE, base |-> Ax, change |-> TRUE]]
 
 \* isAwaitingExtension
 IsAwaitingExtension(k, s) ==
@@ -815,12 +825,15 @@ Finish(k) ==
 -----------------------------------------------------------------------------
 (* User and host actions *)
 
+\* The coordinator with CaretTypingGate opened: every key the user presses (handleInputEvent).
+Opened == [c EXCEPT !.typed = TRUE]
+
 \* The user types one character; the event tap sees it before the host publishes it.
 \* handleInputEvent (+Input) for a plain text mutation.
 \* The coordinator's handling of a key whose characters are `ch` (handleInputEvent for a text
 \* mutation). An input method's keys reach it the same way: the event tap sees the key first.
 KeyEvent(ch) ==
-       LET k == [c EXCEPT !.armed = FALSE, !.queued = FALSE,  \* releasePostExhaustionAcceptanceWindow
+       LET k == [Opened EXCEPT !.armed = FALSE, !.queued = FALSE,  \* releasePostExhaustionAcceptanceWindow
                           !.tit = TitNote(c.tit, <<ch>>, ax)]  \* noteTextInTransit
            s == k.sess
            t2 == IF k.typ.on THEN TypAppend(k.typ, ch, ax) ELSE NoTyp
@@ -882,7 +895,7 @@ ImeKey(ch) ==
     /\ hist' = [hist EXCEPT !.typed = @ + 1, !.last = "compose"]
     /\ IF FixImeSpace /\ ~(c.sess.on /\ PredictedRemaining(c.sess) # <<>> /\ PredictedRemaining(c.sess)[1] = ch)
        THEN \* handleComposingKey: the spelling is not text; nothing is asked for it
-            LET k == [c EXCEPT !.tit = TitNote(c.tit, <<ch>>, ax)]
+            LET k == [Opened EXCEPT !.tit = TitNote(c.tit, <<ch>>, ax)]
             IN c' = IF k.sess.on THEN Invalidate(k)
                     ELSE [Retire(CancelWork(k)) EXCEPT !.phase = "idle"]
        ELSE KeyEvent(ch)
@@ -906,8 +919,8 @@ ImeEnter ==
                                /\ (~FixEnterCommit \/ (EnterFixNeedsHold /\ ~c.hold))
                             THEN "EnterCommitDroppedFollowedSuggestion" ELSE "none")
                  EXCEPT !.last = "commit"]
-    /\ LET k == IF FixEnterCommit /\ ~EnterFixNeedsHold THEN c      \* commits letters already noted
-               ELSE [c EXCEPT !.tit = TitUnknown(c.tit, ax)] IN
+    /\ LET k == IF FixEnterCommit /\ ~EnterFixNeedsHold THEN Opened      \* commits letters already noted
+               ELSE [Opened EXCEPT !.tit = TitUnknown(c.tit, ax)] IN
        c' = IF ~FixEnterCommit \/ (EnterFixNeedsHold /\ ~k.hold) THEN Dismiss(k)
             ELSE IF EnterFixNeedsHold THEN k                               \* the input method's key
             ELSE IF k.sess.on \/ k.dec.on \/ k.deb \/ k.poll.on THEN k   \* what follows the text stays
@@ -921,7 +934,7 @@ ImePick ==
     /\ UNCHANGED ax
     /\ hist' = [hist EXCEPT !.last = "commit"]
     /\ IF FixImeSpace
-       THEN c' = SchedulePoll(Invalidate([c EXCEPT !.armed = FALSE, !.queued = FALSE,
+       THEN c' = SchedulePoll(Invalidate([Opened EXCEPT !.armed = FALSE, !.queued = FALSE,
                                                !.tit = TitUnknown(c.tit, ax)]), ax)
        ELSE KeyEvent(" ")
 
@@ -930,20 +943,32 @@ ImePick ==
 \* unknown edit) and is left to the publish, which reconciles the session against the field. In
 \* the field it sends the text, which empties the field, or does nothing (a single-line field, or a
 \* key another app's UI took, as the screenshot toolbar does).
-\* With no session, the request in flight was built for the text before Return and is cancelled
-\* (schedulePredictionForInputWithoutSession); a session's own tail keeps going, and an earlier
+\* With no session, the request in flight was built for the text before Return and is cancelled,
+\* and a new one is asked for once the field's text changes (schedulePredictionForInputWithoutSession);
+\* a session's own tail keeps going, and an earlier
 \* key's publish poll is retired: the publish of Return's result reconciles the session.
 PlainReturn ==
     /\ PlainReturns
     /\ hist.typed < MaxTyped
     /\ ime.comp = <<>>
     /\ UNCHANGED ax
-    /\ LET k == [c EXCEPT !.armed = FALSE, !.queued = FALSE, !.tit = TitReturn(c.tit, ax)]
-       IN c' = IF k.sess.on THEN [k EXCEPT !.poll = NoPoll] ELSE [CancelWork(k) EXCEPT !.phase = "idle"]
+    /\ LET k == [Opened EXCEPT !.armed = FALSE, !.queued = FALSE, !.tit = TitReturn(c.tit, ax)]
+       IN c' = IF k.sess.on THEN [k EXCEPT !.poll = NoPoll]
+               ELSE SchedulePollForChange([CancelWork(k) EXCEPT !.phase = "idle"], ax)  \* asks again once the text changes
     /\ hist' = [hist EXCEPT !.typed = @ + 1, !.last = "return"]
     /\ \/ UNCHANGED <<field, pend, ime>>
        \/ field # <<>> /\ Edit(<<>>)
 
+
+\* The user clicks at the caret without typing (notePointerDown): the text and caret stay, a ghost
+\* already shown stays, and CaretTypingGate closes until the next key, so a request asked for
+\* afterwards (a used-up session, a field that changed under the ghost, a poll's ceiling) starts nothing.
+PlaceCaret ==
+    /\ CaretPlacing
+    /\ hist.places < 1
+    /\ c' = [c EXCEPT !.typed = FALSE]
+    /\ hist' = [hist EXCEPT !.places = @ + 1, !.last = "place"]
+    /\ UNCHANGED <<field, ax, pend, ime>>
 
 \* The user deletes the last character (a text mutation with no characters): the session
 \* cannot advance, so it is invalidated; no speculation (no character to speculate on).
@@ -955,7 +980,7 @@ Backspace ==
     /\ UNCHANGED ax
     /\ ime.comp = <<>>
     /\ hist' = [hist EXCEPT !.typed = @ + 1, !.last = "delete"]
-    /\ LET k == [c EXCEPT !.armed = FALSE, !.queued = FALSE, !.tit = TitDelete(c.tit, ax)]
+    /\ LET k == [Opened EXCEPT !.armed = FALSE, !.queued = FALSE, !.tit = TitDelete(c.tit, ax)]
        IN c' = SchedulePoll(IF k.sess.on THEN Invalidate(k) ELSE Retire(CancelWork(k)), ax)
 
 \* Tab. The accept tap routes it to the coordinator only while a ghost shows or the window
@@ -966,15 +991,15 @@ Tab ==
     /\ UNCHANGED ax
     /\ IF ReturnInTransit(c, ax)
        THEN \* acceptSuggestion hands it to the host: it is meant for what Return left
-            /\ c' = PassThrough(c)
+            /\ c' = PassThrough(Opened)
             /\ UNCHANGED <<field, pend, ime>>
             /\ hist' = [hist EXCEPT !.tabs = @ + 1, !.hostTabs = @ + 1, !.last = "tab"]
        ELSE IF ~c.ov.vis /\ ~c.armed
-       THEN /\ c' = IF c.sess.on THEN Invalidate(c) ELSE c
+       THEN /\ c' = IF c.sess.on THEN Invalidate(Opened) ELSE Opened
             /\ UNCHANGED <<field, pend, ime>>
             /\ hist' = [hist EXCEPT !.tabs = @ + 1, !.hostTabs = @ + 1, !.last = "tab",
                                     !.notes = @ \cup (IF c.sess.on THEN {"HostTabWithHiddenSession"} ELSE {})]
-       ELSE LET r == AcceptWord(c, ax)
+       ELSE LET r == AcceptWord(Opened, ax)
             IN /\ Len(field) + Len(r.ins) <= MaxAbs
                /\ c' = r.k
                /\ IF r.ins = <<>> THEN UNCHANGED <<field, pend, ime>> ELSE Edit(field \o r.ins)
@@ -1045,7 +1070,10 @@ PollTick ==
            k == IF published THEN [c EXCEPT !.poll = NoPoll]
                 ELSE GiveUpOnTransit([c EXCEPT !.poll = NoPoll])   \* the ceiling gives up on it
            t == k.typ
-       IN IF t.on /\ t.typed # <<>> /\ TypAccepts(t, ax)
+       IN IF ~published /\ c.poll.change
+          THEN \* abandonAtCeiling: the text never changed, so nothing is asked for
+               c' = [c EXCEPT !.poll = NoPoll, !.armed = FALSE, !.queued = FALSE]
+          ELSE IF t.on /\ t.typed # <<>> /\ TypAccepts(t, ax)
           THEN \* keepTypingPredictionAfterHostPublish: replay the latest partial at the new caret
                c' = IF ~t.final /\ t.lout # <<>>
                     THEN [k EXCEPT !.pq = [on |-> TRUE, out |-> t.lout, genOK |-> FALSE, spec |-> FALSE],
@@ -1376,6 +1404,7 @@ Next ==
     \/ ImeEnter
     \/ ImePick
     \/ PlainReturn
+    \/ PlaceCaret
     \/ Backspace
     \/ Tab
     \/ Publish

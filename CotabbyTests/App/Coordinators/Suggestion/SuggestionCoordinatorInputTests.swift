@@ -243,6 +243,23 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.coordinator.state, .idle)
     }
 
+    /// Return is typing: once the field shows a new line it asks for a suggestion there, even with
+    /// none on screen before; a Return that changed nothing asks for nothing.
+    func test_returnAsksForASuggestionOnceTheFieldShowsANewLine() async {
+        let rig = retained(makeCoordinatorRig())
+        _ = rig.coordinator.handleInputEvent(returnKey)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello\n"))
+        await waitUntil("a new line after Return never asked for a suggestion") {
+            rig.coordinator.state == .debouncing || !rig.engine.requests.isEmpty
+        }
+
+        let unchanged = retained(makeCoordinatorRig())
+        _ = unchanged.coordinator.handleInputEvent(returnKey)
+        try? await Task.sleep(nanoseconds: UInt64(HostPublishPollSchedule.waitCeilingMilliseconds + 150) * 1_000_000)
+        XCTAssertNotEqual(unchanged.coordinator.state, .debouncing)
+        XCTAssertTrue(unchanged.engine.requests.isEmpty, "a Return that changed nothing asked for a suggestion")
+    }
+
     private var returnKey: CapturedInputEvent {
         CotabbyTestFixtures.inputEvent(kind: .returnKey, keyCode: 36)
     }
@@ -348,6 +365,52 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
             !rig.engine.prewarmedRequests.isEmpty
         }
         XCTAssertEqual(rig.engine.prewarmedRequests.first?.generation, 0)
+    }
+
+    // MARK: - Suggesting only after typing
+
+    /// Clicking into existing text moves the caret: the ghost made for the old caret goes, and
+    /// nothing is asked for at the new one until the user types there.
+    func test_clickIntoExistingTextStartsNoSuggestionUntilTyping() async {
+        let rig = retained(makeCoordinatorRig())
+        startVisibleSession(in: rig)
+
+        rig.coordinator.notePointerDown()
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "He", trailingText: "llo"))
+
+        XCTAssertNil(rig.interactionState.activeSession)
+        XCTAssertNotEqual(rig.coordinator.state, .debouncing)
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertTrue(rig.engine.requests.isEmpty, "the click alone asked for a suggestion")
+
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "y"))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hey", trailingText: "llo"))
+        await waitUntil("typing at the new caret never asked for a suggestion") {
+            rig.coordinator.state == .debouncing || !rig.engine.requests.isEmpty
+        }
+    }
+
+    /// Focusing another field (or app) asks for nothing, even when its screen text arrives.
+    func test_focusingAFieldStartsNoSuggestion() async {
+        let rig = retained(makeCoordinatorRig())
+        _ = rig.interactionState.materializeContext(from: rig.focusProvider.snapshot.context!)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(processIdentifier: 456, precedingText: "Draft"))
+
+        rig.coordinator.schedulePrediction()
+
+        XCTAssertNotEqual(rig.coordinator.state, .debouncing)
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertTrue(rig.engine.requests.isEmpty)
+    }
+
+    func test_anArrowKeyPlacesTheCaret() {
+        let rig = retained(makeCoordinatorRig())
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .navigation, keyCode: 123))
+
+        rig.coordinator.schedulePrediction()
+
+        XCTAssertNotEqual(rig.coordinator.state, .debouncing)
+        XCTAssertFalse(rig.coordinator.caretTypingGate.allowsSuggestion)
     }
 
     // MARK: - Keystroke-time speculation
