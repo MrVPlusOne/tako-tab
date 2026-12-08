@@ -180,13 +180,14 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
         XCTAssertFalse(rig.coordinator.overlayState.isVisible)
     }
 
-    func test_returnThatChangesNothingKeepsTheSuggestion() async {
+    func test_returnThatChangesNothingKeepsTheSuggestion() {
         let rig = retained(makeCoordinatorRig())
         startVisibleSession(in: rig)
 
         _ = rig.coordinator.handleInputEvent(returnKey)
-        // Past the host's publish ceiling, the unchanged field is Return's answer.
-        try? await Task.sleep(nanoseconds: UInt64(HostPublishPollSchedule.waitCeilingMilliseconds + 150) * 1_000_000)
+        // The host's publish ceiling passes with the field unchanged (what its timer runs): the
+        // unchanged field is Return's answer.
+        rig.coordinator.giveUpOnTextInTransit()
 
         XCTAssertNotNil(rig.interactionState.activeSession)
         XCTAssertTrue(rig.coordinator.overlayState.isVisible)
@@ -243,21 +244,30 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.coordinator.state, .idle)
     }
 
-    /// Return is typing: once the field shows a new line it asks for a suggestion there, even with
-    /// none on screen before; a Return that changed nothing asks for nothing.
-    func test_returnAsksForASuggestionOnceTheFieldShowsANewLine() async {
+    /// Return is typing: with no suggestion on screen it waits for the field to change, and asks
+    /// once it shows a new line; a Return that changed nothing asks for nothing (the poll it starts
+    /// needs a text change, `HostPublishBaseline(requiresTextChange:)`, whose steps are checked
+    /// here without waiting for its timers).
+    func test_returnAsksForASuggestionOnceTheFieldShowsANewLine() {
         let rig = retained(makeCoordinatorRig())
+        rig.coordinator.schedulePrediction()
         _ = rig.coordinator.handleInputEvent(returnKey)
-        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello\n"))
-        await waitUntil("a new line after Return never asked for a suggestion") {
-            rig.coordinator.state == .debouncing || !rig.engine.requests.isEmpty
-        }
+        XCTAssertEqual(rig.coordinator.state, .idle, "the request built before Return is cancelled")
+        XCTAssertTrue(rig.coordinator.caretTypingGate.allowsSuggestion, "Return is typing")
+        XCTAssertTrue(rig.coordinator.isReturnInTransit)
 
-        let unchanged = retained(makeCoordinatorRig())
-        _ = unchanged.coordinator.handleInputEvent(returnKey)
-        try? await Task.sleep(nanoseconds: UInt64(HostPublishPollSchedule.waitCeilingMilliseconds + 150) * 1_000_000)
-        XCTAssertNotEqual(unchanged.coordinator.state, .debouncing)
-        XCTAssertTrue(unchanged.engine.requests.isEmpty, "a Return that changed nothing asked for a suggestion")
+        let before = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello")
+        let baseline = HostPublishBaseline(snapshot: before, requiresTextChange: true)
+        XCTAssertEqual(
+            baseline.nextStep(after: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello\n"),
+                              awaitingPreparedTarget: false, elapsedMilliseconds: 6),
+            .published
+        )
+        XCTAssertEqual(
+            baseline.nextStep(after: before, awaitingPreparedTarget: false,
+                              elapsedMilliseconds: HostPublishPollSchedule.waitCeilingMilliseconds),
+            .abandonAtCeiling
+        )
     }
 
     private var returnKey: CapturedInputEvent {
@@ -371,7 +381,7 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
 
     /// Clicking into existing text moves the caret: the ghost made for the old caret goes, and
     /// nothing is asked for at the new one until the user types there.
-    func test_clickIntoExistingTextStartsNoSuggestionUntilTyping() async {
+    func test_clickIntoExistingTextStartsNoSuggestionUntilTyping() {
         let rig = retained(makeCoordinatorRig())
         startVisibleSession(in: rig)
 
@@ -379,19 +389,19 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
         rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "He", trailingText: "llo"))
 
         XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertNotEqual(rig.coordinator.state, .debouncing)
-        try? await Task.sleep(nanoseconds: 150_000_000)
-        XCTAssertTrue(rig.engine.requests.isEmpty, "the click alone asked for a suggestion")
+        XCTAssertNotEqual(rig.coordinator.state, .debouncing, "the dropped ghost asked again at the new caret")
+        // Any later trigger (fresh screen text, a changed field) asks through `schedulePrediction`.
+        rig.coordinator.schedulePrediction()
+        XCTAssertNotEqual(rig.coordinator.state, .debouncing, "a request started before any key")
 
         _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "y"))
-        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hey", trailingText: "llo"))
-        await waitUntil("typing at the new caret never asked for a suggestion") {
-            rig.coordinator.state == .debouncing || !rig.engine.requests.isEmpty
-        }
+        XCTAssertTrue(rig.coordinator.caretTypingGate.allowsSuggestion)
+        rig.coordinator.schedulePrediction()
+        XCTAssertEqual(rig.coordinator.state, .debouncing, "typing at the new caret asks for a suggestion")
     }
 
     /// Focusing another field (or app) asks for nothing, even when its screen text arrives.
-    func test_focusingAFieldStartsNoSuggestion() async {
+    func test_focusingAFieldStartsNoSuggestion() {
         let rig = retained(makeCoordinatorRig())
         _ = rig.interactionState.materializeContext(from: rig.focusProvider.snapshot.context!)
         rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(processIdentifier: 456, precedingText: "Draft"))
@@ -399,8 +409,7 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
         rig.coordinator.schedulePrediction()
 
         XCTAssertNotEqual(rig.coordinator.state, .debouncing)
-        try? await Task.sleep(nanoseconds: 150_000_000)
-        XCTAssertTrue(rig.engine.requests.isEmpty)
+        XCTAssertFalse(rig.coordinator.caretTypingGate.allowsSuggestion)
     }
 
     func test_anArrowKeyPlacesTheCaret() {
