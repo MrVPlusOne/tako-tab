@@ -25,4 +25,12 @@ final class LlamaPromptReuseTests: XCTestCase {
         // More than eight tokens past the checkpoint: only the exact cached end can be kept.
         XCTAssertEqual(LlamaRuntimeCore.reusableTokenCount(commonTokenPrefix: 100, newPromptTokenCount: 120, checkpoint: 80), 100)
     }
+
+    /// An infill ends at the first line break after some text; a leading one is not an end.
+    func test_anInfillEndsAtTheFirstLineBreakAfterText() {
+        XCTAssertEqual(LlamaRuntimeCore.textBeforeLineEnd(" FIM\n</user"), " FIM")
+        XCTAssertNil(LlamaRuntimeCore.textBeforeLineEnd("\n FIM"))
+        XCTAssertEqual(LlamaRuntimeCore.textBeforeLineEnd("\n FIM\nmore"), "\n FIM")
+        XCTAssertNil(LlamaRuntimeCore.textBeforeLineEnd(" FIM mode"))
+    }
 }

@@ -334,11 +334,13 @@ final class LlamaSuggestionEngine {
             minP: request.minP,
             repetitionPenalty: request.repetitionPenalty,
             seed: request.randomSeed,
-            singleLine: !request.isMultiLineEnabled,
+            // An infill may end at a line break, so it is not masked; the decode stops there instead.
+            singleLine: !request.isMultiLineEnabled && !FillInTheMiddlePrompt.isFillInTheMiddle(request.prompt),
             forceWordContinuation: MidWordContinuationPolicy.shouldForceContinuation(
                 precedingText: request.context.precedingText,
                 trailingText: request.context.trailingText
             ),
+            endsAtLineBreak: !request.isMultiLineEnabled && FillInTheMiddlePrompt.isFillInTheMiddle(request.prompt),
             confidenceFloor: resolvedConfidenceFloor(),
             // The completion log needs each generation's token trace; the per-token probabilities
             // it reads cost two vocabulary passes per token, so only while debug recording is on.

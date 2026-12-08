@@ -56,6 +56,18 @@ final class FillInTheMiddlePromptTests: XCTestCase {
         XCTAssertFalse(FillInTheMiddlePrompt.isFillInTheMiddle("Human: hi"))
     }
 
+    /// An infill that writes past its gap into the text after the caret is cut where it begins.
+    func testOutputIsCutWhereItRunsIntoTheTextAfterTheCaret() {
+        let after = " mode. Now it's time to try it out."
+        XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeSuffix(" FIM mode. Now it's", trailingText: after), " FIM")
+        XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeSuffix(" FIM prompt. I'm", trailingText: after), " FIM prompt. I'm")
+        // Only a whole-word match counts, and output that is nothing but the suffix is left to the
+        // trailing-duplication check.
+        XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeSuffix(" FIMmode. Now", trailingText: after), " FIMmode. Now")
+        XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeSuffix(" mode. Now", trailingText: after), " mode. Now")
+        XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeSuffix(" FIM\nmore", trailingText: "\n[x]"), " FIM\nmore")
+    }
+
     func testTaskDescribesTheDocument() {
         let task = FillInTheMiddlePrompt.task(surface: "Format: chat; App: Slack.", languageInstruction: nil, notes: nil,
                                               hasPastWriting: false)

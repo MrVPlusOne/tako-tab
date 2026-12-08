@@ -461,6 +461,12 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             generatedText = buffer.text
             tokensGenerated += 1
             sumLogprob += Double(result.logprob)
+            if options.endsAtLineBreak, let line = Self.textBeforeLineEnd(generatedText) {
+                generatedText = line
+                onPartialRawText?(line, tokens)
+                stopReason = "line_end"
+                break
+            }
             // Cumulative text, not the delta: consumers render whole partials, and cumulative
             // semantics make late or reordered deliveries harmless downstream.
             if let partial { onPartialRawText?(partial, tokens) }
@@ -502,6 +508,15 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     }
 
     /// Why a sampled token ends generation before it is used, or nil to keep it.
+    /// The text before the first line break that follows some text, or nil when there is none: an
+    /// infill gap ends there. A line break before any text (Qwen3.5 opens most infills with one) is
+    /// not an end; the normalizer drops it.
+    static func textBeforeLineEnd(_ text: String) -> String? {
+        guard let start = text.firstIndex(where: { !$0.isWhitespace }),
+              let lineEnd = text[start...].firstIndex(where: \.isNewline) else { return nil }
+        return String(text[..<lineEnd])
+    }
+
     private static func endingReason(of result: SampleResult, options: LlamaGenerationOptions) -> String? {
         if result.was_cancelled {
             return "engine_cancelled"

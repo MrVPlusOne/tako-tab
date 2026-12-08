@@ -181,6 +181,27 @@ nonisolated enum FillInTheMiddlePrompt {
         return pieces
     }
 
+    /// `output` cut before the point where it starts repeating the text after the caret: a word
+    /// start, after some output, from which the output matches that text's line through at least
+    /// its first word and the character after it (4 characters at least). An infill model that
+    /// writes past its gap re-creates the suffix there ("FIM mode. Now" for the gap in
+    /// "the | mode. Now"); unchanged when it does not.
+    static func trimmedBeforeSuffix(_ output: String, trailingText: String) -> String {
+        let line = Array(trailingText.drop(while: \.isWhitespace).prefix(while: { !$0.isNewline }))
+        let firstWord = line.prefix(while: { !$0.isWhitespace }).count
+        let needed = min(line.count, max(4, firstWord + 1))
+        guard firstWord >= 2, needed >= 4 else { return output }
+        let characters = Array(output)
+        for start in characters.indices where start > 0 && characters[start - 1].isWhitespace {
+            guard characters[..<start].contains(where: { !$0.isWhitespace }) else { continue }
+            let common = zip(characters[start...], line).prefix { $0 == $1 }.count
+            if common >= needed {
+                return String(String(characters[..<start]).reversed().drop(while: \.isWhitespace).reversed())
+            }
+        }
+        return output
+    }
+
     /// `text` without any of the marks' characters (the whole noncharacter block U+FDD0 to U+FDEF),
     /// so nothing typed or read from the screen can pose as a mark.
     static func sanitized(_ text: String) -> String {

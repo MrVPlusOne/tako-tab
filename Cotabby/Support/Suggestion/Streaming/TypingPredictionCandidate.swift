@@ -108,6 +108,8 @@ nonisolated struct TypingPredictionCandidate {
         rebased.reachedTokenLimit = result.reachedTokenLimit
         rebased.continuation = result.continuation
         rebased.firstWordLatency = result.firstWordLatency
+        // The completion log's token probabilities and timings come from the trace.
+        rebased.trace = result.trace
         return rebased
     }
 }

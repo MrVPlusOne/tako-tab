@@ -198,6 +198,11 @@ struct LlamaGenerationOptions: Equatable, Sendable {
     var singleLine: Bool = false
     /// Constrains the first generated token to continue the current word (mid-word carets only).
     var forceWordContinuation: Bool = false
+    /// Fill-in-the-middle (`FillInTheMiddlePrompt`): line breaks are not masked, and decoding ends
+    /// at the first one after some text. An infill model ends a gap that runs to the end of a line
+    /// with a line break (the suffix starts on the next line); masked, it was forced to write on
+    /// past the gap.
+    var endsAtLineBreak: Bool = false
 
     /// Average per-token log-probability below which a completion is suppressed as low-confidence.
     /// Defaults to -infinity, which disables suppression entirely.

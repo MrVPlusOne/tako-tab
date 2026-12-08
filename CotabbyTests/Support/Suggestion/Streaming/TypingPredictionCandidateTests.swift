@@ -17,6 +17,17 @@ final class TypingPredictionCandidateTests: XCTestCase {
         XCTAssertEqual(rebased?.generation, 3)
     }
 
+    /// The completion log shows a rebased prediction's token probabilities from its trace.
+    func testRebasedResultKeepsItsTrace() {
+        let source = snapshot("I'll send ")
+        var candidate = candidate(source)
+        var prediction = result("you the report")
+        prediction.trace = GenerationTrace(tokens: [.init(text: "you", probability: 0.9)], stopReason: "eos")
+        XCTAssertTrue(candidate.receive(prediction, final: false))
+        XCTAssertTrue(candidate.append("you ", in: source, at: 1))
+        XCTAssertEqual(candidate.rebased(prediction, in: snapshot("I'll send you "), generation: 2)?.trace, prediction.trace)
+    }
+
     func testUncoveredTypingHasOneBoundedGracePeriod() {
         let source = snapshot("I'll send ")
         var candidate = candidate(source)

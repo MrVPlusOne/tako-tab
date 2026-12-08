@@ -127,6 +127,12 @@ enum SuggestionTextNormalizer {
             }
         }
 
+        // An infill that runs past its gap into the text after the caret is cut where that text
+        // begins, so the suggestion fills only the gap.
+        if FillInTheMiddlePrompt.isFillInTheMiddle(request.prompt) {
+            normalized = FillInTheMiddlePrompt.trimmedBeforeSuffix(normalized, trailingText: request.context.trailingText)
+        }
+
         // If the model starts by repeating text that already exists after the caret, we treat the
         // suggestion as unusable. Showing only the remainder often produces confusing mid-word
         // ghosts, so the coordinator should regenerate instead.
