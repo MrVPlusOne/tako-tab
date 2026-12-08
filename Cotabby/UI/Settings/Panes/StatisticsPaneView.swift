@@ -13,12 +13,26 @@ import SwiftUI
 /// Tab press, judged after the fact against the text they kept (`TabKeystrokeSavings`). The share
 /// of Tab presses kept is shown second, with its definition, because it counts a Tab that finishes
 /// a word the same as one that inserts a long word.
+///
+/// The page shows every model's use together by default; the model menu narrows every section to
+/// one model's own counters (`Counters.byModel`), to compare models in real use.
 struct StatisticsPaneView: View {
     @ObservedObject var qualityMetricsStore: SuggestionQualityMetricsStore
     /// "Today", injectable so offscreen renders and tests show a fixed month.
-    var today: Date = Date()
+    var today: Date
+    /// The model whose counters the page shows; nil for all models together.
+    @State private var model: String?
 
-    private var counters: SuggestionQualityMetricsStore.Counters { qualityMetricsStore.counters }
+    /// `model` preselects one model's counters (offscreen renders).
+    init(qualityMetricsStore: SuggestionQualityMetricsStore, today: Date = Date(), model: String? = nil) {
+        self.qualityMetricsStore = qualityMetricsStore
+        self.today = today
+        _model = State(initialValue: model)
+    }
+
+    private var counters: SuggestionQualityMetricsStore.Counters {
+        model.flatMap { qualityMetricsStore.counters.byModel[$0] } ?? qualityMetricsStore.counters
+    }
 
     var body: some View {
         SettingsPaneScaffold {
@@ -53,6 +67,11 @@ struct StatisticsPaneView: View {
             }
             .padding(.vertical, 4)
             .settingsItem(.suggestionQualityStats)
+            if model != nil {
+                Text("Counted from the model's first use after Dec 8, 2026; earlier typing counts only under All Models.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Text("Keystrokes saved are the characters Tab inserted that you kept, spaces and punctuation included, "
                 + "minus one keystroke for each Tab press, out of what typing everything yourself would have taken. "
                 + "Each suggestion is judged once you have written past it, so text deleted right after its Tab "
@@ -64,12 +83,32 @@ struct StatisticsPaneView: View {
             HStack {
                 Text(sinceLabel)
                 Spacer()
-                if counters != SuggestionQualityMetricsStore.Counters() {
+                modelPicker
+                if model == nil, counters != SuggestionQualityMetricsStore.Counters() {
                     Button("Reset") { qualityMetricsStore.reset() }
                         .buttonStyle(.borderless)
                         .controlSize(.small)
                 }
             }
+        }
+    }
+
+    /// All models, then each model that has counters, the most typed with first.
+    @ViewBuilder
+    private var modelPicker: some View {
+        let models = qualityMetricsStore.counters.byModel
+            .sorted { $0.value.total.keystrokesPressed > $1.value.total.keystrokesPressed }
+            .map(\.key)
+        if !models.isEmpty {
+            Picker("Model", selection: $model) {
+                Text("All Models").tag(String?.none)
+                ForEach(models, id: \.self) { name in
+                    Text(RuntimeModelCatalog.displayName(for: name)).tag(String?.some(name))
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .controlSize(.small)
         }
     }
 

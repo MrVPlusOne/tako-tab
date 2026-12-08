@@ -44,8 +44,8 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         XCTAssertNil(store.counters.total.savedShare)
         XCTAssertNil(store.counters.total.tabKeptRate)
         for _ in 0..<80 { store.recordKeystroke(in: nil) }
-        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 3, keptTabPresses: 2, keptCharacters: 23), in: nil)
-        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 0, keptTabPresses: 0, keptCharacters: 0), in: nil)
+        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 3, keptTabPresses: 2, keptCharacters: 23), in: nil, model: nil)
+        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 0, keptTabPresses: 0, keptCharacters: 0), in: nil, model: nil)
 
         XCTAssertEqual(store.counters.total.keystrokesSaved, 20)
         XCTAssertEqual(try XCTUnwrap(store.counters.total.savedShare), 20.0 / 100.0, accuracy: 0.0001)
@@ -141,7 +141,7 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         let yesterday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: today))
         for _ in 0..<10 { store.recordKeystroke(in: mail, at: yesterday) }
         for _ in 0..<5 { store.recordKeystroke(in: notes, at: today) }
-        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 2, keptTabPresses: 1, keptCharacters: 9), in: mail, at: today)
+        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 2, keptTabPresses: 1, keptCharacters: 9), in: mail, model: nil, at: today)
 
         let counters = store.counters
         XCTAssertEqual(counters.total.keystrokesPressed, 15)
@@ -150,6 +150,44 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         XCTAssertEqual(counters.tally(lastDays: 1, endingOn: today).keystrokesPressed, 5)
         XCTAssertEqual(counters.tally(lastDays: 2, endingOn: today).keystrokesPressed, 15)
         XCTAssertEqual(counters.byDay.count, 2)
+    }
+
+    /// Every event also counts for a model: the one in use when it happened, except a judged Tab,
+    /// which counts for the model that made its suggestion. The overall counters hold everything,
+    /// and the model counters survive a save.
+    func testEventsCountForTheirModelToo() throws {
+        let defaults = IsolatedUserDefaults.make()
+        var model: String? = "granite.gguf"
+        let store = SuggestionQualityMetricsStore(userDefaults: defaults, currentModel: { model })
+        let mail = UsageApp(bundleIdentifier: "com.apple.mail", name: "Mail")
+        for _ in 0..<10 { store.recordKeystroke(in: mail) }
+        store.recordGenerated()
+        store.recordShown()
+        model = "qwen.gguf"
+        for _ in 0..<4 { store.recordKeystroke(in: mail) }
+        store.recordSuppressed(reason: "lowConfidence")
+        // Judged after the switch, for the suggestion Granite made.
+        store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 2, keptTabPresses: 2, keptCharacters: 12), in: mail, model: "granite.gguf")
+        model = nil
+        for _ in 0..<20 { store.recordKeystroke(in: mail) }
+
+        let counters = store.counters
+        XCTAssertEqual(counters.total.keystrokesPressed, 34)
+        XCTAssertEqual(counters.total.keystrokesSaved, 10)
+        let granite = try XCTUnwrap(counters.byModel["granite.gguf"])
+        XCTAssertEqual(granite.total.keystrokesPressed, 10)
+        XCTAssertEqual(granite.total.keystrokesSaved, 10)
+        XCTAssertEqual(granite.byApp["com.apple.mail"]?.tally.tabPressesJudged, 2)
+        XCTAssertEqual([granite.generated, granite.shown], [1, 1])
+        XCTAssertNotNil(granite.firstRecordedAt)
+        let qwen = try XCTUnwrap(counters.byModel["qwen.gguf"])
+        XCTAssertEqual(qwen.total.keystrokesPressed, 4)
+        XCTAssertEqual(qwen.total.tabPressesJudged, 0)
+        XCTAssertEqual(qwen.suppressedByReason, ["lowConfidence": 1])
+        XCTAssertEqual(counters.byModel.count, 2)
+
+        store.recordGenerated()
+        XCTAssertEqual(SuggestionQualityMetricsStore(userDefaults: defaults).counters.byModel, store.counters.byModel)
     }
 
     /// Insights speak only with enough data behind them: the app typed in most, the app where Tab

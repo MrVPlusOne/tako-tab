@@ -156,9 +156,16 @@ final class CotabbyAppEnvironment {
         )
         let huggingFaceSearchService = HuggingFaceSearchService()
         let performanceMetricsStore = PerformanceMetricsStore()
+        // The model making suggestions, which the statistics and the completion log are kept by:
+        // the selected GGUF on the Open Source engine, the endpoint's model name on the endpoint.
+        let modelInUse = { [weak runtimeModel, weak suggestionSettings] () -> String? in
+            guard suggestionSettings?.selectedEngine == .openAICompatible else { return runtimeModel?.selectedModelFilename }
+            let name = suggestionSettings?.openAICompatibleModelName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return name.isEmpty ? nil : name
+        }
         // Always-on quality counters (generated / shown / suppressed-by-reason / accepted).
         // Counters only, no content, so unlike latency tracking there is no opt-in gate.
-        let qualityMetricsStore = SuggestionQualityMetricsStore()
+        let qualityMetricsStore = SuggestionQualityMetricsStore(currentModel: modelInUse)
         // Live CPU/RAM graph backing for the Performance pane. Holds no state until the pane asks it
         // to start sampling, so constructing it eagerly here costs nothing.
         let systemMetricsStore = SystemMetricsStore()
@@ -248,12 +255,12 @@ final class CotabbyAppEnvironment {
         let completionLogRecorder = CompletionLogRecorder(
             store: CompletionLogStore(directory: CompletionLogStore.defaultDirectory()),
             focusPublisher: focusModel.snapshotPublisher,
-            modelName: { [weak runtimeModel] in runtimeModel?.selectedModelFilename }
+            modelName: modelInUse
         )
         // Tab presses are judged after the fact, against the text the user kept, so text deleted
         // right after its Tab saves no keystrokes in the quality counters.
-        completionLogRecorder.onTabsJudged = { [weak qualityMetricsStore] savings, app in
-            qualityMetricsStore?.recordJudgedTabs(savings, in: app)
+        completionLogRecorder.onTabsJudged = { [weak qualityMetricsStore] savings, app, model in
+            qualityMetricsStore?.recordJudgedTabs(savings, in: app, model: model)
         }
         let suggestionCoordinator = SuggestionCoordinator(
             permissionManager: permissionManager,

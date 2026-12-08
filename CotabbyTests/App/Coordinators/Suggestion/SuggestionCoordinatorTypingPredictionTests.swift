@@ -41,7 +41,7 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         let store = CompletionLogStore(directory: directory)
         let recorder = CompletionLogRecorder(store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: defaults)
         var judged: [TabKeystrokeSavings] = []
-        recorder.onTabsJudged = { savings, _ in judged.append(savings) }
+        recorder.onTabsJudged = { savings, _, _ in judged.append(savings) }
         let engine = ControlledTypingEngine()
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I'll send "),

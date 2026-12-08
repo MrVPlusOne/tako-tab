@@ -43,6 +43,8 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     private struct Pending {
         let recordID: String?
         let app: UsageApp
+        /// The model that made the suggestion, whose statistics its Tab presses count for.
+        let model: String?
         let precedingText: String
         let anchor: String
         let lead: String
@@ -56,8 +58,8 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
 
     /// Called with what a suggestion's Tab presses saved, once the text the user kept after it is
     /// known (`SuggestionQualityMetricsStore.recordJudgedTabs`). Suggestions without a Tab press
-    /// are not reported.
-    var onTabsJudged: ((TabKeystrokeSavings, UsageApp) -> Void)?
+    /// are not reported. The last argument is the model that made the suggestion.
+    var onTabsJudged: ((TabKeystrokeSavings, UsageApp, String?) -> Void)?
 
     init(
         store: CompletionLogStore,
@@ -94,7 +96,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         let lead = anchor.hasPrefix(context.precedingText) ? String(anchor.dropFirst(context.precedingText.count)) : ""
         pending[fieldKey, default: []].append(Pending(
             recordID: id, app: UsageApp(bundleIdentifier: context.bundleIdentifier, name: context.applicationName),
-            precedingText: context.precedingText, anchor: lead.isEmpty ? context.precedingText : anchor, lead: lead,
+            model: modelName(), precedingText: context.precedingText, anchor: lead.isEmpty ? context.precedingText : anchor, lead: lead,
             createdAt: now, displayed: lead + (shownText ?? "")
         ))
         if let shown { noteDisplayed(shown) }
@@ -198,7 +200,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         let key = Self.fieldKey(context.elementIdentifier, context.focusChangeSequence)
         pending[key, default: []].append(Pending(
             recordID: nil, app: UsageApp(bundleIdentifier: context.bundleIdentifier, name: context.applicationName),
-            precedingText: context.precedingText, anchor: context.precedingText, lead: "", createdAt: clock(),
+            model: modelName(), precedingText: context.precedingText, anchor: context.precedingText, lead: "", createdAt: clock(),
             displayed: String(session.fullText.prefix(session.consumedCharacterCount)) + session.remainingText
         ))
         return (key, pending[key, default: []].count - 1)
@@ -291,7 +293,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     private func finish(_ entry: Pending, kept: String, recordsKeptText: Bool = true) {
         if recordsKeptText, let recordID = entry.recordID { store.update(recordID) { $0.outcome.typedNext = kept } }
         guard !entry.tabbed.isEmpty else { return }
-        onTabsJudged?(TabKeystrokeSavings(displayed: entry.displayed, tabbed: entry.tabbed, kept: kept), entry.app)
+        onTabsJudged?(TabKeystrokeSavings(displayed: entry.displayed, tabbed: entry.tabbed, kept: kept), entry.app, entry.model)
     }
 
     nonisolated static func fieldKey(_ elementIdentifier: String, _ focusChangeSequence: UInt64) -> String {

@@ -41,11 +41,13 @@ final class SettingsPaneRenderTests: XCTestCase {
             (.apps, AnyView(AppsPaneView(suggestionSettings: settings))),
             (.about, AnyView(AboutPaneView())),
             (.statistics, AnyView(StatisticsPaneView(qualityMetricsStore: statistics))),
+            (.statistics, AnyView(StatisticsPaneView(qualityMetricsStore: statistics, model: Self.sampleModels[1]))),
             (.debug, AnyView(PerformancePaneView(
                 suggestionSettings: settings, performanceMetricsStore: PerformanceMetricsStore(userDefaults: defaults),
                 systemMetricsStore: SystemMetricsStore()
             )))
         ]
+        var rendered: Set<SettingsCategory> = []
         for (category, pane) in panes {
             let navigation = SettingsNavigationModel()
             navigation.selection = category
@@ -56,13 +58,18 @@ final class SettingsPaneRenderTests: XCTestCase {
                 pane.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             let png = try await OffscreenViewRenderer.png(window, size: CGSize(width: 1020, height: 900))
-            try png.write(to: URL(fileURLWithPath: out).appendingPathComponent("settings-\(category.rawValue).png"))
+            let name = rendered.insert(category).inserted ? category.rawValue : "\(category.rawValue)-one-model"
+            try png.write(to: URL(fileURLWithPath: out).appendingPathComponent("settings-\(name).png"))
         }
     }
 
-    /// A month of usage across three apps, enough for every insight to speak.
+    private static let sampleModels = ["Qwen3.5-2B-Base.i1-Q6_K.gguf", "Qwen2.5-Coder-3B.i1-Q6_K.gguf"]
+
+    /// A month of usage across three apps, enough for every insight to speak, on one model for the
+    /// first two weeks and another after.
     private static func sampleStatistics(defaults: UserDefaults) -> SuggestionQualityMetricsStore {
-        let store = SuggestionQualityMetricsStore(userDefaults: defaults)
+        var model = sampleModels[0]
+        let store = SuggestionQualityMetricsStore(userDefaults: defaults, currentModel: { model })
         let apps = [
             UsageApp(bundleIdentifier: "com.google.Chrome.app.takode", name: "Takode"),
             UsageApp(bundleIdentifier: "com.tinyspeck.slackmacgap", name: "Slack"),
@@ -71,6 +78,7 @@ final class SettingsPaneRenderTests: XCTestCase {
         let calendar = Calendar.current
         for day in 0..<30 {
             guard let date = calendar.date(byAdding: .day, value: -day, to: Date()) else { continue }
+            model = sampleModels[day < 14 ? 1 : 0]
             for (index, app) in apps.enumerated() {
                 let keys = 200 + (day * 37 + index * 91) % 400
                 for _ in 0..<keys { store.recordKeystroke(in: app, at: date) }
@@ -78,7 +86,7 @@ final class SettingsPaneRenderTests: XCTestCase {
                 let kept = index == 1 ? tabs / 2 : tabs - (day % 3)
                 let perTab = day < 7 ? 7 : 5
                 store.recordJudgedTabs(
-                    TabKeystrokeSavings(tabPresses: tabs, keptTabPresses: kept, keptCharacters: kept * perTab), in: app, at: date
+                    TabKeystrokeSavings(tabPresses: tabs, keptTabPresses: kept, keptCharacters: kept * perTab), in: app, model: model, at: date
                 )
             }
         }

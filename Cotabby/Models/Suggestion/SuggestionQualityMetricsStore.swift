@@ -11,6 +11,11 @@ import Foundation
 /// a word's last letters the same credit as one that inserts a long word. Latency tracking
 /// (`PerformanceMetricsStore`) stays opt-in because it records per-request rows; these are lifetime
 /// counters with zero content, so they run unconditionally and survive restarts.
+///
+/// Every event also counts for the model that was making suggestions (`Counters.byModel`), so the
+/// Statistics page can compare models in real use. A judged Tab press counts for the model of the
+/// suggestion it took, the rest for the model in use when it happened. Counts from before Dec 8,
+/// 2026 have no model and stay in the overall numbers only.
 @MainActor
 final class SuggestionQualityMetricsStore: ObservableObject {
     struct Counters: Codable, Equatable {
@@ -26,6 +31,9 @@ final class SuggestionQualityMetricsStore: ObservableObject {
         /// (the seam guard verdicts). String-keyed so new reasons never need a schema migration.
         var suppressedByReason: [String: Int] = [:]
         var firstRecordedAt: Date?
+        /// The same counters for each model (the GGUF file name, or the endpoint's model name), for
+        /// the events counted since Dec 8, 2026. Empty inside a model's own counters.
+        var byModel: [String: Counters] = [:]
 
         static let daysKept = 120
 
@@ -42,6 +50,7 @@ final class SuggestionQualityMetricsStore: ObservableObject {
             byApp = try container.decodeIfPresent([String: AppUsage].self, forKey: .byApp) ?? [:]
             suppressedByReason = try container.decodeIfPresent([String: Int].self, forKey: .suppressedByReason) ?? [:]
             firstRecordedAt = try container.decodeIfPresent(Date.self, forKey: .firstRecordedAt)
+            byModel = try container.decodeIfPresent([String: Counters].self, forKey: .byModel) ?? [:]
             if let total = try container.decodeIfPresent(UsageTally.self, forKey: .total) {
                 self.total = total
             } else {
@@ -70,6 +79,19 @@ final class SuggestionQualityMetricsStore: ObservableObject {
             return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
         }
 
+        /// Applies `change` to these counters and to `model`'s own (when known), stamping when each
+        /// started.
+        mutating func apply(model: String?, at date: Date, _ change: (inout Counters) -> Void) {
+            change(&self)
+            if firstRecordedAt == nil { firstRecordedAt = date }
+            guard let model else { return }
+            // Taken out while it changes, so its tables are not copied on every keystroke.
+            var counters = byModel.removeValue(forKey: model) ?? Counters()
+            change(&counters)
+            if counters.firstRecordedAt == nil { counters.firstRecordedAt = date }
+            byModel[model] = counters
+        }
+
         /// Applies `change` to the all-time tally, today's and the app's (when known).
         mutating func update(at date: Date, app: UsageApp?, _ change: (inout UsageTally) -> Void) {
             change(&total)
@@ -85,6 +107,8 @@ final class SuggestionQualityMetricsStore: ObservableObject {
     @Published private(set) var counters: Counters
 
     private let userDefaults: UserDefaults
+    /// The model making suggestions now, which events count for.
+    private let currentModel: () -> String?
     private static let defaultsKey = "cotabbyQualityMetricsCounters"
 
     /// Stored-property @MainActor classes deallocated inside app-hosted tests double-free without
@@ -92,8 +116,9 @@ final class SuggestionQualityMetricsStore: ObservableObject {
     /// workaround as the other main-actor stores exercised by tests.
     nonisolated deinit {}
 
-    init(userDefaults: UserDefaults = .standard) {
+    init(userDefaults: UserDefaults = .standard, currentModel: @escaping () -> String? = { nil }) {
         self.userDefaults = userDefaults
+        self.currentModel = currentModel
         if let data = userDefaults.data(forKey: Self.defaultsKey),
            let decoded = try? JSONDecoder().decode(Counters.self, from: data) {
             counters = decoded
@@ -103,13 +128,13 @@ final class SuggestionQualityMetricsStore: ObservableObject {
     }
 
     func recordGenerated() {
-        mutate { $0.generated += 1 }
+        mutate(model: currentModel()) { $0.generated += 1 }
     }
 
     /// A local word ending can recover an engine-suppressed request. Reclassify that same request
     /// instead of counting it as both hidden and shown; the raw engine outcome remains in logs.
     func recordShown(recoveringSuppression reason: String? = nil) {
-        mutate {
+        mutate(model: currentModel()) {
             if let reason, let count = $0.suppressedByReason[reason], count > 0 {
                 if count == 1 { $0.suppressedByReason.removeValue(forKey: reason) } else { $0.suppressedByReason[reason] = count - 1 }
             }
@@ -122,21 +147,21 @@ final class SuggestionQualityMetricsStore: ObservableObject {
     /// are lost if the app quits between saves.
     func recordKeystroke(in app: UsageApp?, at date: Date = Date()) {
         var updated = counters
-        updated.update(at: date, app: app) { $0.keystrokesPressed += 1 }
-        if updated.firstRecordedAt == nil { updated.firstRecordedAt = date }
+        updated.apply(model: currentModel(), at: date) { $0.update(at: date, app: app) { $0.keystrokesPressed += 1 } }
         counters = updated
         unsavedKeystrokes += 1
         if unsavedKeystrokes >= Self.keystrokesPerSave { save() }
     }
 
-    /// One suggestion's Tab presses in `app`, judged against the text the user kept after it.
-    func recordJudgedTabs(_ savings: TabKeystrokeSavings, in app: UsageApp?, at date: Date = Date()) {
+    /// One suggestion's Tab presses in `app`, judged against the text the user kept after it, for
+    /// `model`, the model that made the suggestion (judged later, maybe after a switch).
+    func recordJudgedTabs(_ savings: TabKeystrokeSavings, in app: UsageApp?, model: String?, at date: Date = Date()) {
         guard savings.tabPresses > 0 else { return }
-        mutate { $0.update(at: date, app: app) { $0.add(savings) } }
+        mutate(model: model, at: date) { $0.update(at: date, app: app) { $0.add(savings) } }
     }
 
     func recordSuppressed(reason: String) {
-        mutate { $0.suppressedByReason[reason, default: 0] += 1 }
+        mutate(model: currentModel()) { $0.suppressedByReason[reason, default: 0] += 1 }
     }
 
     func reset() {
@@ -145,12 +170,10 @@ final class SuggestionQualityMetricsStore: ObservableObject {
         userDefaults.removeObject(forKey: Self.defaultsKey)
     }
 
-    private func mutate(_ change: (inout Counters) -> Void) {
+    /// Applies `change` to the overall counters and `model`'s, then saves.
+    private func mutate(model: String?, at date: Date = Date(), _ change: (inout Counters) -> Void) {
         var updated = counters
-        change(&updated)
-        if updated.firstRecordedAt == nil {
-            updated.firstRecordedAt = Date()
-        }
+        updated.apply(model: model, at: date, change)
         counters = updated
         save()
     }

@@ -23,7 +23,7 @@ final class SuggestionCoordinatorCompletionLogTests: SuggestionCoordinatorRigTes
         defaults.set(true, forKey: CotabbyDebugOptions.recordingDefaultsKey)
         let recorder = CompletionLogRecorder(store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: defaults)
         var judged: [TabKeystrokeSavings] = []
-        recorder.onTabsJudged = { savings, _ in judged.append(savings) }
+        recorder.onTabsJudged = { savings, _, _ in judged.append(savings) }
         let typed = "I've already manually"
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: typed), completionLog: recorder

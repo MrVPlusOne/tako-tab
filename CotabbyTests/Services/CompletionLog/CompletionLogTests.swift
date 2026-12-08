@@ -254,7 +254,7 @@ final class CompletionLogTests: XCTestCase {
             store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: Self.recordingDefaults()
         )
         var judged: [TabKeystrokeSavings] = []
-        recorder.onTabsJudged = { savings, _ in judged.append(savings) }
+        recorder.onTabsJudged = { savings, _, _ in judged.append(savings) }
         let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "I've already manually")
         let context = FocusedInputContext(snapshot: snapshot, generation: 1)
         let request = SuggestionRequestFactory.buildRequest(
@@ -295,7 +295,7 @@ final class CompletionLogTests: XCTestCase {
             store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make()
         )
         var judged: [TabKeystrokeSavings] = []
-        recorder.onTabsJudged = { savings, _ in judged.append(savings) }
+        recorder.onTabsJudged = { savings, _, _ in judged.append(savings) }
         let context = FocusedInputContext(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Thanks,"), generation: 1)
         let request = SuggestionRequestFactory.buildRequest(
             context: context, settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
@@ -324,7 +324,7 @@ final class CompletionLogTests: XCTestCase {
             store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: Self.recordingDefaults()
         )
         var judged: [TabKeystrokeSavings] = []
-        recorder.onTabsJudged = { savings, _ in judged.append(savings) }
+        recorder.onTabsJudged = { savings, _, _ in judged.append(savings) }
         let requested = FocusedInputContext(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "See you at the off"), generation: 1)
         let request = SuggestionRequestFactory.buildRequest(
             context: requested, settings: CotabbyTestFixtures.settingsSnapshot(), configuration: .standard
