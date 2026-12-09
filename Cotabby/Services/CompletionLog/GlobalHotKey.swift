@@ -38,11 +38,4 @@ final class GlobalHotKey {
     static func saveLatestCompletion(action: @escaping () -> Void) -> GlobalHotKey? {
         GlobalHotKey(keyCode: kVK_ANSI_B, modifiers: controlKey | optionKey, action: action)
     }
-
-    func unregister() {
-        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
-        if let handlerRef { RemoveEventHandler(handlerRef) }
-        hotKeyRef = nil
-        handlerRef = nil
-    }
 }

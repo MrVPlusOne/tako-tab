@@ -95,13 +95,6 @@ final class CompletionLogStore: ObservableObject {
         removeFiles(of: record)
     }
 
-    /// Deletes every recent record; saved and kept ones stay.
-    func clearRecent() {
-        let recent = records.filter { $0.folder == .recent }
-        records.removeAll { $0.folder == .recent }
-        recent.forEach(removeFiles)
-    }
-
     func imageURL(for record: CompletionRecord) -> URL? {
         record.screenshotFile.map { directory.appendingPathComponent("images").appendingPathComponent($0) }
     }

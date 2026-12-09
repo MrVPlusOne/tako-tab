@@ -59,11 +59,10 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertNil(store.record(withID: withoutReference))
         XCTAssertEqual(store.records.filter { $0.folder == .recent }.count, CompletionLogStore.recentLimit)
 
-        store.clearRecent()
         await store.flush()
         let reloaded = CompletionLogStore(directory: directory)
-        XCTAssertEqual(reloaded.records.map(\.id), [withReference], "clearing recent records leaves kept ones")
-        let image = try XCTUnwrap(reloaded.imageURL(for: try XCTUnwrap(reloaded.records.first)))
+        let reloadedKept = try XCTUnwrap(reloaded.record(withID: withReference), "a kept record survives a reload")
+        let image = try XCTUnwrap(reloaded.imageURL(for: reloadedKept))
         XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "a kept record keeps its screen capture")
         XCTAssertEqual(image.pathExtension, "heic")
     }
