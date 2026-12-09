@@ -232,6 +232,10 @@ extension SuggestionCoordinator {
             return false
         }
 
+        // Before the input method's keys are told apart: composing letters and the key that picks
+        // a candidate are typing too. Held only after them, Chinese typed fast through an input
+        // method showed every suggestion whole.
+        if event.kind == .textMutation { holdFollowingWordsWhileTyping() }
         if let handled = handleInputMethodKey(event) {
             return handled
         }
@@ -305,6 +309,8 @@ extension SuggestionCoordinator {
     /// Read as a dismissal, Return dropped the suggestion and held its words back, so nothing came
     /// after the English word (Dec 5).
     private func handleCompositionEnd(_ role: InputMethodComposition.KeyRole) -> Bool {
+        // Return committing English typed through the input method is part of the typing too.
+        holdFollowingWordsWhileTyping()
         // Return commits letters the field already shows, so what it will read stays known. A
         // candidate replaces them, and a cancel removes them, with text no key tells.
         if role != .commitsLetters { noteInTransit(.unknown) }
@@ -340,7 +346,6 @@ extension SuggestionCoordinator {
     private func noteInput(_ event: CapturedInputEvent) {
         noteTextInTransit(for: event)
         if Self.isTypingKeystroke(event) { qualityMetricsStore.recordKeystroke(in: usageApp) }
-        if event.kind == .textMutation { holdFollowingWordsWhileTyping() }
         guard let raw = focusModel.snapshot.context else { return }
         if event.kind == .textMutation {
             let context = interactionState.materializeContext(from: raw)
@@ -442,7 +447,16 @@ extension SuggestionCoordinator {
             if interactionState.holdsFollowingWords { revealFollowingWords() }
             return
         }
-        interactionState.holdFollowingWords()
+        // The ghost on screen is cut to its next word now, whatever the key goes on to do: a key the
+        // session survives without redrawing it (an input method's Return or candidate) left the
+        // whole ghost drawn over a one-word session, and the next Tab went to the host.
+        if let held = interactionState.holdFollowingWords(), overlayState.isVisible, !isHoldingForHostMarkedText {
+            presentOverlay(
+                text: held.remainingText,
+                after: String(held.fullText.prefix(held.consumedCharacterCount)),
+                context: held.baseContext
+            )
+        }
         let generation = followingWordsRevealGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Self.typingPauseBeforeFollowingWords)) { [weak self] in
             guard let self, self.followingWordsRevealGeneration == generation else { return }

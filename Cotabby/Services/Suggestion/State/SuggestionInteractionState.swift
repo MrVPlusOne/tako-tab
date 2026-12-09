@@ -116,13 +116,17 @@ final class SuggestionInteractionState {
         return installed
     }
 
-    /// The user typed: until `revealFollowingWords`, suggestions offer only their next word. The one
-    /// on screen keeps what it shows and stops growing past it.
-    func holdFollowingWords() {
+    /// The user typed: until `revealFollowingWords`, suggestions offer only their next word, the one
+    /// on screen included. It keeps its floor, so the words it showed return with the reveal.
+    /// Returns the active session when it now shows less, so the caller redraws it.
+    @discardableResult
+    func holdFollowingWords() -> ActiveSuggestionSession? {
         holdsFollowingWords = true
-        guard let tracked, !tracked.session.showsNextWordOnly else { return }
+        guard let tracked, !tracked.session.showsNextWordOnly else { return nil }
         let session = tracked.session
-        self.tracked?.session = session.showing(atLeast: session.shownEnd).showingNextWordOnly(true)
+        let held = session.showing(atLeast: session.shownEnd).showingNextWordOnly(true)
+        self.tracked?.session = held
+        return held.remainingText == session.remainingText ? nil : held
     }
 
     /// The user paused or accepted a word: the suggestion offers its whole window again. Returns the

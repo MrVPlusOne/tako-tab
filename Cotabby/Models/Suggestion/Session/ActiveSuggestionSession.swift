@@ -36,8 +36,10 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     let tail: SuggestionTail
     /// True while the user is typing fast: the ghost offers only the next word of its window, so a
     /// suggestion answered again after every key does not stream its following words in over and
-    /// over (Dec 5). Set and cleared by `SuggestionInteractionState`; what is already shown
-    /// stays (`shownCharacterCount`).
+    /// over (Dec 5). It also holds a suggestion shown whole before the typing began to its next
+    /// word: more than one word while typing fast read as the rule not holding (Dec 8). Set and
+    /// cleared by `SuggestionInteractionState`; the floor (`shownCharacterCount`) is kept, so a
+    /// pause or a Tab brings the words back.
     let showsNextWordOnly: Bool
 
     init(
@@ -96,17 +98,23 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             isOpen = false
         }
         guard let length else { return availableText.droppingLeadingCharacters(consumedCharacterCount) }
-        var window = SuggestionWindow.visibleText(
+        var shown = SuggestionWindow.visibleText(
             in: availableText, from: consumedCharacterCount, tokens: tokens, length: length, isOpen: isOpen
         )
-        if showsNextWordOnly { window = SuggestionUnits.next(in: window) }
-        guard let shownCharacterCount, shownCharacterCount > consumedCharacterCount + window.count else { return window }
-        return String(fullText.leadingCharacters(shownCharacterCount).dropFirst(consumedCharacterCount))
+        if let shownCharacterCount, shownCharacterCount > consumedCharacterCount + shown.count {
+            shown = String(fullText.leadingCharacters(shownCharacterCount).dropFirst(consumedCharacterCount))
+        }
+        // Cut after the floor: while the user types fast the ghost is one word, however much of the
+        // suggestion was shown before the typing began. The floor itself is kept, so the words
+        // come back when the hold ends.
+        return showsNextWordOnly ? SuggestionUnits.next(in: shown) : shown
     }
 
     /// The end of what the ghost shows now, kept as the floor for the next state of this suggestion.
+    /// While the next-word hold cuts the ghost short, the floor from before the cut counts: typing
+    /// through a held word or a refill must not lose the words the reveal brings back.
     var shownEnd: Int {
-        consumedCharacterCount + remainingText.count
+        max(shownCharacterCount ?? 0, consumedCharacterCount + remainingText.count)
     }
 
     /// Nothing left to offer. A whitespace-only tail counts: "ghost spaces" are confusing and not

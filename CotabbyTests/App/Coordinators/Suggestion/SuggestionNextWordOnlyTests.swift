@@ -32,6 +32,36 @@ final class SuggestionNextWordOnlyTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " about it")
     }
 
+    /// A suggestion shown whole after a pause is held to its next word by the next key, typed
+    /// through or not, and shows whole again after the next pause (Dec 8: more than one word while
+    /// typing fast read as the rule not holding).
+    func testASuggestionShownWholeIsHeldToOneWordByTheNextKey() async {
+        let rig = makeRig(nextWordOnly: true, precedingText: "We can ")
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.overlayController.shownTexts.last == "talk about it" }
+
+        type("t", after: "We can ", in: rig)
+        guard case let .visible(held, _, _) = rig.overlayController.state else { return XCTFail("The ghost should stay") }
+        XCTAssertEqual(held, "alk", "one word while typing fast")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "alk", "the ghost drawn is the session's offer")
+        await waitUntil { rig.overlayController.shownTexts.last == "alk about it" }
+        XCTAssertEqual(rig.engine.requests.count, 1)
+    }
+
+    /// Typing through an input method is typing fast too: the suggestion after a picked candidate is
+    /// held to one word, as after any typed key.
+    func testInputMethodKeysHoldTheFollowingWords() async {
+        let rig = makeRig(nextWordOnly: true)
+        rig.coordinator.composingInputSourceProvider = { true }
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "m"))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "We canm"))
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, keyCode: 49, characters: " "))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "We can "))
+
+        await waitUntil { !rig.overlayController.shownTexts.isEmpty }
+        XCTAssertEqual(rig.overlayController.shownTexts.first, "talk", "one word right after the input method's keys")
+    }
+
     /// Turned off, the whole window shows right after the key, as before.
     func testTurnedOffShowsTheWholeWindowRightAway() async {
         let rig = makeRig(nextWordOnly: false)
@@ -42,9 +72,9 @@ final class SuggestionNextWordOnlyTests: SuggestionCoordinatorRigTestCase {
 
     // MARK: - Helpers
 
-    private func makeRig(nextWordOnly: Bool) -> CoordinatorRig {
+    private func makeRig(nextWordOnly: Bool, precedingText: String = "We can") -> CoordinatorRig {
         let rig = retained(makeCoordinatorRig(
-            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "We can"),
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: precedingText),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
                 suggestionTokenLimit: 6, debounceMilliseconds: 1,
                 showsNextWordOnlyWhileTyping: nextWordOnly

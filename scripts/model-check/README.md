@@ -33,7 +33,9 @@ One focused field with no text after the caret, and:
     expiry;
   - the anchor cache's record and restore, including keeping the suggestion already on screen.
 - **The text rules:** the Tab unit, the window (`SuggestionWindow`), the shown floor and
-  `install`, `remainingText`, the publication lag, the reconciler, and the seam guard's
+  `install`, `remainingText` (with the next-word hold of "Only show the next word while typing fast":
+  a typed key holds every suggestion, the one on screen included, to its next unit until a pause
+  (`RevealWords`) or a Tab), the publication lag, the reconciler, and the seam guard's
   word-ending decision (spelling verdicts are free choices).
 
 Text is a sequence of one-character strings over a tiny alphabet: `a b` (letters), space, `.`
@@ -56,7 +58,8 @@ selection, focus changes, screen context, the presentation delay, full acceptanc
 | Property | Meaning |
 |---|---|
 | `TabTakesShownUnit` | A Tab taken while a ghost shows inserts exactly the ghost's next unit (its leading space dropped only when the field already ends in one); Tab never inserts text that is not shown, and never reaches the host while a ghost shows. |
-| `NoShrink` | Within one suggestion, every ghost shown extends the one before it, as absolute text (what is before the ghost plus the ghost). |
+| `NoShrink` | Within one suggestion, every ghost shown extends the one before it, as absolute text (what is before the ghost plus the ghost). While the next-word hold is on, a ghost may be cut short of what was shown; the earlier ghost stays the floor, so every ghost after the hold must extend it again. |
+| `OneUnitWhileTyping` | While the next-word hold is on (a key since the last pause or Tab), the ghost shows at most one unit. |
 | `NoFalseDrop` | A suggestion the user is still following (the field is its anchor plus some of its text) is never dropped because a snapshot lags. A lost refill shows up here. |
 | `GhostAtCaret` | The ghost is drawn right after the text the user sees, not at a stale caret, except while a Return's result is unpublished (the ghost stays where it was until then, by design). |
 | `GhostIsOffer` | The ghost shows the session's current offer. |
@@ -69,7 +72,8 @@ selection, focus changes, screen context, the presentation delay, full acceptanc
 
 Feature switches choose what a run includes: `Speculation`, `PredictAhead` (always on in the app), `AnchorCache`,
 `Backspaces`, `PlainReturns`, `CaretPlacing`, `SlideNondet` (the overlay's slide may fail and fall back), `SeamNondet` and
-`SlowHost` (the host may publish after the poll's ceiling). Design switches choose the
+`SlowHost` (the host may publish after the poll's ceiling), and `NextWordOnly` (the "Only show the next word while
+typing fast" option, on by default in the app). Design switches choose the
 restructured design: `UnitModule` (one text-unit module), `InstallRule` (one never-shrink rule),
 `SessionTail` (the session owns where its next words come from) and `ContentPlacement` (one rule
 decides where a result fits, by its text and the keys still in transit, `SuggestionPlacement` and
@@ -102,6 +106,7 @@ at `8d948eef` (the restructuring, its input-method fixes, and content-addressed 
 | `FixImeSpace` | With no marked text reported, the Space that picks a Chinese candidate advanced a ghost that started with a space. | yes (composition followed from the keyboard input source) |
 | `FixPollBaseline` | An earlier key's publish satisfied a later key's poll, so a suggestion was built one letter behind the caret. Needs freshness that counts the keys in transit. | yes (content placement: the poll waits for keys in transit) |
 | `FixSpecBase` | Speculation built from a lagging snapshot paid off on an intermediate publish (a double letter). Needs the same freshness. | yes (content placement: speculation is built for the text in transit) |
+| `FixHeldFloor` | A suggestion shown whole before the typing began kept every word through the next-word hold (the floor came after the cut), so more than one word showed while typing fast. With the fix the hold cuts after the floor, redraws the ghost at once, and keeps the floor from before the cut through typed letters and refills, so the words come back with the pause. | yes |
 
 The configurations turn every fix on and `ContentPlacement` with it, so a run checks the code as it
 is on main. One counterexample against main is open, and `MC_en.cfg` finds it within a minute until
@@ -162,3 +167,10 @@ a sent, emptied field read as the lag of a Tab insert not yet published, which k
 the empty field (the publish that shows Return's result, or the ceiling giving up on it, is judged
 with no lag excused). With `Backspaces` off, since the open counterexample above needs it and is
 found first, 2.5-3-minute local runs of every configuration found no violation.
+
+The next-word hold was modelled on Dec 8 (`NextWordOnly`, `RevealWords`, `OneUnitWhileTyping`).
+With `FixHeldFloor` off, `MC_en_L2` finds a ghost shown whole that keeps two units after a typed
+space within seconds (`cex/FixHeldFloor.txt`). With it on, 1-2-minute runs of every configuration
+found no violation, after two more counterexamples were fixed in the same change: a stream's final
+result built its session without the hold, and typing through a held word (then a Tab) lowered the
+floor to the cut, so the words shown before the hold did not come back.

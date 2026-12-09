@@ -352,7 +352,13 @@ final class GhostTypingScenario {
             if !rest.isEmpty, surface.presentations[count...].contains(where: { $0.text == nil }) {
                 report.failures.append("Typing through \"\(character)\" hid the ghost \"\(before)\" for a moment")
             }
-            if !rest.isEmpty, !(after ?? "").hasPrefix(rest) {
+            // While the app holds a ghost to its next word as the user types, the rest may be cut to
+            // that word (it comes back after the pause), but never changed.
+            let kept = fullGhostDelay > 0
+                ? !(after ?? "").isEmpty && rest.hasPrefix(after ?? "") && GhostTypingScript.words(in: after ?? "").count <= 1
+                    || (after ?? "").hasPrefix(rest)
+                : (after ?? "").hasPrefix(rest)
+            if !rest.isEmpty, !kept {
                 report.failures.append("Typing through \"\(character)\" changed the ghost from \"\(before)\" to \"\(after ?? "<hidden>")\"")
             }
             await pause(typingInterval)

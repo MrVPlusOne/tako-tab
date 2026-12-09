@@ -1,0 +1,7 @@
+0 Init: field=a ax=a ghost=hidden sess=- phase=debouncing | debounce
+1 StartGeneration: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:) typ(a+)
+2 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a) drain(_a) typ(a+)
+3 DecodeToken: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a/.) drain(_a/.) typ(a+)
+4 DecodeDone: field=a ax=a ghost=hidden sess=- phase=generating | decode(a:_a/. done) drain(_a/.) typ(a+)
+5 ApplyResult: field=a ax=a ghost=a[_a.] sess=a+[|_a.] closed phase=ready | drain
+6 TypeChar( ): field=a_ ax=a ghost=a_[a.] sess=a+[_|a.] floor=3 closed lag=typed(0..1) phase=ready | drain

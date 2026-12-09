@@ -76,8 +76,12 @@ CONSTANTS
                        \* transit (SuggestionPlacement, TextInTransit); replaces the speculative bet
     PlainReturns,      \* the user may press Return outside a composition: it sends the text or
                        \* does nothing, and does not dismiss the suggestion
-    CaretPlacing       \* the user may click at the caret without typing (CaretTypingGate): no
+    CaretPlacing,      \* the user may click at the caret without typing (CaretTypingGate): no
                        \* request starts until the next key
+    NextWordOnly,      \* "Only show the next word while typing fast" (on by default): after a
+                       \* typed key every suggestion shows at most its next unit until a pause or a Tab
+    FixHeldFloor       \* ... the one on screen included: the hold cuts after the shown floor and
+                       \* redraws the ghost (off: a ghost shown whole kept every word while held)
 
 VARIABLES
     field,   \* the field's text before the caret as the user sees it
@@ -235,7 +239,7 @@ WinLen(text, off, sh, sp, open) ==
 NoSession == [on |-> FALSE]
 
 MkSession(base, full, initVis, sp, open, consumed, shown) ==
-    [on |-> TRUE, base |-> base, full |-> full,
+    [on |-> TRUE, nw |-> FALSE, base |-> base, full |-> full,
      initVis |-> IF initVis < 0 THEN -1 ELSE Clamp(initVis, Len(full)),
      sp |-> Covering(Len(full), sp), open |-> open,
      consumed |-> Clamp(consumed, Len(full)),
@@ -247,11 +251,16 @@ Rem(s) ==
         avail == IF held THEN Pre(s.full, s.initVis) ELSE s.full
         open == IF held THEN FALSE ELSE s.open
         w == WinLen(avail, s.consumed, 0, s.sp, open)
-    IN IF s.shown >= 0 /\ s.shown > s.consumed + w
-       THEN SubSeq(s.full, s.consumed + 1, s.shown)
-       ELSE SubSeq(avail, s.consumed + 1, s.consumed + w)
+        win == SubSeq(avail, s.consumed + 1, s.consumed + w)
+        wc == IF s.nw /\ ~FixHeldFloor THEN Pre(win, ChunkLen(win)) ELSE win   \* before the fix: cut, then floor
+        r == IF s.shown >= 0 /\ s.shown > s.consumed + Len(wc)
+             THEN SubSeq(s.full, s.consumed + 1, s.shown)
+             ELSE wc
+    IN IF s.nw /\ FixHeldFloor THEN Pre(r, ChunkLen(r)) ELSE r     \* showsNextWordOnly: cut after the floor
 
 ShownEnd(s) == s.consumed + Len(Rem(s))
+\* ActiveSuggestionSession.shownEnd: the floor for the next state, the one from before the hold's cut included.
+FloorEnd(s) == Max(s.shown, ShownEnd(s))
 Exhausted(s) == AllSpace(Rem(s))
 PredictedRemaining(s) == Drop(s.full, s.consumed)
 TokensAhead(s) == TokenCount(s.sp, s.consumed, Len(s.full))
@@ -261,10 +270,10 @@ IsCut(s) ==
     IN u > 0 /\ ~AllSpace(SubSeq(s.full, ve + 1, ve + u))
        /\ TokenCount(s.sp, s.consumed, ve + u) > TokenLimit
 
-WithConsumed(s, n) == MkSession(s.base, s.full, s.initVis, s.sp, s.open, n, ShownEnd(s))
+WithConsumed(s, n) == [MkSession(s.base, s.full, s.initVis, s.sp, s.open, n, FloorEnd(s)) EXCEPT !.nw = s.nw]
 Advancing(s, n) == WithConsumed(s, s.consumed + n)
 ExtendingPrediction(s, ext, addSp, open) ==
-    MkSession(s.base, ext, s.initVis, s.sp \o addSp, open, s.consumed, ShownEnd(s))
+    [MkSession(s.base, ext, s.initVis, s.sp \o addSp, open, s.consumed, FloorEnd(s)) EXCEPT !.nw = s.nw]
 
 -----------------------------------------------------------------------------
 (* Pure policies used by the coordinator *)
@@ -367,6 +376,7 @@ Init ==
          tit |-> [path |-> <<>>, queued |-> <<>>],  \* TextInTransit
          parked |-> [on |-> FALSE],  \* a result waiting for the host to publish its text
          replay |-> FALSE,         \* the publish poll replays a parked result
+         nw |-> FALSE,             \* SuggestionInteractionState.holdsFollowingWords
          typed |-> TRUE            \* CaretTypingGate: a key since the caret was placed (the run
                                    \* starts right after the user typed InitField)
        ]
@@ -385,9 +395,12 @@ Present(k, text, anchor) ==
     ELSE IF AllSpace(text) THEN (IF k.ov.vis THEN [k EXCEPT !.ov = Hidden, !.armed = FALSE, !.queued = FALSE] ELSE k)
     ELSE
     LET o == [vis |-> TRUE, text |-> text, anchor |-> anchor]
-        shrinks == k.flr # <<>> /\ ~IsPrefix(k.flr, Abs(o))
+        \* While the words are held, the ghost may be cut short of what was shown; the floor
+        \* stays, and the reveal must bring every word back.
+        cut == FixHeldFloor /\ k.nw /\ k.flr # <<>> /\ IsPrefix(Abs(o), k.flr)
+        shrinks == k.flr # <<>> /\ ~IsPrefix(k.flr, Abs(o)) /\ ~cut
     IN [k EXCEPT !.ov = o,
-                 !.flr = Abs(o),
+                 !.flr = IF cut THEN k.flr ELSE Abs(o),
                  !.shrunk = IF k.shrunk = <<>> /\ shrinks THEN <<k.flr, Abs(o)>> ELSE k.shrunk]
 
 \* hideOverlay. A visible -> hidden change ends the post-exhaustion window (onStateChange).
@@ -675,11 +688,12 @@ WaitForExtension(k, s) ==
 \* P2: SuggestionInteractionState.install. A session that continues what is shown (its anchor
 \* inside the shown text, its anchor plus text starting with all of it) shows at least that
 \* much, wherever its caret is; the lag carries over only for the same anchor and position.
-ShownAbs(p) == p.base \o Pre(p.full, ShownEnd(p))
+ShownAbs(p) == p.base \o Pre(p.full, FloorEnd(p))
 Continues(p, s) == IsPrefix(s.base, ShownAbs(p)) /\ IsPrefix(ShownAbs(p), s.base \o s.full)
 ContinuesShown(k, s) == ~k.sess.on \/ Continues(k.sess, s)
-Install(k, s) ==
+Install(k, s0) ==
     LET p == k.sess
+        s == [s0 EXCEPT !.nw = k.nw]               \* install applies holdsFollowingWords
     IN IF ~(p.on /\ Continues(p, s)) THEN [k EXCEPT !.sess = s, !.lag = Settled]
        ELSE LET floor == Clamp(Max(s.shown, Len(ShownAbs(p)) - Len(s.base)), Len(s.full))
                 keepsLag == p.base = s.base /\ p.consumed = s.consumed
@@ -692,7 +706,7 @@ StartSession(k, base, full, initVis, sp, open) ==
   IF InstallRule THEN Install(k, MkSession(base, full, initVis, sp, open, 0, -1)) ELSE
     LET p == k.sess
         carry == p.on /\ p.consumed = 0 /\ p.base = base /\ IsPrefix(Pre(p.full, ShownEnd(p)), full)
-        s == MkSession(base, full, initVis, sp, open, 0, IF carry THEN ShownEnd(p) ELSE -1)
+        s == [MkSession(base, full, initVis, sp, open, 0, IF carry THEN ShownEnd(p) ELSE -1) EXCEPT !.nw = k.nw]
     IN [k EXCEPT !.sess = s, !.lag = Settled]
 
 \* startCompletionSession
@@ -765,8 +779,8 @@ AcceptWord(k, live) ==
             THEN [k |-> PassThrough(k0), ins |-> <<>>, consumed |-> FALSE,
                   viol |-> IF k.ov.vis THEN "TabLeakedWithGhostShown" ELSE "none"]
             ELSE LET ins == TrimAfter(chunk, IF FixInsertSpace THEN s1.base \o Pre(s1.full, s1.consumed) ELSE live)
-                     k1 == [k0 EXCEPT !.sess = s1, !.lag = r.lag, !.tit = TitNote(k0.tit, ins, live)]
-                     adv == Advancing(s1, Len(chunk))
+                     k1 == [k0 EXCEPT !.sess = s1, !.lag = r.lag, !.tit = TitNote(k0.tit, ins, live), !.nw = FALSE]
+                     adv == [Advancing(s1, Len(chunk)) EXCEPT !.nw = FALSE]   \* commitAcceptedChunk reveals
                      waits == Exhausted(adv) /\ IsAwaitingExtension(k1, s1)
                      k2 == IF k1.swid = "cur" /\ SessionTail
                            THEN [k1 EXCEPT !.poll = NoPoll, !.typ = NoTyp]
@@ -828,12 +842,25 @@ Finish(k) ==
 \* The coordinator with CaretTypingGate opened: every key the user presses (handleInputEvent).
 Opened == [c EXCEPT !.typed = TRUE]
 
+\* holdFollowingWordsWhileTyping -> SuggestionInteractionState.holdFollowingWords: a typed key
+\* (an input method's included) holds every suggestion to its next unit, the one on screen too,
+\* keeping its floor. It runs first, before the key is otherwise handled.
+HoldWords(k) ==
+    IF ~NextWordOnly THEN k
+    ELSE LET s == k.sess
+             held == [s EXCEPT !.shown = FloorEnd(s), !.nw = TRUE]
+             k1 == [k EXCEPT !.nw = TRUE, !.sess = IF s.on /\ ~s.nw THEN held ELSE s]
+         IN \* the ghost on screen is redrawn cut, where it is
+            IF FixHeldFloor /\ s.on /\ ~s.nw /\ k.ov.vis /\ ~k.hold /\ Rem(held) # Rem(s)
+            THEN Present(k1, Rem(held), k.ov.anchor) ELSE k1
+OpenedTyping == HoldWords(Opened)
+
 \* The user types one character; the event tap sees it before the host publishes it.
 \* handleInputEvent (+Input) for a plain text mutation.
 \* The coordinator's handling of a key whose characters are `ch` (handleInputEvent for a text
 \* mutation). An input method's keys reach it the same way: the event tap sees the key first.
 KeyEvent(ch) ==
-       LET k == [Opened EXCEPT !.armed = FALSE, !.queued = FALSE,  \* releasePostExhaustionAcceptanceWindow
+       LET k == [OpenedTyping EXCEPT !.armed = FALSE, !.queued = FALSE,  \* releasePostExhaustionAcceptanceWindow
                           !.tit = TitNote(c.tit, <<ch>>, ax)]  \* noteTextInTransit
            s == k.sess
            t2 == IF k.typ.on THEN TypAppend(k.typ, ch, ax) ELSE NoTyp
@@ -895,7 +922,7 @@ ImeKey(ch) ==
     /\ hist' = [hist EXCEPT !.typed = @ + 1, !.last = "compose"]
     /\ IF FixImeSpace /\ ~(c.sess.on /\ PredictedRemaining(c.sess) # <<>> /\ PredictedRemaining(c.sess)[1] = ch)
        THEN \* handleComposingKey: the spelling is not text; nothing is asked for it
-            LET k == [Opened EXCEPT !.tit = TitNote(c.tit, <<ch>>, ax)]
+            LET k == [OpenedTyping EXCEPT !.tit = TitNote(c.tit, <<ch>>, ax)]
             IN c' = IF k.sess.on THEN Invalidate(k)
                     ELSE [Retire(CancelWork(k)) EXCEPT !.phase = "idle"]
        ELSE KeyEvent(ch)
@@ -919,8 +946,8 @@ ImeEnter ==
                                /\ (~FixEnterCommit \/ (EnterFixNeedsHold /\ ~c.hold))
                             THEN "EnterCommitDroppedFollowedSuggestion" ELSE "none")
                  EXCEPT !.last = "commit"]
-    /\ LET k == IF FixEnterCommit /\ ~EnterFixNeedsHold THEN Opened      \* commits letters already noted
-               ELSE [Opened EXCEPT !.tit = TitUnknown(c.tit, ax)] IN
+    /\ LET k == IF FixEnterCommit /\ ~EnterFixNeedsHold THEN OpenedTyping   \* commits letters already noted
+               ELSE [OpenedTyping EXCEPT !.tit = TitUnknown(c.tit, ax)] IN
        c' = IF ~FixEnterCommit \/ (EnterFixNeedsHold /\ ~k.hold) THEN Dismiss(k)
             ELSE IF EnterFixNeedsHold THEN k                               \* the input method's key
             ELSE IF k.sess.on \/ k.dec.on \/ k.deb \/ k.poll.on THEN k   \* what follows the text stays
@@ -934,7 +961,7 @@ ImePick ==
     /\ UNCHANGED ax
     /\ hist' = [hist EXCEPT !.last = "commit"]
     /\ IF FixImeSpace
-       THEN c' = SchedulePoll(Invalidate([Opened EXCEPT !.armed = FALSE, !.queued = FALSE,
+       THEN c' = SchedulePoll(Invalidate([OpenedTyping EXCEPT !.armed = FALSE, !.queued = FALSE,
                                                !.tit = TitUnknown(c.tit, ax)]), ax)
        ELSE KeyEvent(" ")
 
@@ -980,7 +1007,7 @@ Backspace ==
     /\ UNCHANGED ax
     /\ ime.comp = <<>>
     /\ hist' = [hist EXCEPT !.typed = @ + 1, !.last = "delete"]
-    /\ LET k == [Opened EXCEPT !.armed = FALSE, !.queued = FALSE, !.tit = TitDelete(c.tit, ax)]
+    /\ LET k == [OpenedTyping EXCEPT !.armed = FALSE, !.queued = FALSE, !.tit = TitDelete(c.tit, ax)]
        IN c' = SchedulePoll(IF k.sess.on THEN Invalidate(k) ELSE Retire(CancelWork(k)), ax)
 
 \* Tab. The accept tap routes it to the coordinator only while a ghost shows or the window
@@ -1040,6 +1067,14 @@ Publish ==
 PostInsertionRefresh ==
     /\ c.pir
     /\ c' = ReconcileActive([c EXCEPT !.pir = FALSE], ax)
+    /\ UNCHANGED <<field, ax, pend, ime, hist>>
+
+\* revealFollowingWords: the user stopped typing for typingPauseBeforeFollowingWords. The held
+\* suggestion shows its whole window again, re-presented by reconciling it.
+RevealWords ==
+    /\ c.nw
+    /\ LET k == [c EXCEPT !.nw = FALSE, !.sess = IF c.sess.on THEN [c.sess EXCEPT !.nw = FALSE] ELSE c.sess]
+       IN c' = IF c.sess.on /\ Rem(k.sess) # Rem(c.sess) THEN ReconcileActive(k, ax) ELSE k
     /\ UNCHANGED <<field, ax, pend, ime, hist>>
 
 \* armPostExhaustionAcceptance's backstop timer (0.8 s).
@@ -1251,10 +1286,11 @@ ApplyOut(kin, out, drop, genOK, spec, req) ==
                        IN Finish(FinishWaiting(k3, live))
                   ELSE \E d \in Presentations(s.base, full, TRUE) :
                          IF d.kind # "show" THEN Finish(FinishWaiting(k1, live))
-                         ELSE LET ext == MkSession(s.base, full,
+                         ELSE LET ext == [MkSession(s.base, full,
                                              IF d.wordOnly \/ d.text # full THEN Len(d.text) ELSE -1,
                                              Spans(out), reached, s.consumed,
-                                             IF FixStreamFloor \/ InstallRule THEN ShownEnd(s) ELSE -1)
+                                             IF FixStreamFloor \/ InstallRule THEN FloorEnd(s) ELSE -1)
+                                          EXCEPT !.nw = k1.nw]     \* through install, which applies the hold
                                   k2 == [k1 EXCEPT !.sess = ext,
                                                    !.rsrc = IF reached THEN full ELSE k1.rsrc,
                                                    !.phase = "ready"]
@@ -1409,6 +1445,7 @@ Next ==
     \/ Tab
     \/ Publish
     \/ PostInsertionRefresh
+    \/ RevealWords
     \/ WindowExpires
     \/ PollTick
     \/ StartGeneration
@@ -1446,6 +1483,9 @@ NoFalseDrop == c.dropped = <<>>
 \* stays where it was (Dec 5: only Escape dismisses), so that stretch is exempt.
 GhostAtCaret == c.ov.vis => (c.ov.anchor = field \/ ReturnInTransit(c, ax))
 
+\* While the user types fast (the next-word hold is on), the ghost shows at most one unit.
+OneUnitWhileTyping == (c.nw /\ c.ov.vis) => ChunkLen(c.ov.text) = Len(c.ov.text)
+
 \* The ghost shows the session's current offer.
 GhostIsOffer == c.ov.vis => (c.sess.on /\ c.ov.text = Rem(c.sess))
 
@@ -1456,6 +1496,7 @@ Pending ==
     \/ InTransit(c.tit, ax)
     \/ c.dl.on
     \/ pend # <<>>
+    \/ c.nw                      \* the reveal after the typing pause is due
 
 \* Once nothing is pending, a live suggestion is on screen with something to take, and the
 \* pipeline does not still claim to be generating.

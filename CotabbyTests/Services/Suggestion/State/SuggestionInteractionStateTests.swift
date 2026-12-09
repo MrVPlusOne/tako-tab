@@ -490,7 +490,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         )
         XCTAssertEqual(shown.remainingText, " see you soon")
         state.holdFollowingWords()
-        XCTAssertEqual(state.activeSession?.remainingText, " see you soon", "nothing shown is taken back")
+        XCTAssertEqual(state.activeSession?.remainingText, " see", "at most one word while typing fast")
 
         let next = state.install(ActiveSuggestionSession(
             baseContext: CotabbyTestFixtures.focusedInputContext(precedingText: "We can"), fullText: " talk about it",

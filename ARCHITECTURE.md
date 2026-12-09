@@ -168,7 +168,8 @@ and cohesive mutable sub-state to smaller boundaries:
   While the user types fast ("Only show the next word while typing fast", on by default), every
   session installed offers only its next word (`ActiveSuggestionSession.showsNextWordOnly`); the
   rest shows once they stop typing for `typingPauseBeforeFollowingWords` (350 ms) or take a word
-  with Tab. Generation is unchanged and nothing shown is taken back.
+  with Tab. Generation is unchanged. A ghost shown whole before the typing began is held to its
+  next word too, the one exception to shown text never shrinking; its words return with the pause.
 - [SuggestionUnits.swift](Cotabby/Support/Suggestion/SuggestionUnits.swift): what a word is, for every
   rule: the unit one Tab takes, the window adds and the underline marks, and which scripts are
   written without spaces.

@@ -223,9 +223,13 @@ final class ActiveSuggestionSessionTests: XCTestCase {
         XCTAssertEqual(session.advancing(by: 4).remainingText, " you")
         XCTAssertEqual(session.showingNextWordOnly(false).remainingText, " see you tomorrow")
 
+        // A ghost shown whole is held to its next word too, and its words come back with the reveal.
         let shown = session.showingNextWordOnly(false)
-        XCTAssertEqual(shown.showing(atLeast: shown.shownEnd).showingNextWordOnly(true).remainingText, " see you tomorrow",
-                       "holding a ghost already on screen takes back none of it")
+        let held = shown.showing(atLeast: shown.shownEnd).showingNextWordOnly(true)
+        XCTAssertEqual(held.remainingText, " see", "at most one word while typing fast")
+        XCTAssertEqual(held.advancing(by: 2).remainingText, "ee", "typing through it keeps one word")
+        XCTAssertEqual(held.advancing(by: 2).showingNextWordOnly(false).remainingText, "ee you tomorrow",
+                       "the words shown before the hold come back")
     }
 
     private func unit(_ characterCount: Int) -> SuggestionToken {
