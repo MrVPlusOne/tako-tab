@@ -54,7 +54,7 @@ nonisolated final class ModelDownloadSessionDelegate:
         let expectedFileSize: Int64
     }
 
-    private let progressHandler: @Sendable (Double?) -> Void
+    private let progressHandler: @Sendable (DownloadProgressSample) -> Void
     private let lock = NSLock()
     private var phase: Phase = .idle
     /// Recorded even before the attempt starts, so a pause or cancel that beats `download` wins.
@@ -65,7 +65,7 @@ nonisolated final class ModelDownloadSessionDelegate:
     /// takes precedence when both exist.
     private var rescueError: Error?
 
-    init(progressHandler: @escaping @Sendable (Double?) -> Void) {
+    init(progressHandler: @escaping @Sendable (DownloadProgressSample) -> Void) {
         self.progressHandler = progressHandler
     }
 
@@ -168,17 +168,12 @@ nonisolated final class ModelDownloadSessionDelegate:
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
-        let progress: Double?
         if totalBytesExpectedToWrite > 0 {
-            progress = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
             lock.withLock {
                 expectedFileSize = totalBytesExpectedToWrite
             }
-        } else {
-            progress = nil
         }
-
-        progressHandler(progress)
+        progressHandler(sample(bytesWritten: totalBytesWritten, expectedBytes: totalBytesExpectedToWrite))
     }
 
     func urlSession(
@@ -190,11 +185,12 @@ nonisolated final class ModelDownloadSessionDelegate:
         lock.withLock {
             expectedFileSize = expectedTotalBytes
         }
-        guard expectedTotalBytes > 0 else {
-            progressHandler(nil)
-            return
-        }
-        progressHandler(Double(fileOffset) / Double(expectedTotalBytes))
+        progressHandler(sample(bytesWritten: fileOffset, expectedBytes: expectedTotalBytes))
+    }
+
+    /// URLSession marks an undeclared length with a negative sentinel rather than an optional.
+    private func sample(bytesWritten: Int64, expectedBytes: Int64) -> DownloadProgressSample {
+        DownloadProgressSample(bytesWritten: bytesWritten, expectedBytes: expectedBytes > 0 ? expectedBytes : nil)
     }
 
     func urlSession(

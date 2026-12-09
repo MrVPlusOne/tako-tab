@@ -7,7 +7,8 @@ import UniformTypeIdentifiers
 /// One model's current install/download lifecycle state in local storage.
 enum ModelDownloadState: Equatable {
     case idle
-    case downloading(progress: Double?)
+    /// `rate` stays nil for the first second of a run, until there is enough data to measure.
+    case downloading(progress: Double?, rate: DownloadRate? = nil)
     case paused(progress: Double?)
     case downloaded
     case failed(String)
@@ -16,11 +17,12 @@ enum ModelDownloadState: Equatable {
         switch self {
         case .idle:
             return "Not installed"
-        case .downloading(let progress):
-            if let progress {
-                return "Downloading \(Int((progress * 100).rounded()))%"
+        case .downloading(let progress, let rate):
+            let base = progress.map { "Downloading \(Int(($0 * 100).rounded()))%" } ?? "Downloading"
+            guard let rate else {
+                return base
             }
-            return "Downloading"
+            return "\(base) (\(rate.text))"
         case .paused(let progress):
             if let progress {
                 return "Paused (\(Int((progress * 100).rounded()))%)"
@@ -35,7 +37,7 @@ enum ModelDownloadState: Equatable {
 
     var progressFraction: Double? {
         switch self {
-        case .downloading(let progress):
+        case .downloading(let progress, _):
             guard let progress else {
                 return nil
             }
@@ -390,17 +392,26 @@ final class ModelDownloadManager: ObservableObject {
         let downloadID = model.id
         try ensureRuntimeDirectoryExists()
         let destinationURL = modelFileURL(filename: model.filename)
-        let delegate = ModelDownloadSessionDelegate { [weak self] progress in
+        let delegate = ModelDownloadSessionDelegate { [weak self] sample in
+            // Stamped here, on URLSession's queue, so the speed reflects when the bytes arrived
+            // rather than when the main actor got to the report.
+            let time = ProcessInfo.processInfo.systemUptime
             Task { @MainActor [weak self] in
-                self?.transferTable.updateProgress(downloadID, progress: progress)
+                self?.transferTable.updateProgress(downloadID, sample, at: time)
             }
         }
         liveTransfers[downloadID]?.delegate = delegate
 
-        let downloadResult = try await delegate.download(
-            from: model.downloadURL,
-            resumeData: transferTable.resumeData(for: downloadID)
-        )
+        let downloadResult: ModelDownloadSessionDelegate.DownloadResult
+        do {
+            // Only while bytes can still arrive: validating the finished file is not a stall.
+            let rateClock = startRateClock(for: downloadID)
+            defer { rateClock.cancel() }
+            downloadResult = try await delegate.download(
+                from: model.downloadURL,
+                resumeData: transferTable.resumeData(for: downloadID)
+            )
+        }
         let fileManager = FileManager.default
         let temporaryURL = downloadResult.temporaryURL
 
@@ -438,6 +449,17 @@ final class ModelDownloadManager: ObservableObject {
         } catch {
             try? fileManager.removeItem(at: stagingURL)
             throw error
+        }
+    }
+
+    /// URLSession reports nothing while a transfer stalls, so this ticks the transfer's speed
+    /// measurement once a second to let the shown speed fall instead of freezing at its last value.
+    private func startRateClock(for downloadID: String) -> Task<Void, Never> {
+        Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(DownloadRateEstimator.refreshInterval))
+                self?.transferTable.advanceClock(downloadID, to: ProcessInfo.processInfo.systemUptime)
+            }
         }
     }
 

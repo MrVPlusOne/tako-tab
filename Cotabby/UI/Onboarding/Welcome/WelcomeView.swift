@@ -455,19 +455,17 @@ extension WelcomeView {
     @ViewBuilder
     private var doneStepModelStatus: some View {
         switch selectedModelDownloadState {
-        case .downloading(let progress):
+        case .downloading(let progress, let rate):
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.small)
-                if let progress {
-                    Text("Downloading your model… \(Int((progress * 100).rounded()))%")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Downloading your model…")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
+                Text(
+                    ["Downloading your model…", progress.map { "\(Int(($0 * 100).rounded()))%" }, rate.map { "(\($0.text))" }]
+                        .compactMap { $0 }
+                        .joined(separator: " ")
+                )
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
             }
         case .paused(let progress):
             HStack(spacing: 6) {

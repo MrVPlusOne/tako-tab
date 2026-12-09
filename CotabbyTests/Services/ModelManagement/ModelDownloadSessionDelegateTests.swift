@@ -97,11 +97,11 @@ final class ModelDownloadSessionDelegateTests: XCTestCase {
         delegate.cancel()
     }
 
-    /// Progress is a fraction only when the server declared a length; an unknown length reports
-    /// nil so the UI shows an indeterminate bar instead of a bogus percentage.
-    func test_progressCallbacks_reportFractionsOnlyForKnownLengths() {
-        let recorder = Locked<[Double?]>([])
-        let delegate = ModelDownloadSessionDelegate { progress in recorder.withLock { $0.append(progress) } }
+    /// Progress carries the bytes on disk and the declared length, nil when the server declared
+    /// none, so the UI shows an indeterminate bar instead of a bogus percentage.
+    func test_progressCallbacks_reportBytesAndOnlyDeclaredLengths() {
+        let recorder = Locked<[DownloadProgressSample]>([])
+        let delegate = ModelDownloadSessionDelegate { sample in recorder.withLock { $0.append(sample) } }
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         let task = session.downloadTask(with: URL(string: "https://example.invalid/model.gguf")!)
@@ -117,6 +117,12 @@ final class ModelDownloadSessionDelegateTests: XCTestCase {
         delegate.urlSession(session, downloadTask: task, didResumeAtOffset: 50, expectedTotalBytes: 200)
         delegate.urlSession(session, downloadTask: task, didResumeAtOffset: 50, expectedTotalBytes: 0)
 
-        XCTAssertEqual(recorder.value, [0.25, nil, 0.25, nil])
+        XCTAssertEqual(recorder.value, [
+            DownloadProgressSample(bytesWritten: 25, expectedBytes: 100),
+            DownloadProgressSample(bytesWritten: 35, expectedBytes: nil),
+            DownloadProgressSample(bytesWritten: 50, expectedBytes: 200),
+            DownloadProgressSample(bytesWritten: 50, expectedBytes: nil)
+        ])
+        XCTAssertEqual(recorder.value.map(\.fraction), [0.25, nil, 0.25, nil])
     }
 }

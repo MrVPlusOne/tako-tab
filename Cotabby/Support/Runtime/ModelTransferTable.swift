@@ -26,6 +26,8 @@ struct ModelTransferTable: Equatable {
 
     struct Running: Equatable {
         var progress: Double?
+        /// Speed and time remaining, measured from this run's reports only.
+        var rate = DownloadRateEstimator()
         /// What the user asked this transfer to do while it was running.
         var stopIntent: DownloadStopIntent?
         /// URLSession resume data carried over from the pause this run resumed from.
@@ -140,12 +142,24 @@ struct ModelTransferTable: Equatable {
     }
 
     /// Progress reports that arrive after the transfer left `.running` are dropped, so a late
-    /// callback can never repaint a finished row as downloading.
-    mutating func updateProgress(_ id: String, progress: Double?) {
+    /// callback can never repaint a finished row as downloading. `time` is when the report was
+    /// made, in `ProcessInfo.systemUptime` seconds.
+    mutating func updateProgress(_ id: String, _ sample: DownloadProgressSample, at time: TimeInterval) {
         guard var running = running(id) else {
             return
         }
-        running.progress = progress
+        running.progress = sample.fraction
+        running.rate.record(sample, at: time)
+        setRunning(running, for: id)
+    }
+
+    /// Moves a running transfer's speed measurement to `time` when no report has come for a
+    /// while, so a stalled download shows its speed falling instead of the last one it had.
+    mutating func advanceClock(_ id: String, to time: TimeInterval) {
+        guard var running = running(id) else {
+            return
+        }
+        running.rate.advance(to: time)
         setRunning(running, for: id)
     }
 
@@ -234,7 +248,7 @@ struct ModelTransferTable: Equatable {
     private static func displayState(for phase: Phase) -> ModelDownloadState {
         switch phase {
         case .running(let running):
-            return .downloading(progress: running.progress)
+            return .downloading(progress: running.progress, rate: running.rate.rate)
         case .paused(let progress, _):
             return .paused(progress: progress)
         case .failed(let message):

@@ -201,6 +201,56 @@ final class ModelTransferTableTests: XCTestCase {
         XCTAssertEqual(table.displayState(for: model.id), .downloaded, "A late progress callback must not repaint a finished row")
     }
 
+    func test_updateProgress_showsTheRateOnceASecondOfDataArrived() {
+        let model = makeModel("a")
+        var table = runningTable(model)
+
+        table.updateProgress(model.id, progress: 0.1, at: 10)
+        XCTAssertEqual(table.displayState(for: model.id), .downloading(progress: 0.1))
+
+        table.updateProgress(model.id, progress: 0.3, at: 12)
+        XCTAssertEqual(
+            table.displayState(for: model.id),
+            .downloading(progress: 0.3, rate: DownloadRate(bytesPerSecond: 100, secondsRemaining: 7))
+        )
+    }
+
+    func test_resumedTransferMeasuresItsRateAfresh() {
+        let model = makeModel("a")
+        var table = runningTable(model)
+        table.updateProgress(model.id, progress: 0.1, at: 0)
+        table.updateProgress(model.id, progress: 0.4, at: 1)
+        table.finish(model.id, .paused(resumeData: resumeData), isInstalled: false)
+        XCTAssertEqual(table.start(model, isInstalled: false), .started)
+
+        // The resume reports the bytes already on disk; they must not count as fetched in no time.
+        table.updateProgress(model.id, progress: 0.4, at: 60)
+        XCTAssertEqual(table.displayState(for: model.id), .downloading(progress: 0.4))
+        table.updateProgress(model.id, progress: 0.5, at: 61)
+        XCTAssertEqual(
+            table.displayState(for: model.id),
+            .downloading(progress: 0.5, rate: DownloadRate(bytesPerSecond: 100, secondsRemaining: 5))
+        )
+    }
+
+    func test_advanceClock_letsAStalledRateFallAndIgnoresSettledTransfers() {
+        let model = makeModel("a")
+        var table = runningTable(model)
+        table.updateProgress(model.id, progress: 0.1, at: 0)
+        table.updateProgress(model.id, progress: 0.2, at: 1)
+
+        table.advanceClock(model.id, to: 7)
+        XCTAssertEqual(
+            table.displayState(for: model.id),
+            .downloading(progress: 0.2, rate: DownloadRate(bytesPerSecond: 0, secondsRemaining: nil))
+        )
+
+        table.finish(model.id, .completed, isInstalled: true)
+        let finished = table
+        table.advanceClock(model.id, to: 20)
+        XCTAssertEqual(table, finished)
+    }
+
     // MARK: - finish
 
     func test_finish_completed() {
@@ -352,5 +402,16 @@ final class ModelTransferTableTests: XCTestCase {
         cancelled.finish(dynamicModel.id, .cancelled, isInstalled: false)
         cancelled.refresh(catalog: []) { _ in false }
         XCTAssertNil(cancelled.displayState(for: dynamicModel.id))
+    }
+}
+
+private extension ModelTransferTable {
+    /// Reports `progress` of a 1,000-byte file, or no bytes of an unknown length for nil.
+    mutating func updateProgress(_ id: String, progress: Double?, at time: TimeInterval = 0) {
+        let sample = DownloadProgressSample(
+            bytesWritten: Int64(((progress ?? 0) * 1000).rounded()),
+            expectedBytes: progress == nil ? nil : 1000
+        )
+        updateProgress(id, sample, at: time)
     }
 }

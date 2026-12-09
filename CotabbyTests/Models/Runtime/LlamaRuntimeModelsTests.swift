@@ -19,6 +19,17 @@ final class LlamaRuntimeModelsTests: XCTestCase {
         XCTAssertEqual(ModelDownloadState.idle.statusText, "Not installed")
         XCTAssertEqual(ModelDownloadState.downloading(progress: nil).statusText, "Downloading")
         XCTAssertEqual(ModelDownloadState.downloading(progress: 0.426).statusText, "Downloading 43%")
+        XCTAssertEqual(
+            ModelDownloadState.downloading(
+                progress: 0.426,
+                rate: DownloadRate(bytesPerSecond: 42_500_000, secondsRemaining: 75)
+            ).statusText,
+            "Downloading 43% (42.5 MB/s · 1m 15s left)"
+        )
+        XCTAssertEqual(
+            ModelDownloadState.downloading(progress: nil, rate: DownloadRate(bytesPerSecond: 850_000)).statusText,
+            "Downloading (850 KB/s)"
+        )
         XCTAssertEqual(ModelDownloadState.paused(progress: 0.50).statusText, "Paused (50%)")
         XCTAssertEqual(ModelDownloadState.paused(progress: nil).statusText, "Paused")
         XCTAssertEqual(ModelDownloadState.downloaded.statusText, "Installed")

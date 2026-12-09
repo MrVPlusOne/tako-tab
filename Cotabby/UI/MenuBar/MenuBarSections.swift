@@ -103,7 +103,9 @@ struct MenuBarModelDownloadCard: View {
     private var detail: String {
         var parts: [String] = []
         switch download.state {
-        case .downloading(let progress), .paused(let progress):
+        case .downloading(let progress, let rate):
+            parts = [progress.map(Self.percent), rate?.text].compactMap { $0 }
+        case .paused(let progress):
             parts = [progress.map(Self.percent)].compactMap { $0 }
         case .failed(let message):
             parts = [message]
