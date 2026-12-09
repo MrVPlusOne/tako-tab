@@ -17,7 +17,7 @@ struct GeneralPaneView: View {
     var body: some View {
         SettingsPaneScaffold {
             Section("Status") {
-                Toggle(isOn: suggestionSettings.binding(\.isGloballyEnabled) { $0.setGloballyEnabled($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.general.isGloballyEnabled)) {
                     SettingsRowLabel(
                         title: "Enable Globally",
                         description: "Turn Tako Tab off everywhere without quitting the app.",
@@ -38,7 +38,7 @@ struct GeneralPaneView: View {
                 }
                 .settingsItem(.openAtLogin)
 
-                Toggle(isOn: suggestionSettings.binding(\.isMenuBarIconVisible) { $0.setMenuBarIconVisible($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.presentation.isMenuBarIconVisible)) {
                     SettingsRowLabel(
                         title: "Show Tako Tab in Menu Bar",
                         description: "Keep Tako Tab's icon in the menu bar. If hidden, open Tako Tab again to show Settings.",

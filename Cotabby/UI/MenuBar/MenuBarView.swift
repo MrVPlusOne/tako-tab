@@ -315,7 +315,7 @@ struct MenuBarView: View {
     private var debugSection: some View {
         MenuBarSwitchRow(
             title: "Debug recording",
-            isOn: suggestionSettings.binding(\.isDebugRecordingEnabled) { $0.setDebugRecordingEnabled($1) }
+            isOn: suggestionSettings.binding(\.general.isDebugRecordingEnabled)
         )
         .help("Keep the recent completions (prompt, suggestion, screen capture, what you typed next) and "
             + "the timing of model requests on this Mac, for debugging. ⌃⌥B saves the latest completion. "
@@ -438,19 +438,19 @@ struct MenuBarView: View {
     private var screenContextEnabledBinding: Binding<Bool> {
         Binding(
             get: { !suggestionSettings.isFastModeEnabled },
-            set: { suggestionSettings.setFastModeEnabled(!$0) }
+            set: { suggestionSettings.set(\.context.isFastModeEnabled, !$0) }
         )
     }
 
     private var selectedEngineBinding: Binding<SuggestionEngineKind> {
         Binding(
             get: { suggestionSettings.selectedEngine },
-            set: { suggestionSettings.selectEngine($0) }
+            set: { suggestionSettings.set(\.engine.selectedEngine, $0) }
         )
     }
 
     private var tokenLimitBinding: Binding<Int> {
-        suggestionSettings.binding(\.suggestionTokenLimit) { $0.setSuggestionTokenLimit($1) }
+        suggestionSettings.binding(\.completion.suggestionTokenLimit)
     }
 
     private var selectedModelBinding: Binding<String> {

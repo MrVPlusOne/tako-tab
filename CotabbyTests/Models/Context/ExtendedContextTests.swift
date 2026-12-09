@@ -21,7 +21,7 @@ final class ExtendedContextTests: XCTestCase {
         let defaults = IsolatedUserDefaults.make()
         let model = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
 
-        model.setExtendedContext("Hello ")
+        model.set(\.context.extendedContext, "Hello ")
 
         XCTAssertEqual(model.extendedContext, "Hello ")
     }
@@ -30,7 +30,7 @@ final class ExtendedContextTests: XCTestCase {
         let defaults = IsolatedUserDefaults.make()
         let model = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
 
-        model.setExtendedContext("Glossary:\n- meow: cat sound\n- woof: dog sound\n")
+        model.set(\.context.extendedContext, "Glossary:\n- meow: cat sound\n- woof: dog sound\n")
 
         XCTAssertEqual(model.extendedContext, "Glossary:\n- meow: cat sound\n- woof: dog sound\n")
     }
@@ -40,7 +40,7 @@ final class ExtendedContextTests: XCTestCase {
         let model = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
         let huge = String(repeating: "a", count: SuggestionSettingsStore.maximumExtendedContextCharacters + 250)
 
-        model.setExtendedContext(huge)
+        model.set(\.context.extendedContext, huge)
 
         XCTAssertEqual(model.extendedContext.count, SuggestionSettingsStore.maximumExtendedContextCharacters)
     }
@@ -49,8 +49,8 @@ final class ExtendedContextTests: XCTestCase {
         let defaults = IsolatedUserDefaults.make()
         let model = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
 
-        model.setExtendedContext("temporary")
-        model.setExtendedContext("")
+        model.set(\.context.extendedContext, "temporary")
+        model.set(\.context.extendedContext, "")
 
         XCTAssertEqual(model.extendedContext, "")
         let reloaded = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)

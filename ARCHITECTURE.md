@@ -118,11 +118,12 @@ owns permission reactions, engine runtime start/stop, overlays, model-directory 
 process-lifecycle behavior. Both retain subscriptions because both own different relationships.
 
 [SuggestionSettingsModel.swift](Cotabby/Models/Settings/SuggestionSettingsModel.swift) is the
-individually published UI-facing source of app behavior. Its
-[SuggestionSettingsData.swift](Cotabby/Models/Settings/SuggestionSettingsData.swift) projection groups
-the same values by product domain without replacing the existing API. The immutable snapshot used by
+UI-facing source of app behavior. It publishes one
+[SuggestionSettingsData.swift](Cotabby/Models/Settings/SuggestionSettingsData.swift) value, grouped by
+product domain, and every write goes through one normalizing `set`. The immutable snapshot used by
 the pipeline is derived from those domains. [SuggestionSettingsStore.swift](Cotabby/Support/Settings/SuggestionSettingsStore.swift)
-keeps the established flat UserDefaults keys stable; endpoint credentials live in Keychain.
+keeps the established flat UserDefaults keys stable in one table of `SettingKey` rows; endpoint
+credentials live in Keychain.
 
 ## Suggestion State Machine
 

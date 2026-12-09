@@ -28,7 +28,7 @@ extension EngineAndModelPaneView {
     var selectedEngineBinding: Binding<SuggestionEngineKind> {
         Binding(
             get: { suggestionSettings.selectedEngine },
-            set: { suggestionSettings.selectEngine($0) }
+            set: { suggestionSettings.set(\.engine.selectedEngine, $0) }
         )
     }
 
@@ -49,7 +49,7 @@ extension EngineAndModelPaneView {
         Binding(
             get: { suggestionSettings.openAICompatibleBaseURL },
             set: { value in
-                suggestionSettings.setOpenAICompatibleBaseURL(value)
+                suggestionSettings.set(\.engine.openAICompatibleBaseURL, value)
                 openAICompatibleConnectionModel.invalidate()
             }
         )
@@ -151,7 +151,8 @@ extension EngineAndModelPaneView {
     /// remain untouched because they may still be valid for the default Ollama server. Invalidating
     /// discovery makes the status honest until the user explicitly connects again.
     func resetEndpointBaseURL() {
-        suggestionSettings.setOpenAICompatibleBaseURL(
+        suggestionSettings.set(
+            \.engine.openAICompatibleBaseURL,
             OpenAICompatibleEndpointConfiguration.defaultBaseURLString
         )
         openAICompatibleConnectionModel.invalidate()
@@ -180,7 +181,7 @@ extension EngineAndModelPaneView {
                     currentSelection: suggestionSettings.openAICompatibleModelName,
                     discoveredModels: openAICompatibleConnectionModel.models
                 ), preferredModel != suggestionSettings.openAICompatibleModelName {
-                    suggestionSettings.setOpenAICompatibleModelName(preferredModel)
+                    suggestionSettings.set(\.engine.openAICompatibleModelName, preferredModel)
                 }
             } catch {
                 endpointCredentialError = error.localizedDescription

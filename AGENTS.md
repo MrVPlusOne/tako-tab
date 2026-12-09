@@ -79,11 +79,13 @@ Start here when you need to understand lifecycle:
 and wires cross-subsystem subscriptions. SwiftUI views should observe objects from that graph
 rather than creating services directly.
 
-`SuggestionSettingsModel` remains the individually `@Published` UI-facing compatibility surface.
-Its `domainSettings` projection groups the same durable values into general, engine, completion,
-context, correction, presentation, inline-feature, and shortcut domains. `SuggestionSettingsStore`
-keeps the existing flat UserDefaults keys stable, and `SuggestionSettingsSnapshot` is the immutable
-behavior boundary consumed by the suggestion pipeline.
+`SuggestionSettingsModel` publishes one value, `data` (`SuggestionSettingsData`), grouped into
+general, engine, completion, context, correction, presentation, and shortcut domains. Readers use
+the flat names (`settings.isFastModeEnabled`, forwarded to `data`), writes go through
+`set(\.context.isFastModeEnabled, true)`, and observers use `publisher(for:)` or `snapshotPublisher`.
+`SuggestionSettingsStore` keeps the existing flat UserDefaults keys stable in one table of
+`SettingKey` rows (a new preference is one new row), and `SuggestionSettingsSnapshot` is the
+immutable behavior boundary consumed by the suggestion pipeline.
 
 This ownership rule prevents duplicate Accessibility observers, duplicate input monitors, runtime
 reload races, and mismatched settings state.

@@ -3,11 +3,10 @@ import CoreGraphics
 import XCTest
 @testable import Cotabby
 
-/// Locks the settings facade: every setter persists through the store (so a fresh model reload
-/// sees the value), every guard makes repeat writes no-ops, and the cross-field policies
-/// (keybinding conflicts, hint-label fallback, power-profile seeding) hold. The pure store is
-/// tested in isolation in `SuggestionSettingsStoreTests`; these tests cover the facade wiring,
-/// which is exactly the layer a renamed defaults key or a dropped save call would break.
+/// Locks the settings facade: `set` normalizes, persists and publishes once (a fresh model reload
+/// sees the value, a repeat write is a no-op), reset restores the defaults durably, and the
+/// cross-field policies (keybinding conflicts, hint-label fallback, pauses, disabled apps) hold.
+/// The table of keys is tested in `SuggestionSettingsStoreTests`; these tests cover the facade.
 @MainActor
 final class SuggestionSettingsModelTests: XCTestCase {
     private var defaults: UserDefaults!
@@ -26,173 +25,53 @@ final class SuggestionSettingsModelTests: XCTestCase {
         SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
     }
 
-    // MARK: - Setter persistence round-trip
+    private func makePristineModel() -> SuggestionSettingsModel {
+        SuggestionSettingsModel(configuration: .standard, userDefaults: IsolatedUserDefaults.make())
+    }
 
-    func test_debugOverlaysDefaultOffPublishPersistAndResetWithoutChangingInference() {
+    // MARK: - Writes, persistence and reset
+
+    func test_set_persistsPublishesOnceAndReadsThroughTheFlatName() {
+        let model = makeModel()
+        var values: [Bool] = []
+        let subscription = model.publisher(for: \.context.isFastModeEnabled).sink { values.append($0) }
+        defer { subscription.cancel() }
+
+        model.set(\.context.isFastModeEnabled, true)
+        model.set(\.context.isFastModeEnabled, true)
+        model.set(\.context.userName, "Ada")
+
+        XCTAssertEqual(values, [false, true], "a repeat write and an unrelated write do not re-emit")
+        XCTAssertTrue(model.isFastModeEnabled)
+        XCTAssertTrue(makeModel().isFastModeEnabled)
+        XCTAssertEqual(makeModel().userName, "Ada")
+    }
+
+    func test_load_andResetToDefaults_coverEveryField() {
+        SuggestionSettingsStore(userDefaults: defaults).save(.everyFieldChanged)
+        let model = makeModel()
+        XCTAssertEqual(model.data, .everyFieldChanged)
+
+        model.resetToDefaults()
+
+        var expected = makePristineModel().data
+        // A reset must leave a hidden menu bar icon hidden.
+        expected.presentation.isMenuBarIconVisible = false
+        XCTAssertEqual(model.data, expected)
+        XCTAssertEqual(makeModel().data, expected, "the reset persists for the next launch")
+    }
+
+    func test_debugOverlays_neverReachTheInferenceSnapshot() {
         let model = makeModel()
         let inferenceSettings = model.snapshot
-        var values: [Bool] = []
-        let subscription = model.$showDevelopmentDebugOverlays.sink { values.append($0) }
+        var snapshots = 0
+        let subscription = model.snapshotPublisher.sink { _ in snapshots += 1 }
         defer { subscription.cancel() }
-        XCTAssertFalse(model.showDevelopmentDebugOverlays)
 
-        model.setShowDevelopmentDebugOverlays(true)
-        model.setShowDevelopmentDebugOverlays(true)
-        XCTAssertEqual(values, [false, true])
-        XCTAssertTrue(model.domainSettings.presentation.showDevelopmentDebugOverlays)
-        XCTAssertTrue(makeModel().showDevelopmentDebugOverlays)
+        model.set(\.presentation.showDevelopmentDebugOverlays, true)
+
         XCTAssertEqual(model.snapshot, inferenceSettings)
-
-        model.resetToDefaults()
-        XCTAssertEqual(values.last, false)
-        XCTAssertFalse(makeModel().showDevelopmentDebugOverlays)
-    }
-
-    func test_setters_persistThroughStoreAndReloadInAFreshModel() {
-        let model = makeModel()
-
-        // Each setter runs twice with the same value: the first call exercises the mutate+save
-        // path, the second the same-value guard. A silent guard regression (saving anyway) is
-        // invisible here, but a broken save or a load/save key mismatch fails the reload below.
-        for _ in 0..<2 {
-            model.setGloballyEnabled(false)
-            model.pauseSuggestions(for: .indefinitely)
-            model.selectEngine(.openAICompatible)
-            model.setOpenAICompatibleBaseURL("https://models.example.com/v1")
-            model.setOpenAICompatibleModelName("endpoint-model")
-            model.setOpenAICompatibleAPIMode(.completions)
-            model.setSuggestionTokenLimit(20)
-            model.setFastModeEnabled(true)
-            model.setSuppressCompletionsOnTypo(true)
-            model.setDebugRecordingEnabled(true)
-            model.setLowPowerModeAutoDisableEnabled(false)
-            model.setMenuBarIconVisible(false)
-            model.setMirrorPreference(.alwaysMirror)
-            model.setMultiLineEnabled(true)
-            model.setSuggestWithinWords(false)
-            model.setSuggestInIntegratedTerminals(true)
-            model.setShowIndicator(false)
-            model.setShowAcceptanceHint(false)
-            model.setUserName("Ada")
-            model.setExtendedContext("Glossary: cotabby means tea whisk")
-            // Mid-range values: a load path that re-clamped to a bound would fail the reload below.
-            model.setGhostTextOpacity(0.5)
-            model.setCustomSuggestionTextColorHex("#a1b2c3")
-        }
-
-        let reloaded = makeModel()
-        XCTAssertFalse(reloaded.isGloballyEnabled)
-        XCTAssertTrue(reloaded.isTemporarilyPaused)
-        XCTAssertEqual(reloaded.selectedEngine, .openAICompatible)
-        XCTAssertEqual(reloaded.openAICompatibleBaseURL, "https://models.example.com/v1")
-        XCTAssertEqual(reloaded.openAICompatibleModelName, "endpoint-model")
-        XCTAssertEqual(reloaded.openAICompatibleAPIMode, .completions)
-        XCTAssertEqual(reloaded.suggestionTokenLimit, 20)
-        XCTAssertTrue(reloaded.isFastModeEnabled)
-        XCTAssertTrue(reloaded.suppressCompletionsOnTypo)
-        XCTAssertTrue(reloaded.isDebugRecordingEnabled)
-        XCTAssertFalse(reloaded.isLowPowerModeAutoDisableEnabled)
-        XCTAssertFalse(reloaded.isMenuBarIconVisible)
-        XCTAssertEqual(reloaded.mirrorPreference, .alwaysMirror)
-        XCTAssertTrue(reloaded.isMultiLineEnabled)
-        XCTAssertFalse(reloaded.suggestWithinWords)
-        XCTAssertTrue(reloaded.suggestInIntegratedTerminals)
-        XCTAssertFalse(reloaded.showIndicator)
-        XCTAssertFalse(reloaded.showAcceptanceHint)
-        XCTAssertEqual(reloaded.userName, "Ada")
-        XCTAssertEqual(reloaded.extendedContext, "Glossary: cotabby means tea whisk")
-        XCTAssertEqual(reloaded.ghostTextOpacity, 0.5)
-        XCTAssertEqual(reloaded.customSuggestionTextColorHex, "A1B2C3")
-    }
-
-    // MARK: - Reset to defaults
-
-    func test_resetToDefaults_restoresEveryFieldToItsDefault() {
-        // Seed the fields that have no facade setter (keybindings, debounce/poll, list-valued prefs)
-        // straight through a store on the same suite, so the model loads them non-default and the
-        // assertions below would catch a missing line in `resetToDefaults`'s fan-out for any of them.
-        let seed = SuggestionSettingsStore(userDefaults: defaults)
-        seed.saveAcceptanceKey(SuggestionShortcutBindingSettings(keyCode: 36, modifiers: [], label: "Return"))
-        seed.saveFullAcceptance(.key(SuggestionShortcutBindingSettings(keyCode: 49, modifiers: [], label: "Space")))
-        seed.saveGlobalToggleKey(SuggestionShortcutBindingSettings(keyCode: 47, modifiers: [], label: "."))
-        seed.saveDebounceMilliseconds(15)
-        seed.saveFocusPollIntervalMilliseconds(30)
-        seed.saveResponseLanguages(["French"])
-        seed.saveDisabledAppRules(
-            [DisabledApplicationRule(bundleIdentifier: "com.example.app", displayName: "Example")]
-        )
-
-        let model = makeModel()
-
-        // Dirty every field reachable through a setter with a genuine non-default value.
-        model.setGloballyEnabled(false)
-        model.selectEngine(.openAICompatible)
-        model.setOpenAICompatibleBaseURL("https://models.example.com/v1")
-        model.setOpenAICompatibleModelName("endpoint-model")
-        model.setOpenAICompatibleAPIMode(.completions)
-        model.setSuggestionTokenLimit(20)
-        model.setSurfaceContextEnabled(false)
-        model.setFastModeEnabled(true)
-        model.setSuppressCompletionsOnTypo(false)
-        model.setDebugRecordingEnabled(true)
-        model.setLowPowerModeAutoDisableEnabled(false)
-        model.setMirrorPreference(.alwaysMirror)
-        model.setMultiLineEnabled(true)
-        model.setSuggestWithinWords(false)
-        model.setSuggestInIntegratedTerminals(true)
-        model.setShowIndicator(false)
-        model.setShowAcceptanceHint(false)
-        model.setUserName("Ada")
-        model.setExtendedContext("Glossary: cotabby means tea whisk")
-        model.setGhostTextOpacity(SuggestionSettingsStore.minimumGhostTextOpacity)
-        model.setCustomSuggestionTextColorHex("#a1b2c3")
-
-        model.resetToDefaults()
-
-        // A model freshly loaded on a clean suite IS the default state; compare field-for-field so a
-        // dropped assignment in `resetToDefaults` (or a missed store key) fails here.
-        let pristine = SuggestionSettingsModel(configuration: .standard, userDefaults: IsolatedUserDefaults.make())
-
-        XCTAssertEqual(model.isGloballyEnabled, pristine.isGloballyEnabled)
-        XCTAssertEqual(model.selectedEngine, pristine.selectedEngine)
-        XCTAssertEqual(model.openAICompatibleBaseURL, pristine.openAICompatibleBaseURL)
-        XCTAssertEqual(model.openAICompatibleModelName, pristine.openAICompatibleModelName)
-        XCTAssertEqual(model.openAICompatibleAPIMode, pristine.openAICompatibleAPIMode)
-        XCTAssertEqual(model.suggestionTokenLimit, pristine.suggestionTokenLimit)
-        XCTAssertEqual(model.isSurfaceContextEnabled, pristine.isSurfaceContextEnabled)
-        XCTAssertEqual(model.isFastModeEnabled, pristine.isFastModeEnabled)
-        XCTAssertEqual(model.suppressCompletionsOnTypo, pristine.suppressCompletionsOnTypo)
-        XCTAssertEqual(model.isDebugRecordingEnabled, pristine.isDebugRecordingEnabled)
-        XCTAssertEqual(model.isLowPowerModeAutoDisableEnabled, pristine.isLowPowerModeAutoDisableEnabled)
-        XCTAssertEqual(model.mirrorPreference, pristine.mirrorPreference)
-        XCTAssertEqual(model.isMultiLineEnabled, pristine.isMultiLineEnabled)
-        XCTAssertEqual(model.suggestWithinWords, pristine.suggestWithinWords)
-        XCTAssertEqual(model.suggestInIntegratedTerminals, pristine.suggestInIntegratedTerminals)
-        XCTAssertEqual(model.showIndicator, pristine.showIndicator)
-        XCTAssertEqual(model.showAcceptanceHint, pristine.showAcceptanceHint)
-        XCTAssertEqual(model.userName, pristine.userName)
-        XCTAssertEqual(model.extendedContext, pristine.extendedContext)
-        XCTAssertEqual(model.ghostTextOpacity, pristine.ghostTextOpacity)
-        XCTAssertEqual(model.customSuggestionTextColorHex, pristine.customSuggestionTextColorHex)
-        // Seeded (no-setter) fields:
-        XCTAssertEqual(model.acceptanceKeyCode, pristine.acceptanceKeyCode)
-        XCTAssertEqual(model.acceptanceKeyLabel, pristine.acceptanceKeyLabel)
-        XCTAssertEqual(model.fullAcceptanceKeyCode, pristine.fullAcceptanceKeyCode)
-        XCTAssertEqual(model.fullAcceptanceKeyLabel, pristine.fullAcceptanceKeyLabel)
-        XCTAssertEqual(model.globalToggleKeyCode, pristine.globalToggleKeyCode)
-        XCTAssertEqual(model.globalToggleKeyLabel, pristine.globalToggleKeyLabel)
-        XCTAssertEqual(model.debounceMilliseconds, pristine.debounceMilliseconds)
-        XCTAssertEqual(model.focusPollIntervalMilliseconds, pristine.focusPollIntervalMilliseconds)
-        XCTAssertEqual(model.responseLanguages, pristine.responseLanguages)
-        XCTAssertEqual(model.disabledAppRules, pristine.disabledAppRules)
-
-        // Durable: a fresh model on the same suite reads the defaults the reset persisted.
-        let reloaded = makeModel()
-        XCTAssertEqual(reloaded.isGloballyEnabled, pristine.isGloballyEnabled)
-        XCTAssertEqual(reloaded.userName, pristine.userName)
-        XCTAssertEqual(reloaded.mirrorPreference, pristine.mirrorPreference)
-        XCTAssertEqual(reloaded.acceptanceKeyCode, pristine.acceptanceKeyCode)
-        XCTAssertEqual(reloaded.disabledAppRules, pristine.disabledAppRules)
+        XCTAssertEqual(snapshots, 1, "a presentation-only change must not restart suggestion work")
     }
 
     func test_endpointCredentialReset() throws {
@@ -225,60 +104,48 @@ final class SuggestionSettingsModelTests: XCTestCase {
         defer { subscription.cancel() }
         XCTAssertEqual(decisions, [true], "Open Source is the default engine")
 
-        model.selectEngine(.openAICompatible)
-        model.selectEngine(.openAICompatible)
+        model.set(\.engine.selectedEngine, .openAICompatible)
+        model.set(\.engine.selectedEngine, .openAICompatible)
         XCTAssertEqual(decisions, [true, false])
         XCTAssertFalse(model.keepsLocalRuntimeLoaded)
 
-        model.selectEngine(.llamaOpenSource)
+        model.set(\.engine.selectedEngine, .llamaOpenSource)
         XCTAssertEqual(decisions, [true, false, true])
         XCTAssertTrue(model.keepsLocalRuntimeLoaded)
     }
 
-    /// `snapshot` and `snapshotPublisher` build the same value from two hand-written field lists.
-    /// Dirtying a field from every publisher group and comparing the two catches a setting that was
-    /// added to one list but not the other, or wired to the wrong slot in the publisher's tuples.
-    func test_snapshotPublisher_emitsTheSameSnapshotTheModelReports() {
+    // MARK: - Snapshot
+
+    func test_snapshotPublisher_emitsTheCurrentSnapshotThenDistinctChanges() {
         let model = makeModel()
-        var latest: SuggestionSettingsSnapshot?
-        let subscription = model.snapshotPublisher.sink { latest = $0 }
+        var snapshots: [SuggestionSettingsSnapshot] = []
+        let subscription = model.snapshotPublisher.sink { snapshots.append($0) }
         defer { subscription.cancel() }
+        XCTAssertEqual(snapshots, [model.snapshot])
 
-        model.setGloballyEnabled(false)
+        model.set(\.completion.suggestWithinWords, false)
+        model.set(\.completion.suggestWithinWords, false)
         model.pauseSuggestions(for: .indefinitely)
-        model.disableApplication(bundleIdentifier: "com.example.app", displayName: "Example")
-        model.selectEngine(.openAICompatible)
-        model.setSuggestionTokenLimit(20)
-        model.setSurfaceContextEnabled(false)
-        model.setFastModeEnabled(true)
-        model.setMirrorPreference(.alwaysMirror)
-        model.setSuppressCompletionsOnTypo(false)
-        model.setUserName("Ada")
-        model.setLanguages(["French"])
-        model.setExtendedContext("Glossary")
-        model.setMultiLineEnabled(true)
-        model.setSuggestWithinWords(false)
         model.setDoubleTapFullAcceptance()
-        model.setTabLeavesSingleLineFields(true)
-        model.setSuggestInIntegratedTerminals(true)
-        model.setLowPowerModeAutoDisableEnabled(false)
+        model.disableApplication(bundleIdentifier: "com.example.app", displayName: "Example")
 
-        XCTAssertEqual(latest, model.snapshot)
-        // Guards against the comparison passing only because nothing above reached the snapshot.
-        XCTAssertNotEqual(latest, makePristineModel().snapshot)
-    }
+        XCTAssertEqual(snapshots.count, 5, "a repeated value must not restart suggestion work")
+        XCTAssertEqual(snapshots.last, model.snapshot)
+        XCTAssertEqual(snapshots.last?.isTemporarilyPaused, true)
+        XCTAssertEqual(snapshots.last?.doubleTapAcceptsEntireSuggestion, true)
+        XCTAssertTrue(snapshots.last?.disabledAppBundleIdentifiers.contains("com.example.app") == true)
 
-    private func makePristineModel() -> SuggestionSettingsModel {
-        SuggestionSettingsModel(configuration: .standard, userDefaults: IsolatedUserDefaults.make())
+        model.resetToDefaults()
+        XCTAssertEqual(snapshots.last, makePristineModel().snapshot)
     }
 
     // MARK: - Endpoint configuration
 
     func test_openAICompatibleConfiguration_validatesTheStoredEndpointFields() throws {
         let model = makeModel()
-        model.setOpenAICompatibleBaseURL("http://localhost:1234/")
-        model.setOpenAICompatibleModelName("  local-model  ")
-        model.setOpenAICompatibleAPIMode(.chatCompletions)
+        model.set(\.engine.openAICompatibleBaseURL, "http://localhost:1234/")
+        model.set(\.engine.openAICompatibleModelName, "  local-model  ")
+        model.set(\.engine.openAICompatibleAPIMode, .chatCompletions)
 
         let configuration = try model.openAICompatibleConfiguration
 
@@ -286,7 +153,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(configuration.modelName, "local-model")
         XCTAssertEqual(configuration.apiMode, .chatCompletions)
 
-        model.setOpenAICompatibleBaseURL("ftp://example.com/v1")
+        model.set(\.engine.openAICompatibleBaseURL, "ftp://example.com/v1")
         XCTAssertThrowsError(try model.openAICompatibleConfiguration) { error in
             XCTAssertEqual(error as? OpenAICompatibleEndpointError, .invalidBaseURL)
         }
@@ -294,7 +161,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     func test_openAICompatibleConfigurationError_namesWhatBlocksTheEndpoint() {
         let model = makeModel()
-        model.setOpenAICompatibleBaseURL("http://localhost:1234/v1")
+        model.set(\.engine.openAICompatibleBaseURL, "http://localhost:1234/v1")
 
         // A valid URL with no model chosen still cannot serve a request.
         XCTAssertEqual(
@@ -302,27 +169,14 @@ final class SuggestionSettingsModelTests: XCTestCase {
             OpenAICompatibleEndpointError.emptyModelName.localizedDescription
         )
 
-        model.setOpenAICompatibleModelName("local-model")
+        model.set(\.engine.openAICompatibleModelName, "local-model")
         XCTAssertNil(model.openAICompatibleConfigurationError)
 
-        model.setOpenAICompatibleBaseURL("ftp://example.com/v1")
+        model.set(\.engine.openAICompatibleBaseURL, "ftp://example.com/v1")
         XCTAssertEqual(
             model.openAICompatibleConfigurationError,
             OpenAICompatibleEndpointError.invalidBaseURL.localizedDescription
         )
-    }
-
-    // MARK: - Defaults
-
-    /// A fresh install starts with fast mode off and the mirror automatic, both in the model and
-    /// in the snapshot the request factory reads.
-    func test_freshModel_keepsFastModeOffAndMirrorAutomatic() {
-        let model = makeModel()
-
-        XCTAssertFalse(model.isFastModeEnabled)
-        XCTAssertFalse(model.snapshot.isFastModeEnabled)
-        XCTAssertEqual(model.mirrorPreference, .auto)
-        XCTAssertEqual(model.snapshot.mirrorPreference, .auto)
     }
 
     // MARK: - Disabled application rules
@@ -330,8 +184,9 @@ final class SuggestionSettingsModelTests: XCTestCase {
     /// The rule tests below start from an empty list so they see only the apps they add; the default
     /// list itself is covered by the two tests that follow them.
     private func makeModelWithNoDisabledApps() -> SuggestionSettingsModel {
-        SuggestionSettingsStore(userDefaults: defaults).saveDisabledAppRules([])
-        return makeModel()
+        let model = makeModel()
+        model.set(\.general.disabledAppRules, [])
+        return model
     }
 
     func test_disableApplication_addsNormalizedRuleAndDedupesByBundleIdentifier() {
@@ -440,7 +295,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     func test_acceptanceHintLabel_hiddenWhenHintDisabled() {
         let model = makeModel()
-        model.setShowAcceptanceHint(false)
+        model.set(\.presentation.showAcceptanceHint, false)
         XCTAssertNil(model.acceptanceHintLabel)
     }
 
@@ -594,179 +449,24 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.responseLanguages, LanguageCatalog.defaultLanguages)
     }
 
-    // MARK: - Clamps
+    // MARK: - Normalization
 
-    func test_setSuggestionTokenLimit_clampsToTheAllowedRange() {
+    func test_set_normalizesValuesOutsideTheirRange() {
         let model = makeModel()
 
-        model.setSuggestionTokenLimit(-10)
+        model.set(\.completion.suggestionTokenLimit, -10)
         XCTAssertEqual(model.suggestionTokenLimit, SuggestionLength.tokenLimits.lowerBound)
-        model.setSuggestionTokenLimit(9_999)
+        model.set(\.completion.suggestionTokenLimit, 9_999)
         XCTAssertEqual(model.suggestionTokenLimit, SuggestionLength.tokenLimits.upperBound)
-    }
 
-    func test_ghostTextAppearanceSetters_clampToDocumentedBounds() {
-        let model = makeModel()
-
-        model.setGhostTextOpacity(5.0)
+        model.set(\.presentation.ghostTextOpacity, 5.0)
         XCTAssertEqual(model.ghostTextOpacity, SuggestionSettingsStore.maximumGhostTextOpacity)
-        model.setGhostTextOpacity(-1)
+        model.set(\.presentation.ghostTextOpacity, -1)
         XCTAssertEqual(model.ghostTextOpacity, SuggestionSettingsStore.minimumGhostTextOpacity)
-    }
 
-    func test_ghostTextOpacityDefaultsToFullyOpaque() {
-        XCTAssertEqual(makeModel().ghostTextOpacity, 1.0)
-    }
-
-    func test_setCustomSuggestionTextColorHex_normalizesAndClears() {
-        let model = makeModel()
-
-        model.setCustomSuggestionTextColorHex("#a1b2c3")
+        model.set(\.presentation.customSuggestionTextColorHex, "#a1b2c3")
         XCTAssertEqual(model.customSuggestionTextColorHex, "A1B2C3")
-
-        model.setCustomSuggestionTextColorHex(nil)
+        model.set(\.presentation.customSuggestionTextColorHex, nil)
         XCTAssertNil(model.customSuggestionTextColorHex)
-    }
-
-    // MARK: - Snapshot publisher
-
-    func test_suggestWithinWords_publishesLivePolicyAndResetWithoutDuplicateEmissions() {
-        let model = makeModel()
-        var snapshots: [SuggestionSettingsSnapshot] = []
-        let subscription = model.snapshotPublisher.sink { snapshots.append($0) }
-        defer { subscription.cancel() }
-
-        XCTAssertEqual(snapshots.map(\.suggestWithinWords), [true])
-        model.setSuggestWithinWords(false)
-        XCTAssertEqual(snapshots.map(\.suggestWithinWords), [true, false])
-        XCTAssertEqual(snapshots.last, model.snapshot)
-        XCTAssertFalse(model.domainSettings.completion.suggestWithinWords)
-
-        model.setSuggestWithinWords(false)
-        XCTAssertEqual(snapshots.count, 2, "A repeated toggle value must not restart suggestion work")
-
-        model.resetToDefaults()
-        XCTAssertEqual(snapshots.map(\.suggestWithinWords), [true, false, true])
-        XCTAssertEqual(snapshots.last, model.snapshot)
-        XCTAssertTrue(makeModel().suggestWithinWords)
-    }
-
-    func test_suggestionTokenLimit_publishesLiveLengthAndResetWithoutDuplicateEmissions() {
-        let model = makeModel()
-        var snapshots: [SuggestionSettingsSnapshot] = []
-        let subscription = model.snapshotPublisher.sink { snapshots.append($0) }
-        defer { subscription.cancel() }
-
-        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [8])
-        model.setSuggestionTokenLimit(10)
-        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [8, 10])
-        XCTAssertEqual(snapshots.last, model.snapshot)
-
-        model.setSuggestionTokenLimit(10)
-        XCTAssertEqual(snapshots.count, 2, "A repeated value must not restart suggestion work")
-
-        model.resetToDefaults()
-        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [8, 10, 8])
-    }
-
-    func test_snapshotPublisher_emitsCurrentStateThenDistinctChangesOnly() {
-        let model = makeModel()
-        var snapshots: [SuggestionSettingsSnapshot] = []
-        var cancellables = Set<AnyCancellable>()
-        model.snapshotPublisher
-            .sink { snapshots.append($0) }
-            .store(in: &cancellables)
-
-        XCTAssertEqual(snapshots.count, 1, "CombineLatest must emit the current state on subscribe")
-        XCTAssertEqual(snapshots.last?.isGloballyEnabled, model.isGloballyEnabled)
-        XCTAssertEqual(snapshots.last?.isTemporarilyPaused, false)
-
-        let countBeforeNoOp = snapshots.count
-        model.setGloballyEnabled(model.isGloballyEnabled)
-        XCTAssertEqual(snapshots.count, countBeforeNoOp, "a same-value write must not re-emit")
-
-        model.setGloballyEnabled(!model.isGloballyEnabled)
-        XCTAssertEqual(snapshots.count, countBeforeNoOp + 1)
-        XCTAssertEqual(snapshots.last?.isGloballyEnabled, model.isGloballyEnabled)
-
-        model.pauseSuggestions(for: .indefinitely)
-        XCTAssertEqual(snapshots.last?.isTemporarilyPaused, true)
-
-        model.enableCotabby()
-        XCTAssertEqual(snapshots.last?.isTemporarilyPaused, false)
-        XCTAssertTrue(model.isGloballyEnabled)
-
-        // A length edit flows into the snapshot pre-clamped.
-        model.setSuggestionTokenLimit(200)
-        XCTAssertEqual(snapshots.last?.suggestionTokenLimit, SuggestionLength.tokenLimits.upperBound)
-
-        // The fourth grouped publisher must map to the matching snapshot field.
-        XCTAssertEqual(snapshots.last?.isLowPowerModeAutoDisableEnabled, true)
-        model.setLowPowerModeAutoDisableEnabled(false)
-        XCTAssertEqual(snapshots.last?.isLowPowerModeAutoDisableEnabled, false)
-    }
-
-    func test_snapshot_reflectsDisabledBundlesAndExtendedContext() {
-        let model = makeModel()
-        model.disableApplication(bundleIdentifier: "com.example.app", displayName: "Example")
-        model.setExtendedContext("context body")
-
-        let snapshot = model.snapshot
-        XCTAssertEqual(
-            snapshot.disabledAppBundleIdentifiers,
-            Set(SuggestionSettingsStore.defaultDisabledAppRules.map(\.bundleIdentifier)).union(["com.example.app"])
-        )
-        XCTAssertEqual(snapshot.extendedContext, "context body")
-    }
-
-    /// `snapshotPublisher` rebuilds the snapshot from a deeply nested `CombineLatest` tuple while
-    /// `snapshot` reads the properties directly. Mixed true/false values inside each tuple group mean
-    /// a swapped destructuring binding produces a mismatch here instead of shipping silently.
-    func test_snapshotPublisher_matchesDirectSnapshotAfterEveryGroupedFieldChanges() throws {
-        let model = makeModel()
-        var latest: SuggestionSettingsSnapshot?
-        let subscription = model.snapshotPublisher.sink { latest = $0 }
-        defer { subscription.cancel() }
-
-        model.selectEngine(.openAICompatible)
-        model.setSuggestionTokenLimit(10)
-        model.disableApplication(bundleIdentifier: "com.example.blocked", displayName: "Blocked")
-        model.pauseSuggestions(for: .indefinitely)
-        model.setFastModeEnabled(false)
-        model.setMirrorPreference(.alwaysMirror)
-        model.setSuppressCompletionsOnTypo(true)
-        model.setUserName("Ada")
-        model.addLanguage("German")
-        model.setMultiLineEnabled(true)
-        model.setSuggestWithinWords(false)
-        model.setDoubleTapFullAcceptance()
-        model.setExtendedContext("notes")
-        model.setSuggestInIntegratedTerminals(true)
-        model.setSurfaceContextEnabled(false)
-        model.setLowPowerModeAutoDisableEnabled(false)
-
-        let published = try XCTUnwrap(latest)
-        XCTAssertEqual(published, model.snapshot)
-
-        XCTAssertEqual(published.selectedEngine, .openAICompatible)
-        XCTAssertEqual(published.suggestionTokenLimit, 10)
-        XCTAssertEqual(
-            published.disabledAppBundleIdentifiers,
-            Set(SuggestionSettingsStore.defaultDisabledAppRules.map(\.bundleIdentifier)).union(["com.example.blocked"])
-        )
-        XCTAssertEqual(published.isGloballyEnabled, true)
-        XCTAssertEqual(published.isTemporarilyPaused, true)
-        XCTAssertEqual(published.isFastModeEnabled, false)
-        XCTAssertEqual(published.mirrorPreference, .alwaysMirror)
-        XCTAssertEqual(published.suppressCompletionsOnTypo, true)
-        XCTAssertEqual(published.userName, "Ada")
-        XCTAssertEqual(published.responseLanguages, LanguageCatalog.defaultLanguages + ["German"])
-        XCTAssertEqual(published.isMultiLineEnabled, true)
-        XCTAssertEqual(published.suggestWithinWords, false)
-        XCTAssertEqual(published.doubleTapAcceptsEntireSuggestion, true)
-        XCTAssertEqual(published.extendedContext, "notes")
-        XCTAssertEqual(published.suggestInIntegratedTerminals, true)
-        XCTAssertEqual(published.isSurfaceContextEnabled, false)
-        XCTAssertEqual(published.isLowPowerModeAutoDisableEnabled, false)
     }
 }

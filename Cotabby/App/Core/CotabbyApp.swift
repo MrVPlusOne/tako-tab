@@ -72,7 +72,7 @@ struct CotabbyApp: App {
     private var menuBarIconVisibilityBinding: Binding<Bool> {
         Binding(
             get: { isMenuBarIconVisible && !CotabbyAppEnvironment.isRunningUnderXCTest },
-            set: { appDelegate.suggestionSettings.setMenuBarIconVisible($0) }
+            set: { appDelegate.suggestionSettings.set(\.presentation.isMenuBarIconVisible, $0) }
         )
     }
 }

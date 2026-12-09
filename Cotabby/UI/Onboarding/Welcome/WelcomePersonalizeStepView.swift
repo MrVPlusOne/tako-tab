@@ -21,7 +21,7 @@ struct WelcomePersonalizeStepView: View {
                 personalizeCard(icon: "textformat", title: "Your name", index: 1) {
                     TextField("What should Tako Tab call you? (Optional)", text: Binding(
                         get: { suggestionSettings.userName },
-                        set: { suggestionSettings.setUserName($0) }
+                        set: { suggestionSettings.set(\.context.userName, $0) }
                     ))
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.large)

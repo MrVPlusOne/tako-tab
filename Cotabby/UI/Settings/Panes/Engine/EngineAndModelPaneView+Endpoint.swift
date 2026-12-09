@@ -97,7 +97,7 @@ extension EngineAndModelPaneView {
                 HStack(spacing: 6) {
                     TextField(
                         "",
-                        text: suggestionSettings.binding(\.openAICompatibleModelName) { $0.setOpenAICompatibleModelName($1) },
+                        text: suggestionSettings.binding(\.engine.openAICompatibleModelName),
                         prompt: Text("Enter model identifier")
                     )
                     .labelsHidden()
@@ -107,7 +107,7 @@ extension EngineAndModelPaneView {
                     Menu {
                         ForEach(openAICompatibleConnectionModel.models) { model in
                             Button(model.id) {
-                                suggestionSettings.setOpenAICompatibleModelName(model.id)
+                                suggestionSettings.set(\.engine.openAICompatibleModelName, model.id)
                             }
                         }
                     } label: {
@@ -130,7 +130,7 @@ extension EngineAndModelPaneView {
             }
             .settingsItem(.endpointModel)
 
-            Picker(selection: suggestionSettings.binding(\.openAICompatibleAPIMode) { $0.setOpenAICompatibleAPIMode($1) }) {
+            Picker(selection: suggestionSettings.binding(\.engine.openAICompatibleAPIMode)) {
                 Text("Chat Completions").tag(OpenAICompatibleAPIMode.chatCompletions)
                 Text("Text Completions").tag(OpenAICompatibleAPIMode.completions)
             } label: {

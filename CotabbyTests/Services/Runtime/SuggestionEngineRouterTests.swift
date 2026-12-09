@@ -53,8 +53,8 @@ final class SuggestionEngineRouterRoutingTests: XCTestCase {
     ) -> Rig {
         let defaults = IsolatedUserDefaults.make()
         let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
-        settings.selectEngine(engine)
-        settings.setDebugRecordingEnabled(debugRecording)
+        settings.set(\.engine.selectedEngine, engine)
+        settings.set(\.general.isDebugRecordingEnabled, debugRecording)
         let metrics = PerformanceMetricsStore(userDefaults: defaults)
         let llama = ScriptedEngine()
         let endpoint = ScriptedEngine()

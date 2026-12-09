@@ -2,15 +2,19 @@ import CoreGraphics
 import Foundation
 
 /// File overview:
-/// Loads, migrates, and persists `SuggestionSettingsData` against `UserDefaults`. This is the only
-/// type that knows the on-disk keys, the first-launch defaults, and the legacy-value migrations.
+/// Loads and persists `SuggestionSettingsData` against `UserDefaults`. This is the only type that
+/// knows the on-disk keys and how each stored value reads back.
 ///
-/// Pulling this out of the `@MainActor` `SuggestionSettingsModel` facade keeps the
-/// correctness-sensitive migration logic (which protects an existing user's settings across an app
-/// update) testable against an injected `UserDefaults` suite without SwiftUI observation. The facade
-/// owns one of these, calls `load(configuration:)` once on launch, and routes each setter through the
-/// matching `save…` method. The pure default constants, limits and value normalizers live here too,
-/// so the facade, the store and the Settings UI all read one definition of each.
+/// Every preference is one row of `settings`, a table of `SettingKey`s: the field it fills, the
+/// keys it owns, how it reads and writes, and how its value is kept in range. Load, save, change
+/// detection and reset all walk that one table, so a new preference is one new row rather than a
+/// key constant, a load branch, a save method, a write-back line and a reset entry. The pure default
+/// constants, limits and value normalizers live here too, so the settings model, the store and the
+/// Settings UI all read one definition of each.
+///
+/// The store is a value type with no state of its own besides the `UserDefaults` it writes to;
+/// `SuggestionSettingsModel` owns one for the app's lifetime and tests make their own against an
+/// isolated suite.
 struct SuggestionSettingsStore {
     private let userDefaults: UserDefaults
 
@@ -79,24 +83,6 @@ struct SuggestionSettingsStore {
         DisabledApplicationRule(bundleIdentifier: "com.jetbrains.rustrover", displayName: "RustRover")
     ]
 
-    // MARK: - UserDefaults keys
-
-    private static let isGloballyEnabledDefaultsKey = "cotabbyGloballyEnabled"
-    private static let pauseStateDefaultsKey = "cotabbySuggestionPauseState"
-    private static let disabledAppRulesDefaultsKey = "cotabbyDisabledAppRules"
-    private static let doubleTapFullAcceptanceDefaultsKey = "cotabbyDoubleTapAcceptsEntireSuggestion"
-    private static let tabLeavesSingleLineFieldsDefaultsKey = "cotabbyTabLeavesSingleLineFields"
-    private static let suggestInIntegratedTerminalsDefaultsKey = "cotabbySuggestInIntegratedTerminals"
-    private static let selectedIndicatorModeDefaultsKey = "cotabbySelectedIndicatorMode"
-    private static let showDevelopmentDebugOverlaysDefaultsKey = "cotabbyShowDevelopmentDebugOverlays"
-    private static let showAcceptanceHintDefaultsKey = "cotabbyShowAcceptanceHint"
-    private static let customSuggestionTextColorHexDefaultsKey = "cotabbyCustomSuggestionTextColorHex"
-    private static let ghostTextOpacityDefaultsKey = "cotabbyGhostTextOpacity"
-    private static let selectedEngineDefaultsKey = "cotabbySelectedEngine"
-    private static let openAICompatibleBaseURLDefaultsKey = "cotabbyOpenAICompatibleBaseURL"
-    private static let openAICompatibleModelNameDefaultsKey = "cotabbyOpenAICompatibleModelName"
-    private static let openAICompatibleAPIModeDefaultsKey = "cotabbyOpenAICompatibleAPIMode"
-    private static let suggestionTokenLimitDefaultsKey = "cotabbySuggestionTokenLimit"
     /// Retired settings, removed from defaults on load (see `load`) so nothing stale applies if a key
     /// is ever reused: the ghost size settings (the ghost is drawn at the host's text size), and, from
     /// the Dec 5, 2026 settings overhaul, Add Space After Accepting, Automatically Fix Typos and the
@@ -120,621 +106,188 @@ struct SuggestionSettingsStore {
         "cotabbySelectedWordCountPreset", "cotabbyUsingCustomWordCountRange",
         "cotabbyCustomWordCountLowWords", "cotabbyCustomWordCountHighWords", "cotabbyShowCaretIndicator"
     ]
-    private static let surfaceContextEnabledDefaultsKey = "cotabbySurfaceContextEnabled"
-    private static let fastModeEnabledDefaultsKey = "cotabbyFastModeEnabled"
-    private static let suppressCompletionsOnTypoDefaultsKey = "cotabbySuppressCompletionsOnTypo"
-    private static let lowPowerModeAutoDisableDefaultsKey = "cotabbyLowPowerModeAutoDisableEnabled"
+
     /// Shared with `CotabbyApp` because SwiftUI's scene-level `@AppStorage` is what invalidates the
     /// `MenuBarExtra` insertion binding when the settings model writes this preference.
     static let menuBarIconVisibleDefaultsKey = "cotabbyMenuBarIconVisible"
-    private static let mirrorPreferenceDefaultsKey = "cotabbyMirrorPreference"
-    private static let userNameDefaultsKey = "cotabbyUserName"
-    private static let extendedContextDefaultsKey = "cotabbyExtendedContext"
-    private static let responseLanguagesDefaultsKey = "cotabbyResponseLanguages"
-    private static let debounceMillisecondsDefaultsKey = "cotabbyDebounceMilliseconds"
-    private static let focusPollIntervalMillisecondsDefaultsKey = "cotabbyFocusPollIntervalMilliseconds"
-    private static let multiLineEnabledDefaultsKey = "cotabbyMultiLineEnabled"
-    private static let suggestWithinWordsDefaultsKey = "cotabbySuggestWithinWords"
-    private static let nextWordOnlyWhileTypingDefaultsKey = "cotabbyNextWordOnlyWhileTyping"
-    private static let tabAcceptSparksDefaultsKey = "cotabbyTabAcceptSparks"
-    private static let fillInTheMiddleEnabledDefaultsKey = "cotabbyFillInTheMiddleEnabled"
-    private static let acceptanceKeyCodeDefaultsKey = "cotabbyAcceptanceKeyCode"
-    private static let acceptanceKeyModifiersDefaultsKey = "cotabbyAcceptanceKeyModifiers"
-    private static let acceptanceKeyLabelDefaultsKey = "cotabbyAcceptanceKeyLabel"
-    private static let fullAcceptanceKeyCodeDefaultsKey = "cotabbyFullAcceptanceKeyCode"
-    private static let fullAcceptanceKeyModifiersDefaultsKey = "cotabbyFullAcceptanceKeyModifiers"
-    private static let fullAcceptanceKeyLabelDefaultsKey = "cotabbyFullAcceptanceKeyLabel"
-    private static let fullAcceptanceDefaultRevisionDefaultsKey = "cotabbyFullAcceptanceDefaultRevision"
-    private static let globalToggleKeyCodeDefaultsKey = "cotabbyGlobalToggleKeyCode"
-    private static let globalToggleKeyModifiersDefaultsKey = "cotabbyGlobalToggleKeyModifiers"
-    private static let globalToggleKeyLabelDefaultsKey = "cotabbyGlobalToggleKeyLabel"
 
-    /// Every persisted-preference key this store owns, in one place so `resetToDefaults` clears the
-    /// full set. App state that is deliberately *not* a preference lives under other keys and is
-    /// intentionally excluded: onboarding progress, the one-time login-item default flag, the lifetime
-    /// usage statistics and the performance metrics.
-    /// `menuBarIconVisibleDefaultsKey` is also absent, so a reset leaves a hidden menu bar icon hidden.
-    /// A new preference key must be added here and dirtied in
-    /// `test_resetToDefaults_clearsAllKeysAndReloadsDefaults`, which only catches a missing key for
-    /// the fields it writes.
-    private static let allPreferenceDefaultsKeys: [String] = [
-        isGloballyEnabledDefaultsKey,
-        pauseStateDefaultsKey,
-        disabledAppRulesDefaultsKey,
-        doubleTapFullAcceptanceDefaultsKey,
-        tabLeavesSingleLineFieldsDefaultsKey,
-        suggestInIntegratedTerminalsDefaultsKey,
-        selectedIndicatorModeDefaultsKey,
-        showAcceptanceHintDefaultsKey,
-        showDevelopmentDebugOverlaysDefaultsKey,
-        customSuggestionTextColorHexDefaultsKey,
-        ghostTextOpacityDefaultsKey,
-        selectedEngineDefaultsKey,
-        openAICompatibleBaseURLDefaultsKey,
-        openAICompatibleModelNameDefaultsKey,
-        openAICompatibleAPIModeDefaultsKey,
-        suggestionTokenLimitDefaultsKey,
-        surfaceContextEnabledDefaultsKey,
-        fastModeEnabledDefaultsKey,
-        suppressCompletionsOnTypoDefaultsKey,
-        CotabbyDebugOptions.recordingDefaultsKey,
-        lowPowerModeAutoDisableDefaultsKey,
-        mirrorPreferenceDefaultsKey,
-        userNameDefaultsKey,
-        extendedContextDefaultsKey,
-        responseLanguagesDefaultsKey,
-        debounceMillisecondsDefaultsKey,
-        focusPollIntervalMillisecondsDefaultsKey,
-        multiLineEnabledDefaultsKey,
-        suggestWithinWordsDefaultsKey,
-        nextWordOnlyWhileTypingDefaultsKey,
-        tabAcceptSparksDefaultsKey,
-        fillInTheMiddleEnabledDefaultsKey,
-        acceptanceKeyCodeDefaultsKey,
-        acceptanceKeyModifiersDefaultsKey,
-        acceptanceKeyLabelDefaultsKey,
-        fullAcceptanceKeyCodeDefaultsKey,
-        fullAcceptanceKeyModifiersDefaultsKey,
-        fullAcceptanceKeyLabelDefaultsKey,
-        fullAcceptanceDefaultRevisionDefaultsKey,
-        globalToggleKeyCodeDefaultsKey,
-        globalToggleKeyModifiersDefaultsKey,
-        globalToggleKeyLabelDefaultsKey
+    // MARK: - The table
+
+    /// Every persisted preference, one row each. Key strings are the ones every shipped build used;
+    /// renaming one orphans existing users' choices.
+    static let settings: [SettingKey] = [
+        .value(\.general.isGloballyEnabled, "cotabbyGloballyEnabled"),
+        .field(
+            \.general.pauseState, keys: ["cotabbySuggestionPauseState"],
+            // An expired pause is dropped on read, so a Mac that slept past the deadline never comes
+            // back in a stale disabled state.
+            read: { defaults, _ in
+                defaults.data(forKey: "cotabbySuggestionPauseState")
+                    .flatMap { try? JSONDecoder().decode(SuggestionPauseState.self, from: $0) }?
+                    .activeState()
+            },
+            write: { pauseState, defaults in
+                let encoded = pauseState.flatMap { try? JSONEncoder().encode($0) }
+                defaults.set(encoded, forKey: "cotabbySuggestionPauseState")
+            }
+        ),
+        .field(
+            \.general.disabledAppRules, keys: ["cotabbyDisabledAppRules"],
+            // A missing key means "never chosen" and starts from `defaultDisabledAppRules`; an
+            // empty list is a real choice and stays empty.
+            read: { defaults, _ in
+                guard let data = defaults.data(forKey: "cotabbyDisabledAppRules") else {
+                    return sanitizedDisabledAppRules(defaultDisabledAppRules)
+                }
+                let decoded = try? JSONDecoder().decode([DisabledApplicationRule].self, from: data)
+                return sanitizedDisabledAppRules(decoded ?? [])
+            },
+            write: { rules, defaults in
+                defaults.set(try? JSONEncoder().encode(rules), forKey: "cotabbyDisabledAppRules")
+            }
+        ),
+        .value(\.general.suggestInIntegratedTerminals, "cotabbySuggestInIntegratedTerminals"),
+        .field(
+            \.general.isDebugRecordingEnabled, keys: [CotabbyDebugOptions.recordingDefaultsKey],
+            // Off for a fresh install. The switch used to be "Record completions", on by default, so
+            // an install that has run before (it has saved the global switch) keeps recording until
+            // the user turns it off. Reads run before any write-back, so the check sees the old state.
+            read: { defaults, _ in
+                defaults.object(forKey: CotabbyDebugOptions.recordingDefaultsKey) as? Bool
+                    ?? (defaults.object(forKey: "cotabbyGloballyEnabled") != nil)
+            },
+            write: { enabled, defaults in defaults.set(enabled, forKey: CotabbyDebugOptions.recordingDefaultsKey) }
+        ),
+        .value(\.general.isLowPowerModeAutoDisableEnabled, "cotabbyLowPowerModeAutoDisableEnabled"),
+
+        .rawValue(\.engine.selectedEngine, "cotabbySelectedEngine"),
+        .value(\.engine.openAICompatibleBaseURL, "cotabbyOpenAICompatibleBaseURL"),
+        .field(
+            \.engine.openAICompatibleModelName, keys: ["cotabbyOpenAICompatibleModelName"],
+            // Trimmed on read only: the text field writes on every keystroke, and trimming there
+            // would eat a space the user is still typing.
+            read: { defaults, fallback in
+                defaults.string(forKey: "cotabbyOpenAICompatibleModelName")?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? fallback
+            },
+            write: { name, defaults in defaults.set(name, forKey: "cotabbyOpenAICompatibleModelName") }
+        ),
+        .rawValue(\.engine.openAICompatibleAPIMode, "cotabbyOpenAICompatibleAPIMode"),
+        .value(\.engine.isFillInTheMiddleEnabled, "cotabbyFillInTheMiddleEnabled"),
+
+        .value(
+            \.completion.suggestionTokenLimit, "cotabbySuggestionTokenLimit",
+            normalize: { SuggestionLength(tokenLimit: $0).tokenLimit }
+        ),
+        .cadence(\.completion.debounceMilliseconds, "cotabbyDebounceMilliseconds"),
+        .cadence(\.completion.focusPollIntervalMilliseconds, "cotabbyFocusPollIntervalMilliseconds"),
+        .value(\.completion.isMultiLineEnabled, "cotabbyMultiLineEnabled"),
+        .value(\.completion.suggestWithinWords, "cotabbySuggestWithinWords"),
+        .value(\.completion.showsNextWordOnlyWhileTyping, "cotabbyNextWordOnlyWhileTyping"),
+
+        .value(\.context.isSurfaceContextEnabled, "cotabbySurfaceContextEnabled"),
+        .value(\.context.isFastModeEnabled, "cotabbyFastModeEnabled"),
+        .value(\.context.userName, "cotabbyUserName"),
+        .value(\.context.responseLanguages, "cotabbyResponseLanguages", normalize: LanguageCatalog.normalize),
+        .value(\.context.extendedContext, "cotabbyExtendedContext", normalize: normalizedExtendedContext),
+
+        .value(\.correction.suppressCompletionsOnTypo, "cotabbySuppressCompletionsOnTypo"),
+
+        .field(
+            \.presentation.showIndicator, keys: ["cotabbySelectedIndicatorMode"],
+            read: { defaults, fallback in
+                defaults.string(forKey: "cotabbySelectedIndicatorMode")
+                    .map { $0 != ActivationIndicatorMode.hidden.rawValue } ?? fallback
+            },
+            write: { show, defaults in
+                let mode: ActivationIndicatorMode = show ? .fieldEdgeIcon : .hidden
+                defaults.set(mode.rawValue, forKey: "cotabbySelectedIndicatorMode")
+            }
+        ),
+        .value(\.presentation.showAcceptanceHint, "cotabbyShowAcceptanceHint"),
+        .field(
+            \.presentation.customSuggestionTextColorHex, keys: ["cotabbyCustomSuggestionTextColorHex"],
+            read: { defaults, _ in defaults.string(forKey: "cotabbyCustomSuggestionTextColorHex") },
+            write: { hex, defaults in defaults.set(hex, forKey: "cotabbyCustomSuggestionTextColorHex") },
+            normalize: normalizedHexString
+        ),
+        .value(\.presentation.ghostTextOpacity, "cotabbyGhostTextOpacity", normalize: clampedGhostTextOpacity),
+        // Not cleared by Reset to Defaults: a reset must leave a hidden menu bar icon hidden.
+        .value(\.presentation.isMenuBarIconVisible, menuBarIconVisibleDefaultsKey, resets: false),
+        .rawValue(\.presentation.mirrorPreference, "cotabbyMirrorPreference"),
+        .value(\.presentation.showsTabAcceptSparks, "cotabbyTabAcceptSparks"),
+        .value(\.presentation.showDevelopmentDebugOverlays, "cotabbyShowDevelopmentDebugOverlays"),
+
+        .shortcut(\.shortcuts.acceptance, "cotabbyAcceptance"),
+        .field(
+            \.shortcuts.fullAcceptance,
+            keys: SettingKey.shortcutKeys("cotabbyFullAcceptance")
+                + ["cotabbyDoubleTapAcceptsEntireSuggestion", "cotabbyFullAcceptanceDefaultRevision"],
+            // Stored as the two facts earlier builds wrote: the one-press key and the double-tap flag.
+            read: { defaults, _ in
+                let revision = defaults.object(forKey: "cotabbyFullAcceptanceDefaultRevision") as? Int ?? 0
+                let persisted = SettingKey.readShortcut(defaults, "cotabbyFullAcceptance", fallback: .unbound)
+                return FullAcceptanceShortcut(
+                    keyBinding: resolvedFullAcceptanceKeyBinding(persisted: persisted, appliedDefaultRevision: revision),
+                    doubleTap: defaults.object(forKey: "cotabbyDoubleTapAcceptsEntireSuggestion") as? Bool ?? false
+                )
+            },
+            write: { shortcut, defaults in
+                SettingKey.writeShortcut(shortcut.keyBinding, defaults, "cotabbyFullAcceptance")
+                defaults.set(shortcut.isDoubleTap, forKey: "cotabbyDoubleTapAcceptsEntireSuggestion")
+                defaults.set(currentFullAcceptanceDefaultRevision, forKey: "cotabbyFullAcceptanceDefaultRevision")
+            }
+        ),
+        .shortcut(\.shortcuts.globalToggle, "cotabbyGlobalToggle"),
+        .value(\.shortcuts.tabLeavesSingleLineFields, "cotabbyTabLeavesSingleLineFields")
     ]
 
-    // MARK: - Load
+    // MARK: - Load, save, reset
 
-    /// Resolves every preference from `UserDefaults`, applying first-launch defaults and the legacy
-    /// migrations, then writes the resolved values back so the migrations are sticky. The unconditional
-    /// write-back is load-bearing: it re-persists rewritten legacy values and default lowerings so they
-    /// reach existing installs on the very next launch. Do not reorder or prune the resolution branches
-    /// without a matching migration test; each one protects an existing user's settings.
+    /// Resolves every preference from `UserDefaults` over the first-launch defaults (each row
+    /// normalizes what it reads), then writes the resolved values back. The write-back is
+    /// load-bearing: it persists normalized and capped values and the full-acceptance revision, so
+    /// they hold on the next launch too.
     func load(configuration: SuggestionConfiguration) -> SuggestionSettingsData {
-        let resolvedGloballyEnabled = bool(forKey: Self.isGloballyEnabledDefaultsKey, default: true)
-        // Expired pauses are discarded during launch so a Mac that was asleep or powered off past
-        // the deadline never comes back in a stale disabled state.
-        let persistedPauseState = userDefaults.data(forKey: Self.pauseStateDefaultsKey)
-            .flatMap { try? JSONDecoder().decode(SuggestionPauseState.self, from: $0) }
-        let resolvedPauseState = persistedPauseState?.activeState()
-        let resolvedDisabledAppRules = loadDisabledAppRules()
-        // Off by default: a fast second Tab has always accepted one more word, and turning it into a
-        // whole-suggestion accept is an opt-in change to that muscle memory.
-        let resolvedDoubleTapAcceptsEntireSuggestion = bool(forKey: Self.doubleTapFullAcceptanceDefaultsKey, default: false)
-        // Off by default: Tab has always accepted wherever a suggestion shows.
-        let resolvedTabLeavesSingleLineFields = bool(forKey: Self.tabLeavesSingleLineFieldsDefaultsKey, default: false)
-        let resolvedShowIndicator = userDefaults.string(forKey: Self.selectedIndicatorModeDefaultsKey)
-            != ActivationIndicatorMode.hidden.rawValue
-        let resolvedShowAcceptanceHint = bool(forKey: Self.showAcceptanceHintDefaultsKey, default: true)
-        // Defaults to false so ghost text stays out of terminals out of the box, matching how
-        // standalone terminal apps are already skipped. Existing installs (no key) get the same.
-        let resolvedSuggestInIntegratedTerminals = bool(forKey: Self.suggestInIntegratedTerminalsDefaultsKey, default: false)
-        let resolvedCustomSuggestionTextColorHex = Self.normalizedHexString(
-            userDefaults.string(forKey: Self.customSuggestionTextColorHexDefaultsKey)
-        )
-        let resolvedGhostTextOpacity = clampedDouble(
-            forKey: Self.ghostTextOpacityDefaultsKey,
-            default: Self.defaultGhostTextOpacity,
-            clamp: { Self.clampedGhostTextOpacity($0) }
-        )
-
-        let resolvedEngine = rawValue(forKey: Self.selectedEngineDefaultsKey, default: SuggestionEngineKind.llamaOpenSource)
-        let resolvedOpenAICompatibleBaseURL = userDefaults
-            .string(forKey: Self.openAICompatibleBaseURLDefaultsKey)
-            ?? OpenAICompatibleEndpointConfiguration.defaultBaseURLString
-        let resolvedOpenAICompatibleModelName = userDefaults
-            .string(forKey: Self.openAICompatibleModelNameDefaultsKey)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let resolvedOpenAICompatibleAPIMode =
-            rawValue(forKey: Self.openAICompatibleAPIModeDefaultsKey, default: OpenAICompatibleAPIMode.chatCompletions)
-        let resolvedSuggestionTokenLimit = SuggestionLength(
-            tokenLimit: userDefaults.object(forKey: Self.suggestionTokenLimitDefaultsKey) as? Int
-                ?? configuration.defaultSuggestionTokenLimit
-        ).tokenLimit
-        // Defaults to true: knowing the app/window/domain is the difference between on-topic and
-        // generic suggestions, the data never leaves the device, and the capture is one cached
-        // Accessibility read per field. Users who want fully context-free prompts can switch it off.
-        let resolvedSurfaceContextEnabled = bool(forKey: Self.surfaceContextEnabledDefaultsKey, default: true)
-        // Defaults to false so the visual-context pipeline keeps running for existing users; opting
-        // into fast mode turns it off.
-        let resolvedFastModeEnabled = bool(forKey: Self.fastModeEnabledDefaultsKey, default: false)
-        // Hiding a completion on a misspelled current word is the default behavior.
-        let resolvedSuppressCompletionsOnTypo = bool(forKey: Self.suppressCompletionsOnTypoDefaultsKey, default: true)
-        // Off for a fresh install, so a normal user keeps nothing for debugging. The switch used to
-        // be "Record completions", on by default, so an install that has run before (its
-        // preferences were written back below) keeps recording until the user turns it off.
-        let resolvedDebugRecordingEnabled = bool(
-            forKey: CotabbyDebugOptions.recordingDefaultsKey,
-            default: userDefaults.object(forKey: Self.isGloballyEnabledDefaultsKey) != nil
-        )
-        // Existing installs lack this key; defaulting to true keeps the feature opt-out.
-        let resolvedLowPowerModeAutoDisableEnabled = bool(forKey: Self.lowPowerModeAutoDisableDefaultsKey, default: true)
-        // Existing installs keep the status item unless the user explicitly hides it. Hiding the
-        // item must never terminate the accessory app because autocomplete continues in the background.
-        let resolvedMenuBarIconVisible = bool(forKey: Self.menuBarIconVisibleDefaultsKey, default: true)
-        // Default `.auto` keeps existing users on the byte-for-byte original inline rendering for
-        // hosts that report exact/derived caret geometry; only `.estimated` hosts see the new popup
-        // card. Power users can pin one mode from Settings or the menu bar.
-        let resolvedMirrorPreference = rawValue(forKey: Self.mirrorPreferenceDefaultsKey, default: MirrorPreference.auto)
-        let resolvedUserName: String = if userDefaults.object(forKey: Self.userNameDefaultsKey) == nil {
-            configuration.defaultUserName ?? ""
-        } else {
-            userDefaults.string(forKey: Self.userNameDefaultsKey) ?? ""
+        var data = SuggestionSettingsData(configuration: configuration)
+        for setting in Self.settings {
+            setting.read(userDefaults, &data)
         }
-
-        let resolvedExtendedContext = Self.normalizedExtendedContext(
-            userDefaults.string(forKey: Self.extendedContextDefaultsKey) ?? ""
-        )
-
-        // A saved list wins even when empty (the user cleared every language); a fresh install gets
-        // the default set.
-        let resolvedResponseLanguages: [String] = if userDefaults.object(forKey: Self.responseLanguagesDefaultsKey) != nil {
-            LanguageCatalog.normalize(userDefaults.stringArray(forKey: Self.responseLanguagesDefaultsKey) ?? [])
-        } else {
-            LanguageCatalog.defaultLanguages
-        }
-
-        let resolvedDebounceMilliseconds = cappedMilliseconds(
-            forKey: Self.debounceMillisecondsDefaultsKey,
-            shippedDefault: configuration.debounceMilliseconds
-        )
-        let resolvedFocusPollIntervalMilliseconds = cappedMilliseconds(
-            forKey: Self.focusPollIntervalMillisecondsDefaultsKey,
-            shippedDefault: configuration.focusPollIntervalMilliseconds
-        )
-
-        let resolvedMultiLineEnabled = bool(forKey: Self.multiLineEnabledDefaultsKey, default: false)
-        // Preserve word-completion behavior for existing installs while allowing users to wait
-        // until a word boundary before a new suggestion is generated.
-        let resolvedSuggestWithinWords = bool(forKey: Self.suggestWithinWordsDefaultsKey, default: true)
-
-        let resolvedAcceptanceKeyCode = CGKeyCode(
-            userDefaults.object(forKey: Self.acceptanceKeyCodeDefaultsKey) as? Int
-                ?? Int(Self.defaultAcceptanceKeyCode)
-        )
-        // Absence means a pre-modifier-support install: default to no modifiers so the user's
-        // existing bare-key binding keeps working exactly as it did before this feature.
-        let resolvedAcceptanceKeyModifiers = ShortcutModifierMask(
-            rawValue: UInt32(userDefaults.object(forKey: Self.acceptanceKeyModifiersDefaultsKey) as? Int ?? 0)
-        )
-        let resolvedAcceptanceKeyLabel = userDefaults.string(forKey: Self.acceptanceKeyLabelDefaultsKey)
-            ?? Self.defaultAcceptanceKeyLabel
-
-        // Default is unbound (opt-in, like the global toggle hotkey). Earlier builds defaulted this
-        // slot to plain backtick (`keyCode == 50`, no modifiers) and wrote it back on every launch,
-        // so on the first launch after this revision, clear that shipped default once while keeping
-        // any customized binding (including modified backtick or double-tap) intact.
-        let fullAcceptanceDefaultRevision =
-            userDefaults.object(forKey: Self.fullAcceptanceDefaultRevisionDefaultsKey) as? Int ?? 0
-        let persistedFullAcceptanceKeyCode = CGKeyCode(
-            userDefaults.object(forKey: Self.fullAcceptanceKeyCodeDefaultsKey) as? Int
-                ?? Int(Self.disabledKeyCode)
-        )
-        let persistedFullAcceptanceKeyModifiers = ShortcutModifierMask(
-            rawValue: UInt32(userDefaults.object(forKey: Self.fullAcceptanceKeyModifiersDefaultsKey) as? Int ?? 0)
-        )
-        let persistedFullAcceptanceKeyLabel = userDefaults.string(forKey: Self.fullAcceptanceKeyLabelDefaultsKey)
-            ?? Self.disabledKeyLabel
-        let resolvedFullAcceptanceKeyBinding = Self.resolvedFullAcceptanceKeyBinding(
-            persisted: SuggestionShortcutBindingSettings(
-                keyCode: persistedFullAcceptanceKeyCode,
-                modifiers: persistedFullAcceptanceKeyModifiers,
-                label: persistedFullAcceptanceKeyLabel
-            ),
-            appliedDefaultRevision: fullAcceptanceDefaultRevision
-        )
-
-        // Default is unbound. An absent UserDefaults entry must NOT fall back to a real key code —
-        // the hotkey is opt-in, and silently binding something would surprise existing users.
-        let resolvedGlobalToggleKeyCode = CGKeyCode(
-            userDefaults.object(forKey: Self.globalToggleKeyCodeDefaultsKey) as? Int
-                ?? Int(Self.disabledKeyCode)
-        )
-        let resolvedGlobalToggleKeyModifiers = ShortcutModifierMask(
-            rawValue: UInt32(userDefaults.object(forKey: Self.globalToggleKeyModifiersDefaultsKey) as? Int ?? 0)
-        )
-        let resolvedGlobalToggleKeyLabel = userDefaults.string(forKey: Self.globalToggleKeyLabelDefaultsKey)
-            ?? Self.disabledKeyLabel
-
-        let data = SuggestionSettingsData(
-            general: SuggestionGeneralSettings(
-                isGloballyEnabled: resolvedGloballyEnabled,
-                pauseState: resolvedPauseState,
-                disabledAppRules: resolvedDisabledAppRules,
-                suggestInIntegratedTerminals: resolvedSuggestInIntegratedTerminals,
-                isDebugRecordingEnabled: resolvedDebugRecordingEnabled,
-                isLowPowerModeAutoDisableEnabled: resolvedLowPowerModeAutoDisableEnabled
-            ),
-            engine: SuggestionEngineSettings(
-                selectedEngine: resolvedEngine,
-                openAICompatibleBaseURL: resolvedOpenAICompatibleBaseURL,
-                openAICompatibleModelName: resolvedOpenAICompatibleModelName,
-                openAICompatibleAPIMode: resolvedOpenAICompatibleAPIMode,
-                isFillInTheMiddleEnabled: userDefaults.bool(forKey: Self.fillInTheMiddleEnabledDefaultsKey)
-            ),
-            completion: SuggestionCompletionSettings(
-                suggestionTokenLimit: resolvedSuggestionTokenLimit,
-                debounceMilliseconds: resolvedDebounceMilliseconds,
-                focusPollIntervalMilliseconds: resolvedFocusPollIntervalMilliseconds,
-                isMultiLineEnabled: resolvedMultiLineEnabled,
-                suggestWithinWords: resolvedSuggestWithinWords,
-                showsNextWordOnlyWhileTyping: bool(forKey: Self.nextWordOnlyWhileTypingDefaultsKey, default: true)
-            ),
-            context: SuggestionContextSettings(
-                isSurfaceContextEnabled: resolvedSurfaceContextEnabled,
-                isFastModeEnabled: resolvedFastModeEnabled,
-                userName: resolvedUserName,
-                responseLanguages: resolvedResponseLanguages,
-                extendedContext: resolvedExtendedContext
-            ),
-            correction: SuggestionCorrectionSettings(
-                suppressCompletionsOnTypo: resolvedSuppressCompletionsOnTypo
-            ),
-            presentation: SuggestionPresentationSettings(
-                showIndicator: resolvedShowIndicator,
-                showAcceptanceHint: resolvedShowAcceptanceHint,
-                customSuggestionTextColorHex: resolvedCustomSuggestionTextColorHex,
-                ghostTextOpacity: resolvedGhostTextOpacity,
-                isMenuBarIconVisible: resolvedMenuBarIconVisible,
-                mirrorPreference: resolvedMirrorPreference,
-                showsTabAcceptSparks: userDefaults.bool(forKey: Self.tabAcceptSparksDefaultsKey),
-                showDevelopmentDebugOverlays: userDefaults.bool(forKey: Self.showDevelopmentDebugOverlaysDefaultsKey)
-            ),
-            shortcuts: SuggestionShortcutSettings(
-                acceptance: SuggestionShortcutBindingSettings(
-                    keyCode: resolvedAcceptanceKeyCode,
-                    modifiers: resolvedAcceptanceKeyModifiers,
-                    label: resolvedAcceptanceKeyLabel
-                ),
-                fullAcceptance: FullAcceptanceShortcut(
-                    keyBinding: resolvedFullAcceptanceKeyBinding,
-                    doubleTap: resolvedDoubleTapAcceptsEntireSuggestion
-                ),
-                globalToggle: SuggestionShortcutBindingSettings(
-                    keyCode: resolvedGlobalToggleKeyCode,
-                    modifiers: resolvedGlobalToggleKeyModifiers,
-                    label: resolvedGlobalToggleKeyLabel
-                ),
-                tabLeavesSingleLineFields: resolvedTabLeavesSingleLineFields
-            )
-        )
-
-        // Unconditional write-back so the resolved (possibly migrated or default-capped) values are
-        // sticky on the next launch. Mirrors the resolution above field-for-field.
-        saveGloballyEnabled(data.isGloballyEnabled)
-        savePauseState(data.pauseState)
-        saveDisabledAppRules(data.disabledAppRules)
-        saveSuggestInIntegratedTerminals(data.suggestInIntegratedTerminals)
-        saveShowIndicator(data.showIndicator)
-        saveShowAcceptanceHint(data.showAcceptanceHint)
-        saveShowDevelopmentDebugOverlays(data.presentation.showDevelopmentDebugOverlays)
-        saveCustomSuggestionTextColorHex(data.customSuggestionTextColorHex)
-        saveGhostTextOpacity(data.ghostTextOpacity)
-        saveSelectedEngine(data.selectedEngine)
-        saveOpenAICompatibleBaseURL(data.openAICompatibleBaseURL)
-        saveOpenAICompatibleModelName(data.openAICompatibleModelName)
-        saveOpenAICompatibleAPIMode(data.openAICompatibleAPIMode)
-        saveSuggestionTokenLimit(data.suggestionTokenLimit)
-        saveSurfaceContextEnabled(data.isSurfaceContextEnabled)
-        saveFastModeEnabled(data.isFastModeEnabled)
-        saveSuppressCompletionsOnTypo(data.suppressCompletionsOnTypo)
-        saveDebugRecordingEnabled(data.isDebugRecordingEnabled)
-        saveLowPowerModeAutoDisableEnabled(data.isLowPowerModeAutoDisableEnabled)
-        saveMenuBarIconVisible(data.isMenuBarIconVisible)
-        saveMirrorPreference(data.mirrorPreference)
-        saveUserName(data.userName)
-        saveExtendedContext(data.extendedContext)
-        saveResponseLanguages(data.responseLanguages)
-        saveDebounceMilliseconds(data.debounceMilliseconds)
-        saveFocusPollIntervalMilliseconds(data.focusPollIntervalMilliseconds)
-        saveMultiLineEnabled(data.isMultiLineEnabled)
-        saveSuggestWithinWords(data.suggestWithinWords)
-        saveShowsNextWordOnlyWhileTyping(data.showsNextWordOnlyWhileTyping)
-        saveFillInTheMiddleEnabled(data.isFillInTheMiddleEnabled)
-        saveTabAcceptSparks(data.showsTabAcceptSparks)
-        saveAcceptanceKey(data.shortcuts.acceptance)
-        saveFullAcceptance(data.shortcuts.fullAcceptance)
-        saveGlobalToggleKey(data.shortcuts.globalToggle)
-        saveTabLeavesSingleLineFields(data.tabLeavesSingleLineFields)
-
-        // Settings that were removed take their stored values with them (`retiredDefaultsKeys`).
+        save(data)
         for key in Self.retiredDefaultsKeys {
             userDefaults.removeObject(forKey: key)
         }
-        // Apple Intelligence is gone: a saved `appleIntelligence` engine already read as the Open
-        // Source default above and was written back by the saves above.
-
         return data
     }
 
-    // MARK: - Read helpers
-
-    /// An absent key (or a value of the wrong type) reads as the default. `UserDefaults.bool`
-    /// cannot express that: it reads an absent key as `false`, which would silently flip every
-    /// default-on preference off for an install that has never written the key.
-    private func bool(forKey key: String, default defaultValue: Bool) -> Bool {
-        userDefaults.object(forKey: key) as? Bool ?? defaultValue
-    }
-
-    /// An unknown raw value falls back to the default rather than failing, so a value written by a
-    /// newer build (or edited by hand) cannot strand the user on launch.
-    private func rawValue<Value: RawRepresentable>(
-        forKey key: String,
-        default defaultValue: Value
-    ) -> Value where Value.RawValue == String {
-        userDefaults.string(forKey: key).flatMap(Value.init(rawValue:)) ?? defaultValue
-    }
-
-    /// Key presence is checked first because `UserDefaults.double` reads an absent key as 0, which
-    /// a clamp would turn into the range minimum instead of the intended default.
-    private func clampedDouble(
-        forKey key: String,
-        default defaultValue: Double,
-        clamp: (Double) -> Double
-    ) -> Double {
-        guard userDefaults.object(forKey: key) != nil else {
-            return defaultValue
+    /// Writes `data`: every row, or with `previous` only the rows whose field changed.
+    func save(_ data: SuggestionSettingsData, changedFrom previous: SuggestionSettingsData? = nil) {
+        for setting in Self.settings where previous.map({ setting.differs($0, data) }) ?? true {
+            setting.write(data, userDefaults)
         }
-        return clamp(userDefaults.double(forKey: key))
     }
 
-    /// Reads a cadence in milliseconds, capped at the shipped default so that lowering a default
-    /// reaches existing installs on their next launch (the old 50ms debounce and 80ms focus poll
-    /// were persisted as first-launch defaults). The steppers are hidden from the UI today, so any
-    /// persisted value is a previous default rather than a user choice.
-    private func cappedMilliseconds(forKey key: String, shippedDefault: Int) -> Int {
-        let raw = userDefaults.object(forKey: key) as? Int ?? shippedDefault
-        return max(10, min(500, min(raw, shippedDefault)))
-    }
-
-    // MARK: - Reset
-
-    /// Clears every persisted preference this store owns, then re-resolves and writes back the
-    /// first-launch defaults, returning the pristine `SuggestionSettingsData`. Routing through `load`
-    /// means the same migrations and write-back the app relies on at launch also run here, so the
-    /// reset is durable on the next launch and cannot drift from normal startup. Scope is exactly the
-    /// keys in `allPreferenceDefaultsKeys`; unrelated app state (onboarding, login-item flag, counters,
-    /// usage history, metrics) is left untouched.
+    /// Clears every key the resettable rows own, then loads, so a reset goes through the same
+    /// resolution and write-back as a launch and holds on the next one. Unrelated app state
+    /// (onboarding, the login-item flag, usage statistics, metrics) is not in the table and stays.
     func resetToDefaults(configuration: SuggestionConfiguration) -> SuggestionSettingsData {
-        for key in Self.allPreferenceDefaultsKeys {
-            userDefaults.removeObject(forKey: key)
+        for setting in Self.settings where setting.resets {
+            setting.keys.forEach(userDefaults.removeObject(forKey:))
         }
         return load(configuration: configuration)
     }
 
-    // MARK: - Save (one method per field; the facade routes its setters through these)
-
-    func saveGloballyEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.isGloballyEnabledDefaultsKey)
-    }
-
-    func savePauseState(_ pauseState: SuggestionPauseState?) {
-        guard let pauseState else {
-            userDefaults.removeObject(forKey: Self.pauseStateDefaultsKey)
-            return
+    /// `data` with every field brought within its allowed values. The settings model runs every
+    /// write through this, so a control cannot store a value a launch would not load.
+    static func normalized(_ data: SuggestionSettingsData) -> SuggestionSettingsData {
+        var normalized = data
+        for setting in settings {
+            setting.normalize(&normalized)
         }
-
-        if let data = try? JSONEncoder().encode(pauseState) {
-            userDefaults.set(data, forKey: Self.pauseStateDefaultsKey)
-        }
+        return normalized
     }
 
-    func saveSuggestInIntegratedTerminals(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.suggestInIntegratedTerminalsDefaultsKey)
-    }
-
-    /// An empty list is stored as an empty list, not removed: a missing key means "never chosen" and
-    /// loads `defaultDisabledAppRules`, so removing the last app must not bring the defaults back.
-    func saveDisabledAppRules(_ rules: [DisabledApplicationRule]) {
-        if let data = try? JSONEncoder().encode(rules) {
-            userDefaults.set(data, forKey: Self.disabledAppRulesDefaultsKey)
-        }
-    }
-
-    func saveTabLeavesSingleLineFields(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.tabLeavesSingleLineFieldsDefaultsKey)
-    }
-
-    func saveShowIndicator(_ show: Bool) {
-        let mode: ActivationIndicatorMode = show ? .fieldEdgeIcon : .hidden
-        userDefaults.set(mode.rawValue, forKey: Self.selectedIndicatorModeDefaultsKey)
-    }
-
-    func saveShowDevelopmentDebugOverlays(_ show: Bool) {
-        userDefaults.set(show, forKey: Self.showDevelopmentDebugOverlaysDefaultsKey)
-    }
-
-    func saveShowAcceptanceHint(_ show: Bool) {
-        userDefaults.set(show, forKey: Self.showAcceptanceHintDefaultsKey)
-    }
-
-    func saveCustomSuggestionTextColorHex(_ hex: String?) {
-        if let hex {
-            userDefaults.set(hex, forKey: Self.customSuggestionTextColorHexDefaultsKey)
-        } else {
-            userDefaults.removeObject(forKey: Self.customSuggestionTextColorHexDefaultsKey)
-        }
-    }
-
-    func saveGhostTextOpacity(_ opacity: Double) {
-        userDefaults.set(opacity, forKey: Self.ghostTextOpacityDefaultsKey)
-    }
-
-    func saveSelectedEngine(_ engine: SuggestionEngineKind) {
-        userDefaults.set(engine.rawValue, forKey: Self.selectedEngineDefaultsKey)
-    }
-
-    func saveOpenAICompatibleBaseURL(_ baseURL: String) {
-        userDefaults.set(baseURL, forKey: Self.openAICompatibleBaseURLDefaultsKey)
-    }
-
-    func saveOpenAICompatibleModelName(_ modelName: String) {
-        userDefaults.set(modelName, forKey: Self.openAICompatibleModelNameDefaultsKey)
-    }
-
-    func saveOpenAICompatibleAPIMode(_ mode: OpenAICompatibleAPIMode) {
-        userDefaults.set(mode.rawValue, forKey: Self.openAICompatibleAPIModeDefaultsKey)
-    }
-
-    func saveSuggestionTokenLimit(_ tokenLimit: Int) {
-        userDefaults.set(SuggestionLength(tokenLimit: tokenLimit).tokenLimit, forKey: Self.suggestionTokenLimitDefaultsKey)
-    }
-
-    func saveSurfaceContextEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.surfaceContextEnabledDefaultsKey)
-    }
-
-    func saveFastModeEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.fastModeEnabledDefaultsKey)
-    }
-
-    func saveSuppressCompletionsOnTypo(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.suppressCompletionsOnTypoDefaultsKey)
-    }
-
-    func saveDebugRecordingEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: CotabbyDebugOptions.recordingDefaultsKey)
-    }
-
-    func saveLowPowerModeAutoDisableEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.lowPowerModeAutoDisableDefaultsKey)
-    }
-
-    func saveMenuBarIconVisible(_ visible: Bool) {
-        userDefaults.set(visible, forKey: Self.menuBarIconVisibleDefaultsKey)
-    }
-
-    func saveMirrorPreference(_ preference: MirrorPreference) {
-        userDefaults.set(preference.rawValue, forKey: Self.mirrorPreferenceDefaultsKey)
-    }
-
-    func saveUserName(_ name: String) {
-        userDefaults.set(name, forKey: Self.userNameDefaultsKey)
-    }
-
-    func saveResponseLanguages(_ languages: [String]) {
-        userDefaults.set(languages, forKey: Self.responseLanguagesDefaultsKey)
-    }
-
-    func saveExtendedContext(_ context: String) {
-        if context.isEmpty {
-            userDefaults.removeObject(forKey: Self.extendedContextDefaultsKey)
-        } else {
-            userDefaults.set(context, forKey: Self.extendedContextDefaultsKey)
-        }
-    }
-
-    func saveDebounceMilliseconds(_ value: Int) {
-        userDefaults.set(value, forKey: Self.debounceMillisecondsDefaultsKey)
-    }
-
-    func saveFocusPollIntervalMilliseconds(_ value: Int) {
-        userDefaults.set(value, forKey: Self.focusPollIntervalMillisecondsDefaultsKey)
-    }
-
-    func saveMultiLineEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.multiLineEnabledDefaultsKey)
-    }
-
-    func saveSuggestWithinWords(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.suggestWithinWordsDefaultsKey)
-    }
-
-    func saveShowsNextWordOnlyWhileTyping(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.nextWordOnlyWhileTypingDefaultsKey)
-    }
-
-    func saveFillInTheMiddleEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.fillInTheMiddleEnabledDefaultsKey)
-    }
-
-    func saveTabAcceptSparks(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.tabAcceptSparksDefaultsKey)
-    }
-
-    func saveAcceptanceKey(_ binding: SuggestionShortcutBindingSettings) {
-        saveBinding(
-            binding,
-            keyCodeKey: Self.acceptanceKeyCodeDefaultsKey,
-            modifiersKey: Self.acceptanceKeyModifiersDefaultsKey,
-            labelKey: Self.acceptanceKeyLabelDefaultsKey
-        )
-    }
-
-    /// The slot is stored as the two facts earlier builds wrote: the one-press key (the unbound
-    /// sentinel unless a key holds the slot) and the double-tap flag. Writing both every time is
-    /// what keeps a stale one-press key from surviving next to a double tap.
-    func saveFullAcceptance(_ shortcut: FullAcceptanceShortcut) {
-        saveBinding(
-            shortcut.keyBinding,
-            keyCodeKey: Self.fullAcceptanceKeyCodeDefaultsKey,
-            modifiersKey: Self.fullAcceptanceKeyModifiersDefaultsKey,
-            labelKey: Self.fullAcceptanceKeyLabelDefaultsKey
-        )
-        userDefaults.set(shortcut.isDoubleTap, forKey: Self.doubleTapFullAcceptanceDefaultsKey)
-        let persistedRevision =
-            userDefaults.object(forKey: Self.fullAcceptanceDefaultRevisionDefaultsKey) as? Int ?? 0
-        if persistedRevision < Self.currentFullAcceptanceDefaultRevision {
-            userDefaults.set(
-                Self.currentFullAcceptanceDefaultRevision,
-                forKey: Self.fullAcceptanceDefaultRevisionDefaultsKey
-            )
-        }
-    }
-
-    func saveGlobalToggleKey(_ binding: SuggestionShortcutBindingSettings) {
-        saveBinding(
-            binding,
-            keyCodeKey: Self.globalToggleKeyCodeDefaultsKey,
-            modifiersKey: Self.globalToggleKeyModifiersDefaultsKey,
-            labelKey: Self.globalToggleKeyLabelDefaultsKey
-        )
-    }
-
-    /// Key code and modifier mask are stored as `Int` because that is the type every shipped build
-    /// has read them back as.
-    private func saveBinding(
-        _ binding: SuggestionShortcutBindingSettings,
-        keyCodeKey: String,
-        modifiersKey: String,
-        labelKey: String
-    ) {
-        userDefaults.set(Int(binding.keyCode), forKey: keyCodeKey)
-        userDefaults.set(Int(binding.modifiers.rawValue), forKey: modifiersKey)
-        userDefaults.set(binding.label, forKey: labelKey)
-    }
-
-    // MARK: - Disabled-app rule decoding
-
-    private func loadDisabledAppRules() -> [DisabledApplicationRule] {
-        guard let data = userDefaults.data(forKey: Self.disabledAppRulesDefaultsKey) else {
-            return Self.sanitizedDisabledAppRules(Self.defaultDisabledAppRules)
-        }
-        guard let decodedRules = try? JSONDecoder().decode([DisabledApplicationRule].self, from: data) else {
-            return []
-        }
-
-        return Self.sanitizedDisabledAppRules(decodedRules)
-    }
+    // MARK: - Disabled-app rule sanitizing
 
     private static func sanitizedDisabledAppRules(
         _ rules: [DisabledApplicationRule]
@@ -867,3 +420,127 @@ protocol ApplicationScopedSetting {
 }
 
 extension DisabledApplicationRule: ApplicationScopedSetting {}
+
+/// One persisted preference: the `SuggestionSettingsData` field it fills, the `UserDefaults` keys it
+/// owns, and how the field reads, writes and stays in range. Built through the factories below so
+/// each row in `SuggestionSettingsStore.settings` states only what is particular to it.
+struct SettingKey {
+    /// Every key the row reads or writes.
+    let keys: [String]
+    /// Whether Reset to Defaults clears the row's keys.
+    let resets: Bool
+    /// Reads the stored value into `data`, keeping the field's first-launch default when nothing
+    /// usable is stored.
+    let read: (UserDefaults, inout SuggestionSettingsData) -> Void
+    let write: (SuggestionSettingsData, UserDefaults) -> Void
+    let normalize: (inout SuggestionSettingsData) -> Void
+    let differs: (SuggestionSettingsData, SuggestionSettingsData) -> Bool
+
+    /// A row whose field is stored by custom code. `read` receives the first-launch default and
+    /// returns the value to use; `normalize` runs after every read and every write from the model.
+    static func field<Value: Equatable>(
+        _ path: WritableKeyPath<SuggestionSettingsData, Value>,
+        keys: [String],
+        resets: Bool = true,
+        read: @escaping (UserDefaults, Value) -> Value,
+        write: @escaping (Value, UserDefaults) -> Void,
+        normalize: @escaping (Value) -> Value = { $0 }
+    ) -> SettingKey {
+        SettingKey(
+            keys: keys,
+            resets: resets,
+            read: { defaults, data in data[keyPath: path] = normalize(read(defaults, data[keyPath: path])) },
+            write: { data, defaults in write(data[keyPath: path], defaults) },
+            normalize: { data in data[keyPath: path] = normalize(data[keyPath: path]) },
+            differs: { $0[keyPath: path] != $1[keyPath: path] }
+        )
+    }
+
+    /// A property-list value (`Bool`, `Int`, `Double`, `String`, `[String]`) stored as is. A missing
+    /// key, or a value of another type, keeps the default; `UserDefaults.bool` could not express
+    /// that, since it reads a missing key as `false` and would switch default-on preferences off.
+    static func value<Value: Equatable>(
+        _ path: WritableKeyPath<SuggestionSettingsData, Value>,
+        _ key: String,
+        resets: Bool = true,
+        normalize: @escaping (Value) -> Value = { $0 }
+    ) -> SettingKey {
+        field(
+            path,
+            keys: [key],
+            resets: resets,
+            read: { defaults, fallback in defaults.object(forKey: key) as? Value ?? fallback },
+            write: { value, defaults in defaults.set(value, forKey: key) },
+            normalize: normalize
+        )
+    }
+
+    /// A string-backed enum. An unknown raw value (written by a newer build, edited by hand, or a
+    /// removed engine) keeps the default rather than stranding the user.
+    static func rawValue<Value: RawRepresentable & Equatable>(
+        _ path: WritableKeyPath<SuggestionSettingsData, Value>,
+        _ key: String
+    ) -> SettingKey where Value.RawValue == String {
+        field(
+            path,
+            keys: [key],
+            read: { defaults, fallback in defaults.string(forKey: key).flatMap(Value.init(rawValue:)) ?? fallback },
+            write: { value, defaults in defaults.set(value.rawValue, forKey: key) }
+        )
+    }
+
+    /// A cadence in milliseconds, capped at the shipped default (the field's first-launch value) so
+    /// that lowering a default reaches existing installs: the old 50ms debounce and 80ms focus poll
+    /// were persisted as first-launch values, and no control sets these today.
+    static func cadence(_ path: WritableKeyPath<SuggestionSettingsData, Int>, _ key: String) -> SettingKey {
+        field(
+            path,
+            keys: [key],
+            read: { defaults, shippedDefault in
+                let stored = defaults.object(forKey: key) as? Int ?? shippedDefault
+                return max(10, min(500, min(stored, shippedDefault)))
+            },
+            write: { value, defaults in defaults.set(value, forKey: key) }
+        )
+    }
+
+    /// A key binding stored as three keys sharing `prefix`: key code, modifier mask and label.
+    static func shortcut(
+        _ path: WritableKeyPath<SuggestionSettingsData, SuggestionShortcutBindingSettings>,
+        _ prefix: String
+    ) -> SettingKey {
+        field(
+            path,
+            keys: shortcutKeys(prefix),
+            read: { defaults, fallback in readShortcut(defaults, prefix, fallback: fallback) },
+            write: { binding, defaults in writeShortcut(binding, defaults, prefix) }
+        )
+    }
+
+    static func shortcutKeys(_ prefix: String) -> [String] {
+        ["\(prefix)KeyCode", "\(prefix)KeyModifiers", "\(prefix)KeyLabel"]
+    }
+
+    /// Missing modifiers read as none, so a binding saved before modifier support keeps working.
+    static func readShortcut(
+        _ defaults: UserDefaults,
+        _ prefix: String,
+        fallback: SuggestionShortcutBindingSettings
+    ) -> SuggestionShortcutBindingSettings {
+        let keys = shortcutKeys(prefix)
+        return SuggestionShortcutBindingSettings(
+            keyCode: (defaults.object(forKey: keys[0]) as? Int).map { CGKeyCode($0) } ?? fallback.keyCode,
+            modifiers: ShortcutModifierMask(rawValue: UInt32(defaults.object(forKey: keys[1]) as? Int ?? 0)),
+            label: defaults.string(forKey: keys[2]) ?? fallback.label
+        )
+    }
+
+    /// Key code and modifier mask are stored as `Int` because that is the type every shipped build
+    /// has read them back as.
+    static func writeShortcut(_ binding: SuggestionShortcutBindingSettings, _ defaults: UserDefaults, _ prefix: String) {
+        let keys = shortcutKeys(prefix)
+        defaults.set(Int(binding.keyCode), forKey: keys[0])
+        defaults.set(Int(binding.modifiers.rawValue), forKey: keys[1])
+        defaults.set(binding.label, forKey: keys[2])
+    }
+}

@@ -355,7 +355,7 @@ final class CotabbyAppEnvironment {
             .store(in: &cancellables)
 
         // Update the AX polling timer whenever the user changes the poll interval setting.
-        suggestionSettings.$focusPollIntervalMilliseconds
+        suggestionSettings.publisher(for: \.completion.focusPollIntervalMilliseconds)
             .removeDuplicates()
             .sink { [weak focusModel] milliseconds in
                 focusModel?.updatePollInterval(milliseconds: milliseconds)
@@ -368,7 +368,7 @@ final class CotabbyAppEnvironment {
         // The global-toggle hotkey is the exception: its tap is install-on-demand so a user who
         // never binds it pays zero per-keystroke cost. Install/uninstall whenever the binding
         // crosses the unbound/bound boundary or when the key code itself changes.
-        suggestionSettings.$globalToggleBinding
+        suggestionSettings.publisher(for: \.shortcuts.globalToggle)
             .map { $0.keyCode }
             .removeDuplicates()
             .sink { [weak inputMonitor] _ in
@@ -384,7 +384,7 @@ final class CotabbyAppEnvironment {
     /// so changing either must keep the catalog and connected status alive. Settings still owns
     /// explicit Connect/Return refreshes and avoids network traffic per keystroke.
     private func observeOpenAICompatibleSelection() {
-        suggestionSettings.$selectedEngine
+        suggestionSettings.publisher(for: \.engine.selectedEngine)
             .removeDuplicates()
             .sink { [weak self] engine in
                 guard engine == .openAICompatible, let self else { return }
@@ -405,7 +405,7 @@ final class CotabbyAppEnvironment {
             .store(in: &cancellables)
 
         let configurationChanges: [AnyPublisher<Void, Never>] = [
-            suggestionSettings.$openAICompatibleBaseURL.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            suggestionSettings.publisher(for: \.engine.openAICompatibleBaseURL).dropFirst().map { _ in () }.eraseToAnyPublisher(),
             suggestionSettings.$endpointCredentialRevision.dropFirst().map { _ in () }.eraseToAnyPublisher()
         ]
 

@@ -536,10 +536,10 @@ extension WelcomeView {
         }
 
         let plan = resolvedPlan(for: template)
-        suggestionSettings.selectEngine(.llamaOpenSource)
-        suggestionSettings.setSuggestionTokenLimit(plan.suggestionTokenLimit)
-        suggestionSettings.setFastModeEnabled(plan.enablesFastMode)
-        suggestionSettings.setMultiLineEnabled(plan.enablesMultiLine)
+        suggestionSettings.set(\.engine.selectedEngine, .llamaOpenSource)
+        suggestionSettings.set(\.completion.suggestionTokenLimit, plan.suggestionTokenLimit)
+        suggestionSettings.set(\.context.isFastModeEnabled, plan.enablesFastMode)
+        suggestionSettings.set(\.completion.isMultiLineEnabled, plan.enablesMultiLine)
 
         guard let model = plan.modelToDownload else {
             return

@@ -13,7 +13,7 @@ struct AppearancePaneView: View {
     var body: some View {
         SettingsPaneScaffold {
             Section("Display") {
-                Picker(selection: suggestionSettings.binding(\.mirrorPreference) { $0.setMirrorPreference($1) }) {
+                Picker(selection: suggestionSettings.binding(\.presentation.mirrorPreference)) {
                     ForEach(MirrorPreference.allCases) { preference in
                         Text(preference.displayLabel).tag(preference)
                     }
@@ -28,7 +28,7 @@ struct AppearancePaneView: View {
                 .pickerStyle(.menu)
                 .settingsItem(.suggestionDisplay)
 
-                Toggle(isOn: suggestionSettings.binding(\.showIndicator) { $0.setShowIndicator($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.presentation.showIndicator)) {
                     SettingsRowLabel(
                         title: "Show Model Status",
                         description: "Show a small mark beside the field while Tako Tab is thinking, and when it has nothing to suggest.",
@@ -37,7 +37,7 @@ struct AppearancePaneView: View {
                 }
                 .settingsItem(.showFieldIndicator)
 
-                Toggle(isOn: suggestionSettings.binding(\.showAcceptanceHint) { $0.setShowAcceptanceHint($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.presentation.showAcceptanceHint)) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Image(systemName: "keyboard")
                             .foregroundStyle(.secondary)
@@ -89,7 +89,7 @@ struct AppearancePaneView: View {
                 }
                 .settingsItem(.ghostTextColor)
 
-                Toggle(isOn: suggestionSettings.binding(\.showsTabAcceptSparks) { $0.setTabAcceptSparks($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.presentation.showsTabAcceptSparks)) {
                     SettingsRowLabel(
                         title: "Sparks on Tab",
                         description: "Throw a few sparks off each word Tab accepts; longer words throw more.",
@@ -100,7 +100,7 @@ struct AppearancePaneView: View {
 
                 LabeledContent {
                     valueSlider(
-                        value: suggestionSettings.binding(\.ghostTextOpacity) { $0.setGhostTextOpacity($1) },
+                        value: suggestionSettings.binding(\.presentation.ghostTextOpacity),
                         range: SuggestionSettingsStore.minimumGhostTextOpacity
                             ... SuggestionSettingsStore.maximumGhostTextOpacity,
                         step: SuggestionSettingsStore.ghostTextOpacityStep,
@@ -168,7 +168,7 @@ struct AppearancePaneView: View {
         ) == preset
 
         Button {
-            suggestionSettings.setCustomSuggestionTextColorHex(preset.hex)
+            suggestionSettings.set(\.presentation.customSuggestionTextColorHex, preset.hex)
         } label: {
             Circle()
                 .fill(swatchFill(for: preset))

@@ -119,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // The toggle is not part of the settings snapshot; @Published emits the new value before
         // the property changes, so use the emitted value.
-        suggestionSettings.$showIndicator
+        suggestionSettings.publisher(for: \.presentation.showIndicator)
             .sink { [weak self] enabled in
                 self?.statusIndicatorController.isEnabled = enabled
             }
@@ -128,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let focusDebugOverlayController {
             // @Published emits its new value before the property itself changes. Use `enabled`
             // directly so the panels respond immediately, including the initial stored value.
-            suggestionSettings.$showDevelopmentDebugOverlays
+            suggestionSettings.publisher(for: \.presentation.showDevelopmentDebugOverlays)
                 .removeDuplicates()
                 .sink { [weak self, weak focusDebugOverlayController] enabled in
                     guard let self, let focusDebugOverlayController else { return }

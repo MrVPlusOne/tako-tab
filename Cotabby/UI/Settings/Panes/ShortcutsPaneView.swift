@@ -92,7 +92,7 @@ struct ShortcutsPaneView: View {
                 // name, address, and search inputs. Only plain Tab is affected; other keys still accept.
                 // Stays editable while a double tap accepts everything: that mode only pauses it in
                 // apps that inherit the double tap, and apps with their own full-accept key still use it.
-                Toggle(isOn: suggestionSettings.binding(\.tabLeavesSingleLineFields) { $0.setTabLeavesSingleLineFields($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.shortcuts.tabLeavesSingleLineFields)) {
                     SettingsRowLabel(
                         title: "Tab Moves to Next Field",
                         description: tabLeavesSingleLineFieldsDescription,

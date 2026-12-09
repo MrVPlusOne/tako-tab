@@ -60,7 +60,7 @@ extension EngineAndModelPaneView {
                 }
                 .settingsItem(.selectedModel)
 
-                Toggle(isOn: suggestionSettings.binding(\.isFillInTheMiddleEnabled) { $0.setFillInTheMiddleEnabled($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.engine.isFillInTheMiddleEnabled)) {
                     SettingsRowLabel(
                         title: "Fill-in-the-Middle Prompt (Experimental)",
                         description: fillInTheMiddleDescription,

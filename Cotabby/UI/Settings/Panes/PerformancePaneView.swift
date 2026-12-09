@@ -20,7 +20,7 @@ struct PerformancePaneView: View {
 
             Section("Tracking") {
                 // The same switch as the menu bar's: one setting for everything kept for debugging.
-                Toggle(isOn: suggestionSettings.binding(\.isDebugRecordingEnabled) { $0.setDebugRecordingEnabled($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.general.isDebugRecordingEnabled)) {
                     SettingsRowLabel(
                         title: "Debug Recording",
                         description: "Keep data for debugging on this Mac: the timing of the last " +
@@ -34,7 +34,7 @@ struct PerformancePaneView: View {
 
             #if DEBUG
             Section("Development") {
-                Toggle(isOn: suggestionSettings.binding(\.showDevelopmentDebugOverlays) { $0.setShowDevelopmentDebugOverlays($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.presentation.showDevelopmentDebugOverlays)) {
                     SettingsRowLabel(
                         title: "Show Development Debug Overlays",
                         description: "Show caret and field outlines, focus polling, and screen-context status. " +

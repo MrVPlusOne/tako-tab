@@ -96,7 +96,7 @@ final class OverlayControllerLifecycleTests: XCTestCase {
     // MARK: - Mode fallbacks
 
     func test_alwaysPopupPresentsTheCard() {
-        settings.setMirrorPreference(.alwaysMirror)
+        settings.set(\.presentation.mirrorPreference, .alwaysMirror)
         let geometry = nativeGeometry()
         overlay.showSuggestion("hello world", geometry: geometry)
 
@@ -106,7 +106,7 @@ final class OverlayControllerLifecycleTests: XCTestCase {
     /// An explicit inline preference keeps the policy's inline pick for a mid-line caret; the
     /// controller itself then declines to paint over the host's text and shows the card.
     func test_anInlinePinDeclinesToPaintOverTextAfterTheCaret() {
-        settings.setMirrorPreference(.alwaysInline)
+        settings.set(\.presentation.mirrorPreference, .alwaysInline)
         let geometry = nativeGeometry(isCaretAtEndOfLine: false)
         overlay.showSuggestion("hello world", geometry: geometry)
 
@@ -172,7 +172,7 @@ final class OverlayControllerLifecycleTests: XCTestCase {
     func test_onlyAnInlineGhostCanBeAdvanced() {
         XCTAssertFalse(overlay.advanceInline(to: " world", insertedText: "hello"), "nothing is presented")
 
-        settings.setMirrorPreference(.alwaysMirror)
+        settings.set(\.presentation.mirrorPreference, .alwaysMirror)
         overlay.showSuggestion("hello world", geometry: nativeGeometry())
         XCTAssertFalse(overlay.advanceInline(to: " world", insertedText: "hello"), "the card is not slid")
 

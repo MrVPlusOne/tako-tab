@@ -58,7 +58,7 @@ struct ContextPaneView: View {
             .disabled(screenContextUnavailable)
             .settingsItem(.useScreenContext)
 
-            Toggle(isOn: suggestionSettings.binding(\.isSurfaceContextEnabled) { $0.setSurfaceContextEnabled($1) }) {
+            Toggle(isOn: suggestionSettings.binding(\.context.isSurfaceContextEnabled)) {
                 SettingsRowLabel(
                     title: "Include App Context",
                     description: "Include the app and window name in suggestions. " +
@@ -74,7 +74,7 @@ struct ContextPaneView: View {
     private var screenContextEnabledBinding: Binding<Bool> {
         Binding(
             get: { !suggestionSettings.isFastModeEnabled },
-            set: { suggestionSettings.setFastModeEnabled(!$0) }
+            set: { suggestionSettings.set(\.context.isFastModeEnabled, !$0) }
         )
     }
 
@@ -101,7 +101,7 @@ struct ContextPaneView: View {
                     .font(.system(size: 13, weight: .medium))
                 TextField(
                     "What should Tako Tab call you?",
-                    text: suggestionSettings.binding(\.userName) { $0.setUserName($1) }
+                    text: suggestionSettings.binding(\.context.userName)
                 )
                 .textFieldStyle(.roundedBorder)
                 Text("Passed to the model so suggestions can use your name, as in a sign-off.")
@@ -188,7 +188,7 @@ struct ContextPaneView: View {
                     )
                 )
 
-                TextEditor(text: suggestionSettings.binding(\.extendedContext) { $0.setExtendedContext($1) })
+                TextEditor(text: suggestionSettings.binding(\.context.extendedContext))
                     .font(.system(size: 13, design: .monospaced))
                     .frame(minHeight: Self.extendedContextEditorMinHeight)
                     .padding(8)
@@ -220,7 +220,7 @@ struct ContextPaneView: View {
                     Spacer(minLength: 0)
 
                     Button("Clear", role: .destructive) {
-                        suggestionSettings.setExtendedContext("")
+                        suggestionSettings.set(\.context.extendedContext, "")
                     }
                     .disabled(suggestionSettings.extendedContext.isEmpty)
                 }

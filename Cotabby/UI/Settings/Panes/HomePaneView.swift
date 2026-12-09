@@ -252,7 +252,7 @@ struct HomePaneView: View {
             title: "Tako Tab",
             caption: suggestionSettings.isGloballyEnabled ? "Active" : "Paused"
         ) {
-            Toggle("", isOn: suggestionSettings.binding(\.isGloballyEnabled) { $0.setGloballyEnabled($1) })
+            Toggle("", isOn: suggestionSettings.binding(\.general.isGloballyEnabled))
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .labelsHidden()

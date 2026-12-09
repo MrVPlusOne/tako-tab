@@ -34,9 +34,7 @@ struct SuggestionsPaneView: View {
                 .settingsItem(.length)
 
                 Toggle(
-                    isOn: suggestionSettings.binding(\.showsNextWordOnlyWhileTyping) {
-                        $0.setShowsNextWordOnlyWhileTyping($1)
-                    }
+                    isOn: suggestionSettings.binding(\.completion.showsNextWordOnlyWhileTyping)
                 ) {
                     SettingsRowLabel(
                         title: "Only Show the Next Word While Typing Fast",
@@ -49,7 +47,7 @@ struct SuggestionsPaneView: View {
             }
 
             Section("When to Suggest") {
-                Toggle(isOn: suggestionSettings.binding(\.suggestWithinWords) { $0.setSuggestWithinWords($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.completion.suggestWithinWords)) {
                     SettingsRowLabel(
                         title: "Suggest while typing a word",
                         description: "Show new suggestions before you finish a word. Turn off to wait for a space " +
@@ -59,7 +57,7 @@ struct SuggestionsPaneView: View {
                 }
                 .settingsItem(.suggestWithinWords)
 
-                Toggle(isOn: suggestionSettings.binding(\.isMultiLineEnabled) { $0.setMultiLineEnabled($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.completion.isMultiLineEnabled)) {
                     SettingsRowLabel(
                         title: "Allow Multi-line Suggestions",
                         description: "Allow continuations that span more than one line. Off keeps suggestions to a single line.",
@@ -68,7 +66,7 @@ struct SuggestionsPaneView: View {
                 }
                 .settingsItem(.allowMultiLine)
 
-                Toggle(isOn: suggestionSettings.binding(\.suppressCompletionsOnTypo) { $0.setSuppressCompletionsOnTypo($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.correction.suppressCompletionsOnTypo)) {
                     SettingsRowLabel(
                         title: "Hide Suggestions on Typo",
                         description: "Pause suggestions while a finished word looks misspelled.",
@@ -90,6 +88,6 @@ struct SuggestionsPaneView: View {
     /// The field commits a parsed integer on Return or focus loss, and the setter clamps it, so a
     /// typed and a stepped value land in the same range.
     private var tokenLimitBinding: Binding<Int> {
-        suggestionSettings.binding(\.suggestionTokenLimit) { $0.setSuggestionTokenLimit($1) }
+        suggestionSettings.binding(\.completion.suggestionTokenLimit)
     }
 }

@@ -37,7 +37,7 @@ struct AppsPaneView: View {
             }
 
             Section("Integrated Terminals") {
-                Toggle(isOn: suggestionSettings.binding(\.suggestInIntegratedTerminals) { $0.setSuggestInIntegratedTerminals($1) }) {
+                Toggle(isOn: suggestionSettings.binding(\.general.suggestInIntegratedTerminals)) {
                     SettingsRowLabel(
                         title: "Suggest in Integrated Terminals",
                         description: "Show ghost text in VS Code and Cursor integrated terminals. "
