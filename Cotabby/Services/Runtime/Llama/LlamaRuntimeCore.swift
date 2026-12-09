@@ -349,7 +349,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         // The pure plan protects byte identity; native sampling enforces the resulting prefix.
         // A caret inside a word keeps the unhealed prompt so the whitespace mask stays in force.
         // A fill-in-the-middle prompt is healed at its caret instead (`fillInTheMiddlePlan`).
-        let healing = infill ?? (options.forceWordContinuation
+        let healing = infill ?? (options.forceWordContinuation || Self.disablesTokenHealing
             ? TokenHealingPlan.unhealed(tokens: allPromptTokens)
             : TokenHealingPlan(
                 prompt: prompt, tokens: allPromptTokens, singleLine: options.singleLine,
@@ -913,6 +913,12 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     /// format can be checked against exactly what the model reads.
     nonisolated(unsafe) static var tokenDump: URL?
 
+    /// Eval seam (the phrase replay's `--no-healing`; false in the app): read every prompt as
+    /// tokenized, without healing its end or the text before an infill caret, so the model must
+    /// continue a half-typed word from inside its last token. A model trained on fill-in-the-middle
+    /// spans cut at character positions should cope; one trained on token-aligned spans should not.
+    nonisolated(unsafe) static var disablesTokenHealing = false
+
     private func dumpTokensIfRequested(_ tokens: [Int32], replay: [UInt8]) {
         guard let url = Self.tokenDump else { return }
         let infill = preparedRuntime?.fillInTheMiddle
@@ -967,7 +973,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             }
             if pastCaret { after += pieceTokens } else { before += pieceTokens }
         }
-        let plan = options.forceWordContinuation
+        let plan = options.forceWordContinuation || Self.disablesTokenHealing
             ? TokenHealingPlan.unhealed(tokens: before)
             : TokenHealingPlan(prompt: beforeText, tokens: before, singleLine: options.singleLine,
                                piece: { Array(self.engine.tokenPiece($0)) })

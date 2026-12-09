@@ -518,6 +518,8 @@ def run(args):
     export, recorded = getattr(args, "export_requests", None), getattr(args, "recorded_outputs", None)
     if (export or recorded) and (args.model or getattr(args, "runtime_checks", False) or (export and recorded)):
         raise ValueError("--export-requests and --recorded-outputs replace the model: use one, without --model or --runtime-checks")
+    if (export or recorded) and getattr(args, "no_healing", False):
+        raise ValueError("--no-healing applies to the Mac runtime only; the GPU replay heals on its own")
     if export and export.exists():
         raise ValueError(f"--export-requests must name a new directory: {export}")
     if recorded and not all((recorded / name).is_file() for name in ("outputs.jsonl", "run.json")):
@@ -550,6 +552,7 @@ def run(args):
                       "perCategory": args.per_category, "limit": args.limit},
         "screenChars": getattr(args, "screen_chars", None),
         "contextScale": getattr(args, "context_scale", 1),
+        "noHealing": bool(getattr(args, "no_healing", False)),
         "historySHA256": hashlib.sha256(args.history.read_bytes()).hexdigest() if getattr(args, "history", None) else None,
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -617,6 +620,7 @@ def run(args):
             "COTABBY_PHRASE_SCREEN_PER_CATEGORY": str(args.screen_per_category),
             "COTABBY_PHRASE_CONTEXT_SCALE": str(getattr(args, "context_scale", 1)),
             "COTABBY_PHRASE_TOKEN_DUMP": str(args.token_dump.resolve()) if getattr(args, "token_dump", None) else "",
+            "COTABBY_PHRASE_NO_HEALING": "1" if getattr(args, "no_healing", False) else "",
         }
         if getattr(args, "token_limit", None):
             environment["COTABBY_PHRASE_TOKEN_LIMIT"] = str(args.token_limit)
@@ -845,6 +849,7 @@ def main():
         command.add_argument("--context", choices=("none", "screen", "paired"), default="paired")
         command.add_argument("--screen-chars", type=int,
                              help="Replay with each screen text cut to its last N characters, nearest the field")
+        command.add_argument("--no-healing", action="store_true", help="Test-only: read prompts without token healing, to see whether a model continues a half-typed word from inside its last token")
         command.add_argument("--token-dump", type=pathlib.Path, help="Test-only: append each prompt's final tokens (pieces, healing bytes) to this JSONL file")
         command.add_argument("--context-scale", type=float, default=1,
                              help="Multiply every prompt length limit (screen text, character and token budgets); the runtime's context grows to fit")

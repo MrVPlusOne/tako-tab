@@ -66,6 +66,9 @@ final class PhrasePredictionEvalTests: XCTestCase {
         LlamaRuntimeCore.tokenDump = ProcessInfo.processInfo.environment["COTABBY_PHRASE_TOKEN_DUMP"]
             .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         defer { LlamaRuntimeCore.tokenDump = nil }
+        // `COTABBY_PHRASE_NO_HEALING=1`: read prompts without token healing (`LlamaRuntimeCore.disablesTokenHealing`).
+        LlamaRuntimeCore.disablesTokenHealing = ProcessInfo.processInfo.environment["COTABBY_PHRASE_NO_HEALING"] == "1"
+        defer { LlamaRuntimeCore.disablesTokenHealing = false }
         let settings = CotabbyTestFixtures.settingsSnapshot(
             selectedEngine: .llamaOpenSource, suggestionTokenLimit: options.tokenLimit,
             isSurfaceContextEnabled: options.promptVariant != "content-only",
