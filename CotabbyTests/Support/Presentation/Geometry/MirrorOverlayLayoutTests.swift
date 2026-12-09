@@ -311,14 +311,13 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         // so the renderer can split it off by length safely.
         let layout = makeLayout("tomorrow afternoon at noon")
 
-        XCTAssertEqual(layout.highlightedPrefix, "tomorrow")
+        XCTAssertEqual(layout.highlightedPrefix, "tomorrow ")
         XCTAssertTrue(layout.suggestionText.hasPrefix(layout.highlightedPrefix))
     }
 
-    func test_make_highlightStopsBeforeTrailingPunctuation() {
-        // Matches the accept-word chunk: trailing punctuation leads the next chunk, so the highlight
-        // stops before it.
-        XCTAssertEqual(makeLayout("you? me").highlightedPrefix, "you")
+    func test_make_highlightTakesTheTrailingPunctuationAndSpace() {
+        // Matches the accept-word chunk: the punctuation and space that end the word come with it.
+        XCTAssertEqual(makeLayout("you? me").highlightedPrefix, "you? ")
     }
 
     /// Chromium's text-marker carets (and many AppKit insertion points) are zero points wide, which

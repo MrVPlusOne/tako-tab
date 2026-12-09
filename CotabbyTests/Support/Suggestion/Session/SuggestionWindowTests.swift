@@ -7,28 +7,28 @@ import XCTest
 final class SuggestionWindowTests: XCTestCase {
     func test_showsTheWholeWordsThatFitTheTokenLimit() {
         let (text, tokens) = decoded([" see", " you", " at", " the", " office"])
-        XCTAssertEqual(visible(text, tokens, limit: 3), " see you at")
+        XCTAssertEqual(visible(text, tokens, limit: 3), " see you at ")
         XCTAssertEqual(visible(text, tokens, limit: 5), " see you at the office")
     }
 
     /// A word split over several tokens counts every one of them, so a long word ends the window.
     func test_countsEveryTokenOfAWord() {
         let (text, tokens) = decoded([" see", " tom", "orrow", " at"])
-        XCTAssertEqual(visible(text, tokens, limit: 2), " see")
-        XCTAssertEqual(visible(text, tokens, limit: 3), " see tomorrow")
+        XCTAssertEqual(visible(text, tokens, limit: 2), " see ")
+        XCTAssertEqual(visible(text, tokens, limit: 3), " see tomorrow ")
     }
 
     /// Minimum one word: a degenerate long word is shown alone rather than nothing.
     func test_alwaysShowsTheFirstWordEvenPastTheLimit() {
         let (text, tokens) = decoded([" anti", "dis", "establish", "ment", "arian", "ism", " is"])
-        XCTAssertEqual(visible(text, tokens, limit: 2), " antidisestablishmentarianism")
+        XCTAssertEqual(visible(text, tokens, limit: 2), " antidisestablishmentarianism ")
     }
 
     /// Decoding that ran to its budget may have stopped inside a word, so the last word waits for
     /// a refill, even when it is the only one.
     func test_openBufferHoldsBackItsLastWord() {
         let (text, tokens) = decoded([" see", " tom"])
-        XCTAssertEqual(visible(text, tokens, limit: 6, isOpen: true), " see")
+        XCTAssertEqual(visible(text, tokens, limit: 6, isOpen: true), " see ")
         XCTAssertEqual(visible(text, tokens, limit: 6, isOpen: false), " see tom")
         let (half, halfTokens) = decoded([" tom"])
         XCTAssertEqual(visible(half, halfTokens, limit: 6, isOpen: true), "")

@@ -48,7 +48,7 @@ final class SuggestionUnitsTests: XCTestCase {
         for text in [" world, and then", "you? Yes", "个模型，然后把这个模型上传到", "  ", "", "資料、内容。"] {
             XCTAssertEqual(SuggestionUnits.all(in: text).joined(), text)
         }
-        XCTAssertEqual(SuggestionUnits.all(in: "个模型，然后把这个模型上传到"), ["个", "模型", "，然后", "把", "这个", "模型", "上传", "到"])
+        XCTAssertEqual(SuggestionUnits.all(in: "个模型，然后把这个模型上传到"), ["个", "模型，", "然后", "把", "这个", "模型", "上传", "到"])
     }
 
     /// A word is complete once something follows it; Chinese splits into words without spaces.
@@ -59,6 +59,9 @@ final class SuggestionUnitsTests: XCTestCase {
         XCTAssertTrue(SuggestionUnits.hasCompleteFirstUnit("个模"))
         XCTAssertFalse(SuggestionUnits.hasCompleteFirstUnit("模型"))
         XCTAssertFalse(SuggestionUnits.hasCompleteFirstUnit("   "))
+        XCTAssertTrue(SuggestionUnits.hasCompleteFirstUnit("world "), "the space that ends it is in the unit")
+        XCTAssertTrue(SuggestionUnits.hasCompleteFirstUnit("world,"))
+        XCTAssertFalse(SuggestionUnits.hasCompleteFirstUnit("world"))
     }
 
     /// One script table for every rule: Chinese, Japanese, Korean and the Southeast Asian scripts

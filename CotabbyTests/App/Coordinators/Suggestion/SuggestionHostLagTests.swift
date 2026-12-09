@@ -26,7 +26,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
             return result
         }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.remainingText == " see" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " see " }
 
         type(" see", into: rig)
         await waitUntil { rig.engine.continuations.count == 1 }
@@ -54,7 +54,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
                                     spacingIsExact: true)
         }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.remainingText == " go" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " go " }
 
         type(" go", into: rig)
         stream.open()
@@ -80,7 +80,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
                                     text: " and", latency: 0.01, spacingIsExact: true)
         }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.remainingText == "there my good" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "there my good " }
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         await waitUntil { rig.engine.continuations.count == 1 }
         let shownBefore = rig.overlayController.shownTexts.count
@@ -90,7 +90,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         guard case let .visible(text, geometry, _) = rig.overlayController.state else {
             return XCTFail("The grown ghost should be visible")
         }
-        XCTAssertEqual(text, " my good friend")
+        XCTAssertEqual(text, "my good friend ")
         let snapshotCaret = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello ").caretRect
         XCTAssertGreaterThan(geometry.caretRect.minX, snapshotCaret.minX, "drawn after the unpublished \"there\"")
     }
@@ -125,7 +125,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         }
         rig.coordinator.schedulePrediction()
 
-        await waitUntil { rig.overlayController.shownTexts.last == url }
+        await waitUntil { rig.overlayController.shownTexts.last == url + " " }
         XCTAssertEqual(rig.engine.continuations.count, 1)
     }
 
@@ -162,20 +162,20 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         }
         defer { partials.open(); final.open() }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.remainingText == " so" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " so " }
 
         type(" ", into: rig)
         partials.open()
         await waitUntil { rig.interactionState.activeSession?.fullText == " so on and" }
         XCTAssertEqual(rig.interactionState.activeSession?.consumedCharacterCount, 1)
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "so on")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "so on ")
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks.last, "so")
+        XCTAssertEqual(rig.inserter.insertedChunks.last, "so ")
     }
 
-    /// A streamed " so." shows " so"; typing " so" uses it up and waits; the final result " so. I'll"
-    /// regroups so its next piece (". I'll") is held back as possibly cut. The ghost must not stay up
-    /// showing a "." no Tab would take: it hides and a Tab is held for the rest, not sent to the host.
+    /// A streamed " so." shows whole (its period ends the word); typing " so" leaves the "."; the final
+    /// result " so. I'll" regroups so ". I'll" is held back as possibly cut. The "." stays shown (the
+    /// floor), and a Tab takes exactly it: never a piece nobody saw, and never the host.
     func testRegroupedFinalResultAfterTypingNeverLeavesATabToTheHost() async {
         let rig = makeLaggingRig(precedingText: "Hello", tokenLimit: 2)
         let final = AsyncGate()
@@ -191,14 +191,16 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         }
         defer { refill.open() }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.remainingText == " so" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " so." }
 
         type(" so", into: rig)
         final.open()
         await waitUntil { rig.engine.continuations.count == 1 }
         XCTAssertEqual(rig.interactionState.activeSession?.fullText, " so. I'll")
-        XCTAssertFalse(rig.overlayController.state.isVisible, "nothing a Tab would take is shown")
-        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion(), "the Tab is held for the rest, not sent to the host")
+        guard case let .visible(text, _, _) = rig.overlayController.state else { return XCTFail("The period stays shown") }
+        XCTAssertEqual(text, ".")
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion(), "the Tab takes what is shown, not sent to the host")
+        XCTAssertEqual(rig.inserter.insertedChunks.last, ".")
     }
 
     /// A streamed " go." shows " go"; typing " go" waits for the stream, whose final result is the
@@ -213,7 +215,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
                                     spacingIsExact: true)
         }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.remainingText == " go" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " go." }
 
         type(" go", into: rig)
         final.open()
@@ -235,7 +237,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
                              latency: 0.01, spacingIsExact: true)
         }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.remainingText == " go" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " go " }
 
         type(" go", into: rig)
         final.open()
@@ -257,10 +259,10 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         }
         defer { final.open() }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.remainingText == " there" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " there " }
         rig.coordinator.schedulePredictionAfterHostPublishDelay()
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello there"))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello there "))
         try? await Task.sleep(nanoseconds: 150_000_000)
         final.open()
 
@@ -336,7 +338,7 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         }
         defer { final.open() }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.remainingText == " so on" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " so on " }
         XCTAssertNotNil(rig.coordinator.typingPrediction, "the request has a typing candidate")
 
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
@@ -364,16 +366,16 @@ final class SuggestionHostLagTests: SuggestionCoordinatorRigTestCase {
         }
         defer { final.open() }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.interactionState.activeSession?.remainingText == " so" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " so " }
 
         type(" ", into: rig)
         final.open()
         await waitUntil { rig.coordinator.typingPrediction?.isFinal == true }
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks.last, "so")
+        XCTAssertEqual(rig.inserter.insertedChunks.last, "so ")
 
         await waitUntil { rig.interactionState.activeSession?.fullText == " so on and more" }
-        XCTAssertEqual(rig.interactionState.activeSession?.consumedCharacterCount, 3)
+        XCTAssertEqual(rig.interactionState.activeSession?.consumedCharacterCount, 4)
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 

@@ -3,13 +3,14 @@ import XCTest
 @testable import Cotabby
 
 /// The ghost underlines exactly what the next Tab accepts: one acceptance unit after what the host
-/// already holds, so "report" alone, then ", and" with its punctuation.
+/// already holds, so "report," with its comma, then "and". The space a Tab also takes is left out.
 final class NextTabUnitTests: XCTestCase {
     func test_nextUnitIsTheNextAcceptanceChunkAfterTheConsumedText() {
         let text = " the report, and then"
         XCTAssertEqual(NextTabUnit.range(in: text, consumedUTF16: 0), NSRange(location: 0, length: 4))
-        XCTAssertEqual(NextTabUnit.range(in: text, consumedUTF16: 4), NSRange(location: 4, length: 7))
-        XCTAssertEqual(NextTabUnit.range(in: text, consumedUTF16: 11), NSRange(location: 11, length: 5))
+        XCTAssertEqual(NextTabUnit.range(in: text, consumedUTF16: 5), NSRange(location: 5, length: 7))
+        XCTAssertEqual(NextTabUnit.range(in: text, consumedUTF16: 13), NSRange(location: 13, length: 3))
+        XCTAssertEqual(NextTabUnit.range(in: text, consumedUTF16: 17), NSRange(location: 17, length: 4))
         XCTAssertNil(NextTabUnit.range(in: text, consumedUTF16: 21))
     }
 

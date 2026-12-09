@@ -28,9 +28,9 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         )
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
 
-        XCTAssertEqual(rig.inserter.insertedChunks, [" world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, [" world "])
         XCTAssertEqual(rig.coordinator.state, .ready)
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "again")
     }
 
     func test_acceptCurrentSuggestionPassesThroughWhileTemporarilyPaused() {
@@ -102,9 +102,9 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
 
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
 
-        XCTAssertEqual(rig.inserter.insertedChunks, [" world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, [" world "])
         XCTAssertEqual(rig.coordinator.state, .ready)
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " how")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "how")
     }
 
     // MARK: - Rapid successive accepts
@@ -120,7 +120,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         rig.overlayController.defersPresentations = true
 
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.overlayController.heldPresentationText, " world again")
+        XCTAssertEqual(rig.overlayController.heldPresentationText, "world again")
         XCTAssertEqual(
             visibleText(of: rig.coordinator.overlayState),
             " hello world again",
@@ -135,7 +135,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion(), "The second rapid Tab must be consumed")
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion(), "So must the third")
 
-        XCTAssertEqual(rig.inserter.insertedChunks, [" hello", " world", " again"])
+        XCTAssertEqual(rig.inserter.insertedChunks, [" hello ", "world ", "again"])
         XCTAssertFalse(
             rig.overlayController.hideReasons.contains { $0.hasPrefix("Key passed through") },
             "No Tab may be handed back to the host during the rapid sequence"
@@ -173,7 +173,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         rig.setFocusedInput(browserComposerSnapshot)
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
 
-        XCTAssertEqual(rig.inserter.insertedChunks, [" hello", " world", " again"])
+        XCTAssertEqual(rig.inserter.insertedChunks, [" hello ", "world ", "again"])
         XCTAssertFalse(
             rig.overlayController.hideReasons.contains { $0.contains("focused field changed") },
             "A timed-out surface read must not be mistaken for navigation"
@@ -193,7 +193,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         ))
 
         XCTAssertFalse(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, [" hello"])
+        XCTAssertEqual(rig.inserter.insertedChunks, [" hello "])
         XCTAssertNil(rig.interactionState.activeSession)
     }
 
@@ -207,9 +207,9 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         rig.overlayController.landHeldPresentation()
 
         XCTAssertNil(rig.overlayController.heldPresentationText)
-        XCTAssertEqual(visibleText(of: rig.coordinator.overlayState), " world again")
+        XCTAssertEqual(visibleText(of: rig.coordinator.overlayState), "world again")
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, [" hello", " world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, [" hello ", "world "])
     }
 
     func test_staleVisibleGhostWithoutAHeldPresentStillPassesTabThrough() {
@@ -240,9 +240,9 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         rig.visualContext.onInjectedContextReady?(rig.focusProvider.snapshot.context!.identity)
 
         XCTAssertTrue(rig.coordinator.overlayState.isVisible)
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " world again")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "world again")
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion(), "The next Tab must continue the same suggestion")
-        XCTAssertEqual(rig.inserter.insertedChunks, [" hello", " world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, [" hello ", "world "])
     }
 
     /// The first excerpt for a field used to retire a suggestion made before it arrived, so a
@@ -345,7 +345,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
 
         XCTAssertFalse(rig.coordinator.acceptCurrentSuggestion(), "A failed insert must not swallow Tab")
 
-        XCTAssertEqual(rig.inserter.insertedChunks, [" world"], "The insert was attempted exactly once")
+        XCTAssertEqual(rig.inserter.insertedChunks, [" world "], "The insert was attempted exactly once")
         XCTAssertNil(rig.interactionState.activeSession)
         XCTAssertFalse(rig.coordinator.overlayState.isVisible)
         XCTAssertEqual(rig.coordinator.state, .idle)
@@ -473,7 +473,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
 
         rig.coordinator.flushQueuedPostExhaustionAcceptIfNeeded()
 
-        XCTAssertEqual(rig.inserter.insertedChunks, [" world"], "The queued Tab should accept the first word.")
+        XCTAssertEqual(rig.inserter.insertedChunks, [" world "], "The queued Tab should accept the first word.")
         XCTAssertFalse(rig.coordinator.postExhaustionAcceptanceState.isArmed)
         XCTAssertFalse(rig.coordinator.postExhaustionAcceptanceState.hasQueuedAccept)
     }
@@ -501,7 +501,7 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world"))
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, [" world", " again"])
+        XCTAssertEqual(rig.inserter.insertedChunks, [" world ", "again"])
         XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.total.keystrokesPressed, 2)
     }
 

@@ -157,7 +157,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
             from: snapshot, overlayState: visibleOverlay(text: "world again", for: snapshot)
         ) else { return XCTFail("A rapid Tab should still accept after the matching space") }
         XCTAssertEqual(prepared.remainingText, "world again")
-        XCTAssertEqual(chunk, "world")
+        XCTAssertEqual(chunk, "world ")
     }
 
     func test_secondTabBeforeAXPublishAcceptsTheHeldTailWhileOverlayShowsThePreviousOne() throws {
@@ -245,7 +245,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         guard case let .ready(_, _, nextChunk) = state.prepareAcceptance(
             from: snapshot, overlayState: visibleOverlay(text: " for the device", for: snapshot)
         ) else { return XCTFail("The following word should be immediately acceptable") }
-        XCTAssertEqual(nextChunk, " for")
+        XCTAssertEqual(nextChunk, " for ")
     }
 
     func test_wordAndFullAcceptanceStayWithinOneWordPresentation() {
@@ -258,13 +258,13 @@ final class SuggestionInteractionStateTests: XCTestCase {
                 liveContext: FocusedInputContext(snapshot: snapshot, generation: 1),
                 latency: 0
             )
-            let overlay = visibleOverlay(text: " world", for: snapshot)
+            let overlay = visibleOverlay(text: " world ", for: snapshot)
             let preparation = useFullAcceptance
                 ? state.prepareFullAcceptance(from: snapshot, overlayState: overlay)
                 : state.prepareAcceptance(from: snapshot, overlayState: overlay)
 
             guard case let .ready(_, _, chunk) = preparation else { return XCTFail("Expected a visible word") }
-            XCTAssertEqual(chunk, " world")
+            XCTAssertEqual(chunk, " world ")
         }
     }
 
@@ -312,7 +312,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         let typed = try XCTUnwrap(state.advanceIfTypedCharactersMatch(" w", expectedSession: session))
         let extended = try XCTUnwrap(state.append(" again", to: typed))
 
-        XCTAssertEqual(extended.remainingText, "orld")
+        XCTAssertEqual(extended.remainingText, "orld ")
         XCTAssertEqual(extended.predictedRemainingText, "orld again")
         XCTAssertTrue(state.isAwaitingPostInsertionSync)
         guard case let .valid(_, kept, _) = state.reconcileActiveSession(with: snapshot) else {
@@ -457,7 +457,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
             baseContext: context, fullText: " tomorrow. I'll", length: length,
             tokens: tokens([" tom", "orrow", ".", " I", "'ll"]), latency: 0
         ))
-        XCTAssertEqual(grown.remainingText, " tomorrow.")
+        XCTAssertEqual(grown.remainingText, " tomorrow. ")
     }
 
     /// The same suggestion answered again at a caret the user has typed to keeps what was shown.
@@ -476,7 +476,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
             baseContext: moved, fullText: "omorrow. I'll", length: length,
             tokens: tokens(["omorrow", ".", " I", "'ll"]), latency: 0
         ))
-        XCTAssertEqual(rebased.remainingText, "omorrow.")
+        XCTAssertEqual(rebased.remainingText, "omorrow. ")
     }
 
     /// While the user types fast, a suggestion installed offers only its next word; the one already on
@@ -490,13 +490,13 @@ final class SuggestionInteractionStateTests: XCTestCase {
         )
         XCTAssertEqual(shown.remainingText, " see you soon")
         state.holdFollowingWords()
-        XCTAssertEqual(state.activeSession?.remainingText, " see", "at most one word while typing fast")
+        XCTAssertEqual(state.activeSession?.remainingText, " see ", "at most one word while typing fast")
 
         let next = state.install(ActiveSuggestionSession(
             baseContext: CotabbyTestFixtures.focusedInputContext(precedingText: "We can"), fullText: " talk about it",
             length: length, tokens: tokens([" talk", " about", " it"]), latency: 0
         ))
-        XCTAssertEqual(next.remainingText, " talk")
+        XCTAssertEqual(next.remainingText, " talk ")
         XCTAssertEqual(state.revealFollowingWords()?.remainingText, " talk about it")
         XCTAssertFalse(state.holdsFollowingWords)
 
@@ -505,7 +505,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
             baseContext: CotabbyTestFixtures.focusedInputContext(precedingText: "Let me"), fullText: " know soon",
             length: length, tokens: tokens([" know", " soon"]), latency: 0
         ))
-        XCTAssertEqual(held.remainingText, " know")
+        XCTAssertEqual(held.remainingText, " know ")
         guard case let .advanced(afterTab) = state.commitAcceptedChunk(" know", session: held) else {
             return XCTFail("the Tab should leave the rest of the suggestion")
         }
@@ -569,7 +569,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         }
         XCTAssertEqual(liveContext.precedingText, "Hello")
         XCTAssertEqual(session.remainingText, " world again")
-        XCTAssertEqual(acceptedChunk, " world")
+        XCTAssertEqual(acceptedChunk, " world ")
     }
 
     func test_prepareAcceptance_rejectsVisibleOverlayTextMismatch() {
@@ -616,7 +616,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
             XCTFail("Expected hidden overlay to allow acceptance during sync")
             return
         }
-        XCTAssertEqual(acceptedChunk, " world")
+        XCTAssertEqual(acceptedChunk, " world ")
     }
 
     func test_commitAcceptedChunkAdvancesSessionAndSetsPendingInsertionSentinel() {

@@ -58,15 +58,15 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         await waitUntil("The completion was never recorded") { !store.records.isEmpty }
 
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        for text in ["I'll send you", "I'll send you the report tomorrow morning."] {
+        for text in ["I'll send you ", "I'll send you the report tomorrow morning."] {
             recorder.observe(CotabbyTestFixtures.focusedInputSnapshot(precedingText: text))
         }
 
         let record = try XCTUnwrap(store.records.first)
         XCTAssertEqual(record.inputs.typedText, "I'll send ")
         XCTAssertEqual(record.outcome.displayedText?.hasPrefix("you the"), true)
-        XCTAssertEqual(record.outcome.tabbedSpans, [CompletionRecord.Span(start: 1, end: 3)])
-        XCTAssertEqual(judged, [TabKeystrokeSavings(tabPresses: 1, keptTabPresses: 1, keptCharacters: 2)])
+        XCTAssertEqual(record.outcome.tabbedSpans, [CompletionRecord.Span(start: 1, end: 4)])
+        XCTAssertEqual(judged, [TabKeystrokeSavings(tabPresses: 1, keptTabPresses: 1, keptCharacters: 3)])
     }
 
     func testLlamaTypingAheadOfFirstTokenCanCatchUpWithoutRestarting() async {
@@ -170,7 +170,7 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         rig.coordinator.schedulePrediction()
         await waitUntil { engine.requests.count == 1 }
         engine.emit("you the report ")
-        await waitUntil { rig.interactionState.activeSession?.remainingText == "you the report" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "you the report " }
 
         type("y", in: rig)
         publish("I'll send y", in: rig)
@@ -343,8 +343,8 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         XCTAssertTrue(engine.hasPartialCallback(request: 0))
 
         engine.emit("you the rep")
-        await waitUntil { rig.interactionState.activeSession?.remainingText == "you the" }
-        XCTAssertEqual(rig.overlayController.shownTexts, ["you the"])
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "you the " }
+        XCTAssertEqual(rig.overlayController.shownTexts, ["you the "])
     }
 
     private func makeRig(_ engine: ControlledTypingEngine,

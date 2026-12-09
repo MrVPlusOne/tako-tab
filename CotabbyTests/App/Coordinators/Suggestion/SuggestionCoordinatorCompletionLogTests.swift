@@ -38,7 +38,7 @@ final class SuggestionCoordinatorCompletionLogTests: SuggestionCoordinatorRigTes
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, [" set", " the", " defaults"])
+        XCTAssertEqual(rig.inserter.insertedChunks, [" set ", "the ", "defaults"])
 
         // The user deletes "defaults" and writes on differently.
         for text in [typed + " set the defaults", typed + " set the", typed + " set the it to work again."] {

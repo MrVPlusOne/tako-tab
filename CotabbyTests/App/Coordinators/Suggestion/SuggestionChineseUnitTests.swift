@@ -56,7 +56,7 @@ final class SuggestionChineseUnitTests: SuggestionCoordinatorRigTestCase {
             field += chunk
             rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: field))
         }
-        XCTAssertEqual(inserted, ["个", "模型", "，然后", "把"])
+        XCTAssertEqual(inserted, ["个", "模型，", "然后", "把"])
     }
 
     /// With streaming off, each finished word shows as soon as it is decoded (the half-decoded last

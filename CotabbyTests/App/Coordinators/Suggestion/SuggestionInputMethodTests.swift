@@ -156,7 +156,7 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         }
         defer { refill.open() }
         rig.coordinator.schedulePrediction()
-        await waitUntil { rig.overlayController.shownTexts.last == "see" }
+        await waitUntil { rig.overlayController.shownTexts.last == "see " }
 
         compose("s", after: "Let me ", in: rig)
         await waitUntil { rig.engine.continuations.count == 1 }

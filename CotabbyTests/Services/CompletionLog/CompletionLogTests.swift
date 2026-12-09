@@ -217,30 +217,30 @@ final class CompletionLogTests: XCTestCase {
                 return mark + part.text
             }
         }
-        XCTAssertEqual(parts(shown: " office tomorrow", typed: " office tomorrow."), ["+ office", "+ tomorrow"])
+        XCTAssertEqual(parts(shown: " office tomorrow", typed: " office tomorrow."), ["+ office ", "+tomorrow"])
         XCTAssertEqual(parts(shown: " office", typed: "office tomorrow."), ["+ office"])
-        XCTAssertEqual(parts(shown: " office at noon", typed: " office tomorrow."), ["+ office", "- at", "- noon"])
-        XCTAssertEqual(parts(shown: " office at noon", accepted: " office", typed: nil), ["+ office", "? at", "? noon"])
-        XCTAssertEqual(parts(shown: " office at noon", typed: " office at"), ["+ office", "? at", "? noon"])
-        XCTAssertEqual(parts(shown: " I will", typed: " I'm on my way."), ["- I", "- will"])
+        XCTAssertEqual(parts(shown: " office at noon", typed: " office tomorrow."), ["+ office ", "-at ", "-noon"])
+        XCTAssertEqual(parts(shown: " office at noon", accepted: " office ", typed: nil), ["+ office ", "?at ", "?noon"])
+        XCTAssertEqual(parts(shown: " office at noon", typed: " office at"), ["+ office ", "?at ", "?noon"])
+        XCTAssertEqual(parts(shown: " I will", typed: " I'm on my way."), ["- I ", "-will"])
         XCTAssertEqual(parts(shown: " office", typed: " offices nearby."), ["- office"])
-        XCTAssertEqual(parts(shown: " report, and then", typed: " report. Then we"), ["+ report", "-, and", "- then"])
+        XCTAssertEqual(parts(shown: " report, and then", typed: " report. Then we"), ["- report, ", "-and ", "-then"])
         XCTAssertEqual(parts(shown: nil, typed: " office tomorrow."), [])
         // What the user took counts from the suggestion's caret, typing and Tab alike ("d" typed,
         // " of" typed, " day" accepted); an older record knows only the Tab text, which may not
         // start there, and a word it merely begins with ("d" of "day") is not taken.
-        XCTAssertEqual(parts(shown: " of day.", displayed: "d of day. I'll", taken: 8, accepted: " day", typed: nil),
-                       ["+d", "+ of", "+ day", "?. I'll"])
-        XCTAssertEqual(parts(shown: " of day.", displayed: "d of day. I'll", accepted: " day", typed: nil),
-                       ["?d", "? of", "? day", "?. I'll"])
+        XCTAssertEqual(parts(shown: " of day.", displayed: "d of day. I'll", taken: 10, accepted: "day. ", typed: nil),
+                       ["+d ", "+of ", "+day. ", "?I'll"])
+        XCTAssertEqual(parts(shown: " of day.", displayed: "d of day. I'll", accepted: "day. ", typed: nil),
+                       ["?d ", "?of ", "?day. ", "?I'll"])
         // Words revealed after the first ghost (lookahead, refills) are judged too.
         XCTAssertEqual(parts(shown: " office", displayed: " office tomorrow at", typed: " office tomorrow, I think"),
-                       ["+ office", "+ tomorrow", "- at"])
+                       ["+ office ", "-tomorrow ", "-at"])
         // Judged after the fact by the text the user kept: a word taken and then deleted is
         // removed, not accepted, and so is every taken word after where the kept text parts.
         XCTAssertEqual(parts(shown: " set the defaults", taken: 17, typed: " set the it to work again."),
-                       ["+ set", "+ the", "x defaults"])
-        XCTAssertEqual(parts(shown: " set the defaults", taken: 4, typed: " sit there for now."), ["x set", "- the", "- defaults"])
+                       ["+ set ", "+the ", "xdefaults"])
+        XCTAssertEqual(parts(shown: " set the defaults", taken: 5, typed: " sit there for now."), ["x set ", "-the ", "-defaults"])
     }
 
     /// A word taken with Tab and deleted right after does not count as kept: the record waits for

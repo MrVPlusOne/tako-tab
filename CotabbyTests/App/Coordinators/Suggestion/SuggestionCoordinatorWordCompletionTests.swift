@@ -20,8 +20,8 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
         XCTAssertEqual(rig.interactionState.activeSession?.fullText, " and it takes time")
         XCTAssertTrue(rig.overlayController.shownTexts.allSatisfy { $0.hasPrefix(" and") })
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, [" and"])
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " it takes time")
+        XCTAssertEqual(rig.inserter.insertedChunks, [" and "])
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "it takes time")
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
@@ -84,8 +84,8 @@ final class SuggestionCoordinatorWordCompletionTests: SuggestionCoordinatorRigTe
         await waitUntil { rig.interactionState.activeSession != nil }
         XCTAssertEqual(rig.interactionState.activeSession?.fullText, "uild a spaceship")
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, ["uild"])
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " a spaceship")
+        XCTAssertEqual(rig.inserter.insertedChunks, ["uild "])
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "a spaceship")
         XCTAssertEqual(rig.engine.requests.count, 1, "The following words were already generated.")
     }
 

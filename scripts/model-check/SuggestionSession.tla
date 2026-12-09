@@ -133,13 +133,15 @@ WordEnd(s, i, lim) == IF i + 1 < lim /\ SameWord(s[i], s[i + 1]) THEN WordEnd(s,
 RECURSIVE CJKPunctEnd(_, _, _)
 CJKPunctEnd(s, i, lim) == IF i < lim /\ IsCJKPunct(s[i]) THEN CJKPunctEnd(s, i + 1, lim) ELSE i
 
-HasWordChar(s, from, to) == \E k \in from..(to - 1) : IsLetter(s[k])
-LastWordCharEnd(s, from, to) ==
-    LET ks == {k \in from..(to - 1) : IsLetter(s[k])}
-    IN IF ks = {} THEN 0 ELSE (CHOOSE k \in ks : \A j \in ks : j <= k) + 1
+\* endOfTrailingPunctuation: the punctuation that ends a space-less word (no opening brackets in
+\* the alphabet).
+RECURSIVE TrailEnd(_, _, _)
+TrailEnd(s, i, lim) == IF i < lim /\ ~IsLetter(s[i]) THEN TrailEnd(s, i + 1, lim) ELSE i
 
+HasWordChar(s, from, to) == \E k \in from..(to - 1) : IsLetter(s[k])
 -----------------------------------------------------------------------------
-(* SuggestionSessionReconciler.nextAcceptanceChunk: the length of one Tab unit. *)
+(* SuggestionUnits.next: the length of one Tab unit, a word with the punctuation and spaces *)
+(* that end it (Dec 9; before, punctuation and spaces led the next unit).                  *)
 
 \* wordBoundToLeadingPunctuation: a punctuation-only token binds to the next word.
 BoundWord(s, ts, te) ==
@@ -152,14 +154,13 @@ ChunkLen(s) ==
     IF Len(s) = 0 THEN 0
     ELSE LET ts == SkipSpaces(s, 1)
              te == RunEnd(s, ts)
-             i1 == IF ts < te /\ IsHan(s[ts]) THEN WordEnd(s, ts, te)
+             i1 == IF ts < te /\ IsHan(s[ts]) THEN TrailEnd(s, WordEnd(s, ts, te), te)
                    ELSE IF ts < te /\ IsCJKPunct(s[ts])
                         THEN LET pe == CJKPunctEnd(s, ts, te)
-                             IN IF pe < te /\ IsHan(s[pe]) THEN WordEnd(s, pe, te) ELSE pe
+                             IN IF pe < te /\ IsHan(s[pe]) THEN TrailEnd(s, WordEnd(s, pe, te), te) ELSE pe
                    ELSE te
              i2 == IF ts < i1 /\ BoundWord(s, ts, i1) # 0 THEN BoundWord(s, ts, i1) ELSE i1
-             lw == LastWordCharEnd(s, ts, i2)
-             i3 == IF lw # 0 /\ lw < i2 THEN lw ELSE i2
+             i3 == IF ts < i2 THEN SkipSpaces(s, i2) ELSE i2      \* the spaces that end it
          IN i3 - 1
 
 Chunk(s) == Pre(s, ChunkLen(s))
@@ -226,14 +227,20 @@ Covering(n, sp) ==
     ELSE IF sp = <<>> THEN [i \in 1..n |-> 1]
     ELSE LET h == Min(Head(sp), n) IN <<h>> \o Covering(n - h, Tail(sp))
 
+\* A unit's tokens stop at its last visible character: the spaces that end it count with the
+\* next word's token.
+RECURSIVE VisibleLen(_)
+VisibleLen(u) == IF u = <<>> THEN 0 ELSE IF IsSpace(u[Len(u)]) THEN VisibleLen(Pre(u, Len(u) - 1)) ELSE Len(u)
+
 RECURSIVE WinLen(_, _, _, _, _)  \* SuggestionWindow.visibleText, as a length
 WinLen(text, off, sh, sp, open) ==
     LET rest == Drop(text, off + sh)
         u == ChunkLen(rest)
     IN IF u = 0 \/ AllSpace(Pre(rest, u)) THEN sh
        ELSE LET end == off + sh + u
-            IN IF open /\ end >= Len(text) THEN sh
-               ELSE IF sh > 0 /\ TokenCount(sp, off, end) > TokenLimit THEN sh
+                whole == u < Len(rest) \/ ~IsLetter(rest[u])     \* SuggestionUnits.isComplete
+            IN IF open /\ end >= Len(text) /\ ~whole THEN sh
+               ELSE IF sh > 0 /\ TokenCount(sp, off, off + sh + VisibleLen(Pre(rest, u))) > TokenLimit THEN sh
                ELSE WinLen(text, off, sh + u, sp, open)
 
 NoSession == [on |-> FALSE]
@@ -268,7 +275,7 @@ IsCut(s) ==
     LET ve == ShownEnd(s)
         u == ChunkLen(Drop(s.full, ve))
     IN u > 0 /\ ~AllSpace(SubSeq(s.full, ve + 1, ve + u))
-       /\ TokenCount(s.sp, s.consumed, ve + u) > TokenLimit
+       /\ TokenCount(s.sp, s.consumed, ve + VisibleLen(SubSeq(s.full, ve + 1, ve + u))) > TokenLimit
 
 WithConsumed(s, n) == [MkSession(s.base, s.full, s.initVis, s.sp, s.open, n, FloorEnd(s)) EXCEPT !.nw = s.nw]
 Advancing(s, n) == WithConsumed(s, s.consumed + n)
@@ -421,7 +428,10 @@ CancelWork(k) ==
     [k EXCEPT !.deb = FALSE, !.dec = NoDecode, !.pq = NoPartial, !.poll = NoPoll,
               !.swid = IF k.swid \in {"cur", "typ"} THEN "stale" ELSE k.swid,
               !.bet = [k |-> "idle"], !.replay = FALSE, !.typ = NoTyp, !.dl = [on |-> FALSE],
-              !.parked = [on |-> FALSE]]
+              !.parked = [on |-> FALSE],
+              \* with no session left either, nothing on screen belongs to a suggestion any more:
+              \* the next ghost starts a new one (NoShrink's floor resets)
+              !.flr = IF k.sess.on THEN k.flr ELSE <<>>]
 
 \* TextInTransit: the texts the field will pass through as the keys and inserts the event tap
 \* saw publish (`path`, the first being what it read when they began), and the edits queued
@@ -1054,9 +1064,12 @@ Publish ==
                                 ELSE Schedule([c0 EXCEPT !.hold = FALSE])   \* the release asks again
                       IN IF k1.typ.on /\ ~TypAccepts(k1.typ, pend[n])
                          THEN RestartTyp(k1, pend[n])           \* handleSupportedSnapshot
-                         ELSE IF ContentPlacement /\ Target(c0.tit, pend[n]).k = "reads"
-                                 /\ ~IsPrefix(pend[n], Target(c0.tit, pend[n]).t)
-                         THEN k1                    \* a text the field only passes through
+                         ELSE IF ContentPlacement /\ k1.sess.on /\ InTransit(c0.tit, pend[n])
+                         THEN \* a text the field only passes through on its way: not reconciled; a
+                              \* ghost hidden meanwhile comes back at the session's own caret
+                              IF ~k1.ov.vis /\ ~k1.hold /\ ~Exhausted(k1.sess)
+                              THEN Present(k1, Rem(k1.sess), k1.sess.base \o Pre(k1.sess.full, k1.sess.consumed))
+                              ELSE k1
                          ELSE ReconcileActive(k1, pend[n])
     /\ UNCHANGED <<field, hist>>
 

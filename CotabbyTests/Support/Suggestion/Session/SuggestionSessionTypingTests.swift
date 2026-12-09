@@ -99,7 +99,7 @@ final class SuggestionSessionTypingTests: XCTestCase {
             " hello ", session: session
         ))
 
-        XCTAssertEqual(advanced.remainingText, "world")
+        XCTAssertEqual(advanced.remainingText, "world ")
         XCTAssertEqual(advanced.predictedRemainingText, "world again")
     }
 

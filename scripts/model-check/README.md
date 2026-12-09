@@ -109,12 +109,10 @@ at `8d948eef` (the restructuring, its input-method fixes, and content-addressed 
 | `FixHeldFloor` | A suggestion shown whole before the typing began kept every word through the next-word hold (the floor came after the cut), so more than one word showed while typing fast. With the fix the hold cuts after the floor, redraws the ghost at once, and keeps the floor from before the cut through typed letters and refills, so the words come back with the pause. | yes |
 
 The configurations turn every fix on and `ContentPlacement` with it, so a run checks the code as it
-is on main. One counterexample against main is open, and `MC_en.cfg` finds it within a minute until
-it is fixed (`cex/TransitPrefixOnTheWay.txt`: after a Tab, a Backspace and the same letter typed
-again, the host publishes the Backspace's intermediate text, which is a prefix of the final one, and
-the suggestion is reconciled against it and dropped). `cex/ContentPlacement-*.txt` and
-`cex/Transit{RepeatedText,TwoUnknownEdits}.txt` are earlier gaps of content placement that the code
-has since fixed.
+is on main. `cex/ContentPlacement-*.txt` and `cex/Transit{RepeatedText,TwoUnknownEdits,PrefixOnTheWay}.txt`
+are gaps of content placement that the code has since fixed; the last (a suggestion reconciled against
+the Backspace's intermediate text and dropped) is fixed by not reconciling against any publish while
+keys are in transit, which a ghost hidden meanwhile survives by being shown at the session's own caret.
 
 ## Running
 
@@ -174,3 +172,12 @@ space within seconds (`cex/FixHeldFloor.txt`). With it on, 1-2-minute runs of ev
 found no violation, after two more counterexamples were fixed in the same change: a stream's final
 result built its session without the hold, and typing through a held word (then a Tab) lowered the
 floor to the cut, so the words shown before the hold did not come back.
+
+Since Dec 9 a Tab unit is a word with the punctuation and spaces that end it (`ChunkLen`, as
+`SuggestionUnits.next`); before, punctuation and spaces led the next unit. A unit at the end of an
+open buffer shows once it ends in a space or punctuation, and its tokens are counted without its
+trailing spaces. Modelling it surfaced two counterexamples, both fixed in that change: a publish
+skipped while keys were in transit (the shipped rule for the in-between text) left a ghost hidden by
+an input method's hold hidden, and an armed Tab window accepted it unseen; and `NoShrink` compared a
+new suggestion with a ghost whose session and work were already gone (the floor now resets when no
+session is left). With those, 1-2-minute runs of every configuration found no violation.

@@ -2,7 +2,7 @@ import Foundation
 
 /// File overview:
 /// The one definition of the pieces a suggestion is shown and taken in. A unit is a word with the
-/// spaces and punctuation that lead it: what one Tab inserts, what the ghost underlines as the
+/// punctuation and spaces that end it: what one Tab inserts, what the ghost underlines as the
 /// next Tab, what the token-limit window adds whole, and what the completion log judges. Every rule
 /// that asks "where does a word end here" asks this file, so they cannot disagree: the Tab
 /// (`SuggestionInteractionState`), the window (`SuggestionWindow`), the underline (`NextTabUnit`),
@@ -15,15 +15,15 @@ import Foundation
 ///
 /// Pure, and `nonisolated` so sessions, tests and the decode thread can call it.
 nonisolated enum SuggestionUnits {
-    /// Accepts optional leading whitespace plus the next visible token.
-    ///
-    /// A chunk never ends with punctuation (a design rule, every length mode): punctuation after a
-    /// word starts the next chunk instead, bound to the word that follows it (`you` then `? Yes`,
-    /// `資料` then `、内容`), so a Tab never takes a period or comma the writer did not choose; it
-    /// comes only together with the next word. Punctuation with no word after it is the last chunk
-    /// on its own. Punctuation inside a word (the apostrophe in "don't", the interior dots in
-    /// "U.S.A") stays with the word, and so do closing brackets and quotes right after it
-    /// ("(hello)", "「資料」"), which end nothing.
+    /// Accepts optional leading whitespace, the next word, and everything that ends it: the
+    /// punctuation right after the word and the spaces after that (`you? ` then `Yes`, `資料、` then
+    /// `内容`). Taking the word usually means wanting the space after it too, so one Tab inserts it,
+    /// and the rare wrong space or period is one Delete (Dec 9; until then a unit never ended in
+    /// punctuation or whitespace, and both led the next unit instead). A line break is not taken: it
+    /// starts the next unit. Punctuation with no word before it in the unit (". I'll" after a word
+    /// the user typed) binds to the word after it, since alone it is not worth a keypress.
+    /// Punctuation inside a word ("don't", "U.S.A") and opening brackets ("(hello)", "「資料」")
+    /// stay with their word.
     ///
     /// This is intentionally a user-facing chunking rule rather than a model-token rule.
     static func next(in remainingText: String) -> String {
@@ -40,43 +40,38 @@ nonisolated enum SuggestionUnits {
         while index < remainingText.endIndex, !remainingText[index].isWhitespace {
             index = remainingText.index(after: index)
         }
-
-        // Space-less scripts (CJK, Japanese, Korean, Thai, ...) put no whitespace between words, so the
-        // whitespace scan above swallows an entire run as a single "word". When the token begins with
-        // such a script, segment it with ICU word breaking and accept only the first word, so one Tab
-        // advances by a single word the way it does in space-delimited text. Space-delimited scripts
-        // never enter this branch, so Latin / Cyrillic / Arabic acceptance stays byte-for-byte unchanged.
-        if tokenStart < index,
-           isSpaceless(remainingText[tokenStart]),
-           let wordEnd = firstSegmentedWordEnd(in: remainingText, from: tokenStart, notPast: index) {
-            index = endOfClosingRun(in: remainingText, from: wordEnd, notPast: index)
-        } else if tokenStart < index,
-                  remainingText[tokenStart].bindsToPrecedingSpacelessWord
-                  || remainingText[tokenStart].isCJKOpeningBracket {
-            // A token can also begin with CJK punctuation: the comma or full stop after the previous
-            // chunk's word, and opening brackets always, because an opener belongs to the *next*
-            // word. Chunk it without falling through to the whitespace scan, which would swallow
-            // everything up to the next whitespace.
-            index = endOfPunctuationLedChunk(in: remainingText, from: tokenStart, notPast: index)
+        if tokenStart < index {
+            index = wordEnd(in: remainingText, token: tokenStart..<index)
         }
 
-        // A token with no word in it (". I'll", ", and") binds to the word that follows: on its own
-        // it is not worth a keypress, and it must not end the previous chunk.
-        if tokenStart < index,
-           let bound = wordBoundToLeadingPunctuation(in: remainingText, punctuation: tokenStart..<index) {
-            index = bound
-        }
-
-        // Punctuation after the chunk's last word waits for the next chunk (`you?` accepts as `you`),
-        // unless it is only closing brackets or quotes. A punctuation-only token survives whole
-        // because `wordEndTrimmingTrailingPunctuation` returns nil when there is no word character
-        // to trim back to, so the chunk is never empty.
-        if let wordEnd = wordEndTrimmingTrailingPunctuation(in: remainingText, from: tokenStart, to: index),
-           !remainingText[wordEnd..<index].allSatisfy(\.isClosingPunctuation) {
-            index = wordEnd
+        // The spaces that end the unit; a line break starts the next one.
+        if tokenStart < index {
+            while index < remainingText.endIndex, remainingText[index].isWhitespace, !remainingText[index].isNewline {
+                index = remainingText.index(after: index)
+            }
         }
 
         return String(remainingText[..<index])
+    }
+
+    /// Where the unit's word ends inside the whitespace-delimited `token`, the punctuation that ends
+    /// the word included: the whole token in space-delimited text; the first ICU word in a run
+    /// without spaces. A token with no word in it (". I'll", ", and") runs on to the word after it.
+    private static func wordEnd(in text: String, token: Range<String.Index>) -> String.Index {
+        var end = token.upperBound
+        // Space-less scripts (CJK, Japanese, Korean, Thai, ...) put no whitespace between words, so the
+        // token is a whole run. Segment it with ICU word breaking and take only the first word with the
+        // punctuation that ends it, so one Tab advances by a single word as in space-delimited text.
+        if isSpaceless(text[token.lowerBound]),
+           let segmented = firstSegmentedWordEnd(in: text, from: token.lowerBound, notPast: token.upperBound) {
+            end = endOfTrailingPunctuation(in: text, from: segmented, notPast: token.upperBound)
+        } else if text[token.lowerBound].bindsToPrecedingSpacelessWord || text[token.lowerBound].isCJKOpeningBracket {
+            // A token can also begin with CJK punctuation: opening brackets, which belong to the word
+            // after them, or a comma or full stop the user's own word left behind. Chunk it without
+            // taking everything up to the next whitespace.
+            end = endOfPunctuationLedChunk(in: text, from: token.lowerBound, notPast: token.upperBound)
+        }
+        return wordBoundToLeadingPunctuation(in: text, punctuation: token.lowerBound..<end) ?? end
     }
 
     /// The end of the whitespace-delimited word after a punctuation-only token, or nil when the
@@ -114,14 +109,20 @@ nonisolated enum SuggestionUnits {
         guard punctuationEnd < limit, isSpaceless(text[punctuationEnd]),
               let wordEnd = firstSegmentedWordEnd(in: text, from: punctuationEnd, notPast: limit)
         else { return punctuationEnd }
-        return endOfClosingRun(in: text, from: wordEnd, notPast: limit)
+        return endOfTrailingPunctuation(in: text, from: wordEnd, notPast: limit)
     }
 
-    /// The index past the closing brackets and quotes right at `start` ("」" after "資料"), which
-    /// stay with the word they close.
-    private static func endOfClosingRun(in text: String, from start: String.Index, notPast limit: String.Index) -> String.Index {
+    /// The index past the punctuation that ends a space-less word ("、", "。", "」", or a period
+    /// typed in Latin), stopping at the next word and at an opening bracket, which belongs to it.
+    private static func endOfTrailingPunctuation(
+        in text: String, from start: String.Index, notPast limit: String.Index
+    ) -> String.Index {
         var cursor = start
-        while cursor < limit, text[cursor].isClosingPunctuation {
+        while cursor < limit {
+            let character = text[cursor]
+            guard character.bindsToPrecedingSpacelessWord
+                || (!character.isAcceptanceWordCharacter && !isSpaceless(character)
+                    && !character.isCJKOpeningBracket && !"([{\"'\u{201C}\u{2018}".contains(character)) else { break }
             cursor = text.index(after: cursor)
         }
         return cursor
@@ -170,30 +171,6 @@ nonisolated enum SuggestionUnits {
         return cursor
     }
 
-    /// Returns the index just past a word token's final alphanumeric character when that token has
-    /// trailing punctuation worth splitting off. Returns `nil` — meaning "accept the whole token" —
-    /// for punctuation-only tokens and for words that already end in an alphanumeric character.
-    private static func wordEndTrimmingTrailingPunctuation(
-        in text: String,
-        from tokenStart: String.Index,
-        to tokenEnd: String.Index
-    ) -> String.Index? {
-        var lastWordCharacterEnd: String.Index?
-        var cursor = tokenStart
-        while cursor < tokenEnd {
-            if text[cursor].isAcceptanceWordCharacter {
-                lastWordCharacterEnd = text.index(after: cursor)
-            }
-            cursor = text.index(after: cursor)
-        }
-
-        guard let wordEnd = lastWordCharacterEnd, wordEnd < tokenEnd else {
-            return nil
-        }
-
-        return wordEnd
-    }
-
     /// The units of `text` in order. Joined, they give back `text`; whitespace after the last word
     /// is a unit of its own.
     static func all(in text: String) -> [String] {
@@ -215,7 +192,14 @@ nonisolated enum SuggestionUnits {
     /// word), so more decoding cannot change it.
     static func hasCompleteFirstUnit(_ text: String) -> Bool {
         let first = next(in: text)
-        return !first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && first.count < text.count
+        return !first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && isComplete(first, in: text)
+    }
+
+    /// Whether `unit`, the first unit of `text`, is whole: text follows it, or it ends in a space or
+    /// punctuation rather than in the middle of a word. The ending itself may still grow (a second
+    /// space, "..." after "."), which changes no word.
+    static func isComplete(_ unit: String, in text: String) -> Bool {
+        unit.count < text.count || unit.last.map { !$0.isAcceptanceWordCharacter } ?? false
     }
 
     /// `text` without the word still being written at its end when it may still grow (it ends in a
@@ -348,15 +332,6 @@ nonisolated extension Character {
     /// fullwidth comma `，`. All three codepoints occur only in CJK text; ASCII "," is excluded.
     var isCJKClauseComma: Bool {
         self == "\u{3001}" || self == "\u{FF0C}" || self == "\u{FF64}"
-    }
-
-    /// Closing punctuation that may follow a sentence terminator in prose: straight + curly
-    /// quotes, parentheses, square brackets, and braces, plus the CJK closers (corner brackets,
-    /// fullwidth parenthesis, lenticular and angle brackets). A word chunk keeps a run of these
-    /// with the word they close.
-    var isClosingPunctuation: Bool {
-        self == "\"" || self == "'" || self == ")" || self == "]" || self == "}"
-            || self == "\u{201D}" || self == "\u{2019}" || isCJKClosingPunctuation
     }
 
     /// CJK punctuation that binds to the space-less word it follows for acceptance chunking: clause

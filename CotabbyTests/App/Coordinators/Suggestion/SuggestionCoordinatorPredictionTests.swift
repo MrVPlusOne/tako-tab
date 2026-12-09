@@ -432,7 +432,7 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
             rig.overlayController.advanceInlineCalls.isEmpty,
             "A layout-estimated overlay must never width-slide on accept"
         )
-        XCTAssertEqual(rig.overlayController.shownTexts.last, " again", "The estimator path re-presented the tail")
+        XCTAssertEqual(rig.overlayController.shownTexts.last, "again", "The estimator path re-presented the tail")
     }
 
     func test_accept_trustedGeometryStillAttemptsTheSlideFirst() {
@@ -442,8 +442,8 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
 
         XCTAssertEqual(rig.overlayController.advanceInlineCalls.count, 1)
-        XCTAssertEqual(rig.overlayController.advanceInlineCalls.first?.remaining, " again")
-        XCTAssertEqual(rig.overlayController.advanceInlineCalls.first?.inserted, " world")
+        XCTAssertEqual(rig.overlayController.advanceInlineCalls.first?.remaining, "again")
+        XCTAssertEqual(rig.overlayController.advanceInlineCalls.first?.inserted, " world ")
     }
 
     func test_accept_stampsTheAcceptanceAndInvalidatesTransientCaretCaches() {
@@ -462,7 +462,7 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
     }
 
     func test_reconcileDuringPostInsertionSyncWindow_neverReAnchorsTheOverlay() {
-        // The TextEdit accept jitter: Tab inserts " world" and the overlay advances immediately,
+        // The TextEdit accept jitter: Tab inserts " world " and the overlay advances immediately,
         // but the +30ms refresh can read AX BEFORE the host publishes the insert. That snapshot's
         // caret is the pre-insertion one, a full word left of the overlay; re-presenting there
         // jumped the ghost left, and the post-publish poll snapped it back right. While the
@@ -471,7 +471,7 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         startVisibleSession(in: rig, fullText: " world again")
 
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, [" world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, [" world "])
         XCTAssertTrue(
             rig.interactionState.isAwaitingPostInsertionSync,
             "An accept must arm the publish sentinel before any reconcile can fire"
@@ -491,7 +491,7 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         XCTAssertNotNil(rig.interactionState.activeSession)
 
         // The host publishes: the same reconcile path clears the sentinel and may settle normally.
-        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world"))
+        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world "))
         rig.coordinator.reconcileActiveSession(with: rig.focusProvider.snapshot)
 
         XCTAssertFalse(
@@ -567,7 +567,7 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
             context: nil
         ))
 
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "again")
         XCTAssertTrue(rig.coordinator.overlayState.isVisible)
     }
 

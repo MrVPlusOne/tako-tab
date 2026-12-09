@@ -44,11 +44,11 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         rig.coordinator.schedulePrediction()
         await waitUntil { rig.interactionState.activeSession != nil }
 
-        XCTAssertEqual(rig.overlayController.shownTexts, ["world"])
+        XCTAssertEqual(rig.overlayController.shownTexts, ["world "])
         XCTAssertTrue(rig.coordinator.acceptEntireSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again")
-        XCTAssertEqual(rig.interactionState.activeSession?.predictedRemainingText, " again tomorrow")
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world "])
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "again ")
+        XCTAssertEqual(rig.interactionState.activeSession?.predictedRemainingText, "again tomorrow")
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
@@ -66,16 +66,16 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         rig.engine.resultProvider = { request in await gate.wait(for: request) }
 
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.overlayController.shownTexts == ["world"] }
+        await waitUntil { gate.isWaiting && rig.overlayController.shownTexts == ["world "] }
         // One token shown plus the lookahead, raised to the configuration's floor of five.
         XCTAssertEqual(rig.engine.requests.first?.maxPredictionTokens, 5)
 
         gate.resume(text: "world again tomorrow")
         await waitUntil { rig.interactionState.activeSession?.fullText == "world again tomorrow" }
-        XCTAssertEqual(rig.overlayController.shownTexts, ["world"], "the words decoded ahead stay hidden")
+        XCTAssertEqual(rig.overlayController.shownTexts, ["world "], "the words decoded ahead stay hidden")
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again")
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world "])
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "again ")
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
@@ -92,13 +92,13 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         rig.engine.resultProvider = { request in await gate.wait(for: request) }
 
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.overlayController.shownTexts == [", world"] }
+        await waitUntil { gate.isWaiting && rig.overlayController.shownTexts == [", world "] }
 
         gate.resume(text: ", world again")
         await waitUntil { rig.interactionState.activeSession?.fullText == ", world again" }
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, [", world"])
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again")
+        XCTAssertEqual(rig.inserter.insertedChunks, [", world "])
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "again")
     }
 
     /// A suggestion that ran to its decode budget is refilled in the background once an accept
@@ -125,14 +125,14 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         rig.coordinator.schedulePrediction()
         await waitUntil { rig.interactionState.activeSession != nil }
         // Estimated at four characters a token, "there my" fits three tokens; "friend" may be cut.
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "there my")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "there my ")
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " my good")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "my good ")
 
         await waitUntil { rig.interactionState.activeSession?.fullText == "there my good friend and more" }
         XCTAssertEqual(rig.engine.requests.count, 1, "A refill continues the decode; the prompt is not rebuilt")
         XCTAssertEqual(rig.engine.continuations.first?.request.prefixText, "Hello ")
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " my good")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "my good ")
         XCTAssertEqual(rig.interactionState.activeSession?.isOpen, false)
     }
 
@@ -153,7 +153,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         await waitUntil { rig.interactionState.activeSession != nil }
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         await waitUntil { rig.engine.continuations.count == 1 && rig.coordinator.refillTask == nil }
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " my good")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "my good ")
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
         await Task.yield()
         XCTAssertEqual(rig.engine.continuations.count, 1)
@@ -188,11 +188,11 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
 
         rig.coordinator.schedulePrediction()
         await waitUntil { rig.interactionState.activeSession != nil }
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "tions")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "tions. ")
         _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "t"))
         rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Let me know if you have any quest"))
 
-        await waitUntil { rig.interactionState.activeSession?.remainingText == "ions. I'll send you" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "ions. I'll send you " }
         XCTAssertEqual(rig.engine.requests.count, 1, "the refill continues the suggestion; nothing is asked again")
     }
 
@@ -275,7 +275,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         rig.engine.resultProvider = { request in await gate.wait(for: request) }
 
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world again today" }
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world again today " }
         gate.resume(text: "world again today and more")
         await waitUntil { rig.overlayController.shownTexts.last == "world again today and more" }
         let shown = rig.overlayController.shownTexts
@@ -308,12 +308,12 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         rig.engine.resultProvider = { request in await gate.wait(for: request) }
 
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world" }
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world " }
         for (index, letter) in ["w", "o"].enumerated() {
             _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: letter))
             rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello " + "wo".prefix(index + 1)))
         }
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "rld")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "rld ")
 
         gate.resume(text: "world again today")
         await waitUntil { rig.interactionState.activeSession?.fullText == "world again today" }
@@ -337,14 +337,14 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         rig.engine.resultProvider = { request in await gate.wait(for: request) }
 
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world again" }
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world again " }
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
-        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world"))
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world "])
+        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world "))
 
         gate.resume(text: "world again today")
         await waitUntil { rig.interactionState.activeSession?.fullText == "world again today" }
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again today")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "again today")
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
@@ -364,15 +364,15 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         rig.engine.resultProvider = { request in await gate.wait(for: request) }
 
         rig.coordinator.schedulePrediction()
-        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world" }
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world " }
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world"))
+        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world "))
         XCTAssertEqual(rig.interactionState.activeSession?.isExhausted, true, "kept, used up, for the result")
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion(), "a Tab meanwhile is held, not passed to the host")
 
         gate.resume(text: "world again today")
         await waitUntil { rig.inserter.insertedChunks.count == 2 }
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world ", "again "])
         XCTAssertEqual(rig.engine.requests.count, 1, "the stream's own result continues the suggestion")
     }
 
@@ -402,12 +402,12 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
             text += rig.inserter.insertedChunks.dropFirst(before).joined()
             rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: text))
         }
-        XCTAssertEqual(text, "Hello there my good")
+        XCTAssertEqual(text, "Hello there my good ")
         XCTAssertEqual(rig.interactionState.activeSession?.isExhausted, true, "the half word friend waits for the refill")
 
         await waitUntil { refill.isWaiting }
         refill.resume(text: " and more")
-        await waitUntil { rig.interactionState.activeSession?.remainingText == " friend and" }
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "friend and " }
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
@@ -479,8 +479,8 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         gate.resume(text: "a meeting")
         await waitUntil { rig.interactionState.activeSession?.fullText == "le a meeting" }
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks, ["le"])
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " a meeting")
+        XCTAssertEqual(rig.inserter.insertedChunks, ["le "])
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "a meeting")
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 

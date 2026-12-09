@@ -24,14 +24,14 @@ final class SuggestionCoordinatorTabFormNavigationTests: SuggestionCoordinatorRi
         let rig = await makeReadyRig(role: "AXTextField", tabLeavesSingleLineFields: false)
 
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world "])
     }
 
     func testPlainTabStillAcceptsInMultiLineFieldWhenEnabled() async {
         let rig = await makeReadyRig(role: "AXTextArea", tabLeavesSingleLineFields: true)
 
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world "])
     }
 
     func testPlainTabStillAcceptsInChatComposerReportedAsSingleLine() async {
@@ -39,7 +39,7 @@ final class SuggestionCoordinatorTabFormNavigationTests: SuggestionCoordinatorRi
         for bundleIdentifier in ["com.apple.MobileSMS", "org.whispersystems.signal-desktop"] {
             let rig = await makeReadyRig(role: "AXTextField", bundleIdentifier: bundleIdentifier, tabLeavesSingleLineFields: true)
             XCTAssertTrue(rig.coordinator.handleInputEvent(tab), bundleIdentifier)
-            XCTAssertEqual(rig.inserter.insertedChunks, ["world"], bundleIdentifier)
+            XCTAssertEqual(rig.inserter.insertedChunks, ["world "], bundleIdentifier)
             rig.coordinator.stop()
         }
     }
@@ -49,7 +49,7 @@ final class SuggestionCoordinatorTabFormNavigationTests: SuggestionCoordinatorRi
         let rig = await makeReadyRig(role: "AXTextField", bundleIdentifier: "md.obsidian", tabLeavesSingleLineFields: true)
 
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world "])
     }
 
     func testPlainTabStillAcceptsInClaudeComposerReportedAsSingleLine() async {
@@ -60,7 +60,7 @@ final class SuggestionCoordinatorTabFormNavigationTests: SuggestionCoordinatorRi
         )
 
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world "])
     }
 
     func testDoubleTapFullAcceptStillWorksInSingleLineFieldWhenEnabled() async {
@@ -68,7 +68,7 @@ final class SuggestionCoordinatorTabFormNavigationTests: SuggestionCoordinatorRi
 
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab), "The first Tab stays with Cotabby")
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab), "The second Tab completes the double tap")
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again tomorrow"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world ", "again tomorrow"])
     }
 
     func testFullAcceptStillWorksInSingleLineFieldWhenEnabled() async {
@@ -86,7 +86,7 @@ final class SuggestionCoordinatorTabFormNavigationTests: SuggestionCoordinatorRi
         // has nothing to hand back and the binding keeps accepting.
         let optionTab = CapturedInputEvent(kind: .acceptance, keyCode: 48, characters: "\t", flags: .maskAlternate)
         XCTAssertTrue(rig.coordinator.handleInputEvent(optionTab))
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world "])
     }
 
     private func makeReadyRig(

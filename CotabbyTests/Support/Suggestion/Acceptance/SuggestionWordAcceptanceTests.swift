@@ -1,131 +1,61 @@
 import XCTest
 @testable import Cotabby
 
-/// Word-granularity Tab acceptance: which slice of the visible tail one accept commits, including
-/// the punctuation rule (a chunk never ends with punctuation; it leads the next chunk) and ICU
-/// segmentation for space-less scripts.
+/// Word-granularity Tab acceptance: which slice of the visible tail one accept commits. A unit is
+/// a word with the punctuation and spaces that end it (Dec 9: taking a word usually means wanting the
+/// space after it too), and space-less scripts split with ICU segmentation.
 final class SuggestionWordAcceptanceTests: XCTestCase {
-    func test_unit_includesLeadingWhitespaceAndNextVisibleToken() {
-        XCTAssertEqual(
-            SuggestionUnits.next(in: "  world again"),
-            "  world"
-        )
+    func test_unit_takesTheWordWithTheSpacesThatEndIt() {
+        XCTAssertEqual(SuggestionUnits.next(in: "  world again"), "  world ")
+        XCTAssertEqual(SuggestionUnits.next(in: "world again"), "world ")
+        XCTAssertEqual(SuggestionUnits.next(in: "world  again"), "world  ")
+        XCTAssertEqual(SuggestionUnits.next(in: "world"), "world", "the last word has nothing after it")
     }
 
-    func test_unit_returnsSingleTokenWhenNoLeadingWhitespace() {
-        XCTAssertEqual(
-            SuggestionUnits.next(in: "world again"),
-            "world"
-        )
+    func test_unit_takesThePunctuationThatEndsTheWord() {
+        XCTAssertEqual(SuggestionUnits.next(in: "you? Yes."), "you? ")
+        XCTAssertEqual(SuggestionUnits.next(in: " office, then"), " office, ")
+        XCTAssertEqual(SuggestionUnits.next(in: "you?!"), "you?!")
+        XCTAssertEqual(SuggestionUnits.next(in: " world!"), " world!")
+        XCTAssertEqual(SuggestionUnits.next(in: "\"done.\" Next"), "\"done.\" ")
+        XCTAssertEqual(SuggestionUnits.next(in: "U.S.A. today"), "U.S.A. ")
     }
 
     func test_unit_bindsLeadingPunctuationToTheNextWord() {
-        // A completion that opens with the sentence's closing punctuation (". I'll be in touch")
-        // used to cost a Tab for the lone period; it now comes with the word after it.
-        XCTAssertEqual(SuggestionUnits.next(in: ". I'll be in touch"), ". I'll")
-        XCTAssertEqual(SuggestionUnits.next(in: ", and then"), ", and")
+        // A tail that opens with the punctuation ending the user's own word (". I'll be in touch")
+        // would cost a Tab for the lone period; it comes with the word after it.
+        XCTAssertEqual(SuggestionUnits.next(in: ". I'll be in touch"), ". I'll ")
+        XCTAssertEqual(SuggestionUnits.next(in: ", and then"), ", and ")
         XCTAssertEqual(SuggestionUnits.next(in: "!"), "!", "a lone mark is the whole tail")
         XCTAssertEqual(SuggestionUnits.next(in: " ... maybe"), " ... maybe")
-        XCTAssertEqual(SuggestionUnits.next(in: ". Done."), ". Done",
-                       "the chunk's own trailing period waits for the next chunk")
+        XCTAssertEqual(SuggestionUnits.next(in: ". Done."), ". Done.")
+        XCTAssertEqual(SuggestionUnits.next(in: ".\" Next"), ".\" Next")
     }
 
     func test_unit_returnsEmptyForEmptyTail() {
         XCTAssertEqual(SuggestionUnits.next(in: ""), "")
     }
 
-    /// A Tab never takes punctuation the writer did not choose: it comes only with the next word
-    /// (a design rule, every length mode).
-    func test_unit_neverEndsWithPunctuation() {
-        XCTAssertEqual(SuggestionUnits.next(in: "you? Yes."), "you")
-        XCTAssertEqual(SuggestionUnits.next(in: "? Yes."), "? Yes")
-        XCTAssertEqual(SuggestionUnits.next(in: " office, then"), " office")
-        XCTAssertEqual(SuggestionUnits.next(in: ", then"), ", then")
-        XCTAssertEqual(SuggestionUnits.next(in: "\"done.\" Next"), "\"done")
-        XCTAssertEqual(SuggestionUnits.next(in: ".\" Next"), ".\" Next")
-    }
-
-    /// Leading whitespace is scanned with `Character.isWhitespace`, so newlines ride with the next
-    /// token (phrase mode cuts them separately), and a whitespace-only tail is accepted whole rather
-    /// than returning an empty chunk that would stall the acceptance loop.
-    func test_unit_leadingNewlinesAndWhitespaceOnlyTails() {
-        XCTAssertEqual(SuggestionUnits.next(in: "\n\nbody text"), "\n\nbody")
+    /// A line break is not taken with the word before it: it starts the next unit. A
+    /// whitespace-only tail is accepted whole rather than returning an empty chunk that would stall
+    /// the acceptance loop.
+    func test_unit_lineBreaksAndWhitespaceOnlyTails() {
+        XCTAssertEqual(SuggestionUnits.next(in: "word\nnext"), "word")
+        XCTAssertEqual(SuggestionUnits.next(in: "word \nnext"), "word ")
+        XCTAssertEqual(SuggestionUnits.next(in: "\n\nbody text"), "\n\nbody ")
         XCTAssertEqual(SuggestionUnits.next(in: "  \t"), "  \t")
     }
 
-    func test_unit_splitsTrailingPunctuation() {
-        XCTAssertEqual(
-            SuggestionUnits.next(in: "you?"),
-            "you"
-        )
-    }
-
-    func test_unit_returnsLeftoverPunctuationAsItsOwnPart() {
-        // After "you" is accepted, the remaining tail is the bare punctuation, taken whole next.
-        XCTAssertEqual(
-            SuggestionUnits.next(in: "?"),
-            "?"
-        )
-    }
-
-    func test_unit_splitsMultipleTrailingMarksAsOnePart() {
-        XCTAssertEqual(
-            SuggestionUnits.next(in: "you?!"),
-            "you"
-        )
-        XCTAssertEqual(
-            SuggestionUnits.next(in: "?!"),
-            "?!"
-        )
-    }
-
-    func test_unit_preservesInternalPunctuationWhenSplitting() {
-        // Apostrophes and interior dots are not trailing, so the word stays whole.
-        XCTAssertEqual(
-            SuggestionUnits.next(in: "don't"),
-            "don't"
-        )
-        XCTAssertEqual(
-            SuggestionUnits.next(in: "U.S.A"),
-            "U.S.A"
-        )
-    }
-
-    func test_unit_splitsOnlyFinalPeriodAfterInteriorDots() {
-        XCTAssertEqual(
-            SuggestionUnits.next(in: "U.S.A."),
-            "U.S.A"
-        )
-    }
-
-    func test_unit_keepsLeadingWhitespaceWhenSplittingPunctuation() {
-        XCTAssertEqual(
-            SuggestionUnits.next(in: " world!"),
-            " world"
-        )
-    }
-
-    func test_unit_splittingStopsAtFirstWhitespaceBoundary() {
-        // The first token has no trailing punctuation, so splitting leaves it whole and never
-        // reaches the punctuation on the following word.
-        XCTAssertEqual(
-            SuggestionUnits.next(in: "hello world?"),
-            "hello"
-        )
+    func test_unit_preservesInternalPunctuation() {
+        XCTAssertEqual(SuggestionUnits.next(in: "don't stop now"), "don't ")
+        XCTAssertEqual(SuggestionUnits.next(in: "U.S.A today"), "U.S.A ")
+        XCTAssertEqual(SuggestionUnits.next(in: "1.5 times"), "1.5 ")
+        XCTAssertEqual(SuggestionUnits.next(in: "café René"), "café ")
+        XCTAssertEqual(SuggestionUnits.next(in: "(hello) there"), "(hello) ")
+        XCTAssertEqual(SuggestionUnits.next(in: "world 你好"), "world ")
     }
 
     // MARK: - Space-less-script word acceptance
-
-    func test_unit_latinAcceptanceIsUnchangedBySpacelessBranch() {
-        // Regression guard: the space-less branch must never alter space-delimited acceptance.
-        XCTAssertEqual(SuggestionUnits.next(in: "hello world"), "hello")
-        XCTAssertEqual(SuggestionUnits.next(in: "don't stop now"), "don't")
-        XCTAssertEqual(SuggestionUnits.next(in: "U.S.A today"), "U.S.A")
-        XCTAssertEqual(SuggestionUnits.next(in: "1.5 times"), "1.5")
-        XCTAssertEqual(SuggestionUnits.next(in: "café René"), "café")
-        // A space-less script appearing later in the tail must not pull the first Latin token early.
-        XCTAssertEqual(SuggestionUnits.next(in: "world 你好"), "world")
-    }
 
     func test_unit_segmentsSpacelessRunsBelowWholeLength() {
         // ICU word segmentation may be per-character or dictionary-based depending on the OS, so this
@@ -138,11 +68,12 @@ final class SuggestionWordAcceptanceTests: XCTestCase {
         }
     }
 
-    func test_unit_chineseAcceptanceStaysWithinRunBeforeSpace() {
-        let chunk = SuggestionUnits.next(in: "你好 world")
-        XCTAssertFalse(chunk.isEmpty)
-        XCTAssertTrue("你好".hasPrefix(chunk), "acceptance must stay within the CJK run and not cross the space")
-        XCTAssertFalse(chunk.contains(" "))
+    /// Chinese punctuation ends the word before it, as in English; an opening bracket starts the
+    /// word after it.
+    func test_unit_spacelessWordTakesThePunctuationThatEndsIt() {
+        XCTAssertEqual(SuggestionUnits.all(in: "資料、内容。"), ["資料、", "内容。"])
+        XCTAssertEqual(SuggestionUnits.all(in: "看「資料」吧"), ["看", "「資料」", "吧"])
+        XCTAssertEqual(SuggestionUnits.next(in: "好 world"), "好 ", "the space after it too, not the next word")
     }
 
     func test_unit_keepsLeadingWhitespaceBeforeSpacelessWord() {

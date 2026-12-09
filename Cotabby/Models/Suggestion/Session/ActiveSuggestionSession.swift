@@ -139,7 +139,8 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         let visibleEnd = consumedCharacterCount + remainingText.count
         let unit = SuggestionUnits.next(in: String(fullText.dropFirst(visibleEnd)))
         guard !unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        return SuggestionWindow.tokenCount(tokens, from: consumedCharacterCount, to: visibleEnd + unit.count) > length.tokenLimit
+        let wordEnd = visibleEnd + unit.count - unit.reversed().prefix(while: \.isWhitespace).count
+        return SuggestionWindow.tokenCount(tokens, from: consumedCharacterCount, to: wordEnd) > length.tokenLimit
     }
 
     /// The same session showing at least `count` characters of its buffer from its start (the floor

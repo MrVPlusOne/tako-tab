@@ -42,16 +42,16 @@
 
   /** The piece of `ghost` one Tab takes: leading space and the next word, without the punctuation
    *  that ends it; punctuation on its own binds to the word after it. */
+  // One Tab unit, as Tako Tab cuts it: a word with the punctuation and spaces that end it.
   function nextUnit(ghost) {
     const m = /^\s*\S+/.exec(ghost);
     if (!m) return "";
     const token = m[0];
+    const rest = ghost.slice(token.length);
     if (!LETTER.test(token)) {
-      const rest = ghost.slice(token.length);
       return /\S/.test(rest) ? token + nextUnit(rest) : token;
     }
-    const word = token.replace(/[.,!?;:…]+$/, "");
-    return word;
+    return token + /^[^\S\n]*/.exec(rest)[0];
   }
 
   function wordCount(text) {

@@ -75,7 +75,7 @@ final class ActiveSuggestionSessionTests: XCTestCase {
             latency: 0.05
         )
 
-        for expectedOffer in [" hello", " world", " again"] {
+        for expectedOffer in [" hello ", "world ", "again"] {
             XCTAssertEqual(session.remainingText, expectedOffer)
             XCTAssertFalse(session.isExhausted)
             session = session.advancing(by: expectedOffer.count)
@@ -111,7 +111,7 @@ final class ActiveSuggestionSessionTests: XCTestCase {
         XCTAssertEqual(extended.consumedCharacterCount, 2)
         XCTAssertEqual(extended.remainingText, "llo")
         XCTAssertEqual(extended.predictedRemainingText, "llo world again")
-        XCTAssertEqual(extended.advancing(by: 3).remainingText, " world")
+        XCTAssertEqual(extended.advancing(by: 3).remainingText, " world ")
         XCTAssertEqual(extended.latency, session.latency)
         XCTAssertNil(session.extendingPrediction(to: "help instead"))
     }
@@ -137,7 +137,7 @@ final class ActiveSuggestionSessionTests: XCTestCase {
             isOpen: true,
             latency: 0
         )
-        XCTAssertEqual(session.remainingText, " see you")
+        XCTAssertEqual(session.remainingText, " see you ")
         XCTAssertEqual(session.tokensAheadOfCaret, 3)
         XCTAssertEqual(session.advancing(by: 4).tokensAheadOfCaret, 2)
 
@@ -174,7 +174,7 @@ final class ActiveSuggestionSessionTests: XCTestCase {
             isOpen: true,
             latency: 0
         )
-        XCTAssertEqual(cut.remainingText, " Thanks")
+        XCTAssertEqual(cut.remainingText, " Thanks! ")
         XCTAssertTrue(cut.isCutAtTokenLimit)
 
         let waiting = ActiveSuggestionSession(
@@ -204,8 +204,8 @@ final class ActiveSuggestionSessionTests: XCTestCase {
         let refilled = try XCTUnwrap(session.extendingPrediction(
             to: " you tomorrow. I'll go", addedTokens: [unit(2), unit(3), unit(3)], isOpen: true
         ))
-        XCTAssertEqual(refilled.remainingText, " you tomorrow.", "the period stays shown, though it now leads ' I'll'")
-        XCTAssertEqual(refilled.advancing(by: 4).remainingText, " tomorrow.")
+        XCTAssertEqual(refilled.remainingText, " you tomorrow. ", "the period stays shown, though it now leads ' I'll'")
+        XCTAssertEqual(refilled.advancing(by: 4).remainingText, " tomorrow. ")
     }
 
     /// While the user types fast the ghost offers only its next word; typing through it offers the
@@ -219,15 +219,15 @@ final class ActiveSuggestionSessionTests: XCTestCase {
             latency: 0,
             showsNextWordOnly: true
         )
-        XCTAssertEqual(session.remainingText, " see")
-        XCTAssertEqual(session.advancing(by: 4).remainingText, " you")
+        XCTAssertEqual(session.remainingText, " see ")
+        XCTAssertEqual(session.advancing(by: 4).remainingText, " you ")
         XCTAssertEqual(session.showingNextWordOnly(false).remainingText, " see you tomorrow")
 
         // A ghost shown whole is held to its next word too, and its words come back with the reveal.
         let shown = session.showingNextWordOnly(false)
         let held = shown.showing(atLeast: shown.shownEnd).showingNextWordOnly(true)
-        XCTAssertEqual(held.remainingText, " see", "at most one word while typing fast")
-        XCTAssertEqual(held.advancing(by: 2).remainingText, "ee", "typing through it keeps one word")
+        XCTAssertEqual(held.remainingText, " see ", "at most one word while typing fast")
+        XCTAssertEqual(held.advancing(by: 2).remainingText, "ee ", "typing through it keeps one word")
         XCTAssertEqual(held.advancing(by: 2).showingNextWordOnly(false).remainingText, "ee you tomorrow",
                        "the words shown before the hold come back")
     }

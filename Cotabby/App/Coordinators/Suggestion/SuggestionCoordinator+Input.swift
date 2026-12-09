@@ -161,7 +161,10 @@ extension SuggestionCoordinator {
             // space typed and deleted, a letter deleted and typed again) is not the user's edit:
             // reconciling against it dropped a suggestion made for the text the field goes on to
             // read. The keys themselves already moved the session; the end of the way reconciles.
-            if textInTransit.isInTransit(livePrecedingText: focusedContext.precedingText) { return }
+            if textInTransit.isInTransit(livePrecedingText: focusedContext.precedingText) {
+                showHiddenSessionAtItsCaret()
+                return
+            }
             reconcileActiveSession(with: snapshot)
             return
         }
@@ -169,6 +172,18 @@ extension SuggestionCoordinator {
         if overlayState.isVisible {
             hideOverlay(reason: "Overlay hidden because no ready suggestion remains.")
         }
+    }
+
+    /// A ghost hidden while the field passed through text on its way (by an input method's
+    /// composition) comes back at the session's own caret: left hidden, an armed Tab window
+    /// accepted words nobody could see.
+    private func showHiddenSessionAtItsCaret() {
+        guard let session = interactionState.activeSession, !overlayState.isVisible, !session.isExhausted else { return }
+        presentOverlay(
+            text: session.remainingText,
+            after: String(session.fullText.prefix(session.consumedCharacterCount)),
+            context: session.baseContext
+        )
     }
 
     /// Fire-and-forget warmup that builds a minimal request shape for the current focus and asks

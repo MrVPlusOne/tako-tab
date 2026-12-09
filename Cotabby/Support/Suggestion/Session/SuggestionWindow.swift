@@ -2,8 +2,8 @@ import Foundation
 
 /// File overview:
 /// How much of a decoded suggestion the ghost offers (see `SuggestionLength`). The model decodes
-/// further than the ghost shows; the window offers the whole acceptance units (a word with any
-/// punctuation that leads it, `SuggestionUnits.next(in:)`) that fit within
+/// further than the ghost shows; the window offers the whole acceptance units (a word with the
+/// punctuation and spaces that end it, `SuggestionUnits.next(in:)`) that fit within
 /// the token limit counted from the caret, always at least one. The limit counts from the caret, so
 /// accepting a word makes room for the next ones without changing any word already shown.
 ///
@@ -28,8 +28,13 @@ nonisolated enum SuggestionWindow {
             let unit = SuggestionUnits.next(in: String(rest))
             guard !unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { break }
             let end = offset + shown.count + unit.count
-            if isOpen, end >= total { break }
-            if !shown.isEmpty, tokenCount(tokens, from: offset, to: end) > length.tokenLimit { break }
+            // A unit reaching the end of an open buffer may be a word still being decoded; one that
+            // already ends in a space or punctuation is whole.
+            if isOpen, end >= total, !SuggestionUnits.isComplete(unit, in: String(rest)) { break }
+            // The spaces that end a unit are counted with the next word's token (" you"), so the
+            // unit's own tokens stop at its last visible character.
+            let wordEnd = end - unit.reversed().prefix(while: \.isWhitespace).count
+            if !shown.isEmpty, tokenCount(tokens, from: offset, to: wordEnd) > length.tokenLimit { break }
             shown += unit
             rest = rest.dropFirst(unit.count)
         }

@@ -28,11 +28,11 @@ final class SuggestionCoordinatorDoubleTapTests: SuggestionCoordinatorRigTestCas
         let rig = await makeReadyRig(doubleTapEnabled: true)
 
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world "])
 
         clock.now += 0.1
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again tomorrow"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world ", "again tomorrow"])
         XCTAssertNil(rig.interactionState.activeSession, "The pair must exhaust the suggestion")
     }
 
@@ -43,8 +43,8 @@ final class SuggestionCoordinatorDoubleTapTests: SuggestionCoordinatorRigTestCas
         clock.now += 0.1
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
 
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again"])
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " tomorrow")
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world ", "again "])
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "tomorrow")
     }
 
     func testSecondPressAfterTheWindowAcceptsOnlyTheNextWord() async {
@@ -54,7 +54,7 @@ final class SuggestionCoordinatorDoubleTapTests: SuggestionCoordinatorRigTestCas
         clock.now += DoubleTapAcceptanceState.window + 0.05
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
 
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world ", "again "])
     }
 
     func testInterveningKeyCancelsThePendingDoubleTap() async {
@@ -69,7 +69,7 @@ final class SuggestionCoordinatorDoubleTapTests: SuggestionCoordinatorRigTestCas
         clock.now += 0.1
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
 
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world ", "again "])
     }
 
     func testHeldKeyRepeatsAcceptWordByWordWithoutDoubleTapping() async {
@@ -80,13 +80,13 @@ final class SuggestionCoordinatorDoubleTapTests: SuggestionCoordinatorRigTestCas
         // repeat takes one more word, as holding Tab always has, and does not finish the pair.
         clock.now += 0.05
         XCTAssertTrue(rig.coordinator.handleInputEvent(heldTab))
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world ", "again "])
 
         // Nor does the first press stay armed behind the repeat, so the next real press, still
         // inside the window of that first press, is a first press again.
         clock.now += 0.05
         XCTAssertTrue(rig.coordinator.handleInputEvent(tab))
-        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again", " tomorrow"])
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world ", "again ", "tomorrow "])
     }
 
     private func makeReadyRig(

@@ -286,20 +286,26 @@ final class GhostTypingScenario {
         }
     }
 
-    /// The first word of `text` with the spaces and punctuation that lead it, as Tab takes it. A
-    /// Chinese or Japanese word ends where ICU ends it; others at the next space.
+    /// The first word of `text` as Tab takes it: what leads it (spaces, punctuation the user's word
+    /// left behind), the word, then the punctuation and spaces that end it. A Chinese or Japanese
+    /// word ends where ICU ends it; others at the next space.
     static func firstUnit(of text: String) -> String {
         let lead = text.prefix { !$0.isLetter && !$0.isNumber }
         let rest = text.dropFirst(lead.count)
-        guard let first = rest.first, GhostTypingScript.isSpaceless(first) else {
-            return String(lead + rest.prefix { !$0.isWhitespace })
+        var word: Substring
+        if let first = rest.first, GhostTypingScript.isSpaceless(first) {
+            var end = rest.endIndex
+            rest.enumerateSubstrings(in: rest.startIndex..<rest.endIndex, options: .byWords) { _, range, _, stop in
+                end = range.upperBound
+                stop = true
+            }
+            word = rest[..<rest[end...].prefix { !$0.isLetter && !$0.isNumber && !$0.isWhitespace
+                && !GhostTypingScript.isSpaceless($0) && !"([{\"'「『（【《".contains($0) }.endIndex]
+        } else {
+            word = rest.prefix { !$0.isWhitespace }
         }
-        var end = rest.endIndex
-        rest.enumerateSubstrings(in: rest.startIndex..<rest.endIndex, options: .byWords) { _, range, _, stop in
-            end = range.upperBound
-            stop = true
-        }
-        return String(lead + rest[..<end])
+        let trailing = rest[word.endIndex...].prefix { $0.isWhitespace && !$0.isNewline }
+        return String(lead + word + trailing)
     }
 
     /// Reads the ghost once it has stopped changing and records it. While it settles after the last

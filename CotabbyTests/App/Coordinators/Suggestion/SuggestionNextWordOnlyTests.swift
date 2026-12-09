@@ -13,8 +13,8 @@ final class SuggestionNextWordOnlyTests: SuggestionCoordinatorRigTestCase {
         let keyAt = Date()
         type(" ", after: "We can", in: rig)
 
-        await waitUntil { rig.overlayController.shownTexts.last == "talk" }
-        XCTAssertEqual(rig.overlayController.shownTexts, ["talk"], "no more than the next word while typing")
+        await waitUntil { rig.overlayController.shownTexts.last == "talk " }
+        XCTAssertEqual(rig.overlayController.shownTexts, ["talk "], "no more than the next word while typing")
         await waitUntil { rig.overlayController.shownTexts.last == "talk about it" }
         let pause = Double(SuggestionCoordinator.typingPauseBeforeFollowingWords) / 1000
         XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(keyAt), pause - 0.02)
@@ -25,11 +25,11 @@ final class SuggestionNextWordOnlyTests: SuggestionCoordinatorRigTestCase {
     func testATabShowsTheRestAtOnce() async {
         let rig = makeRig(nextWordOnly: true)
         type(" ", after: "We can", in: rig)
-        await waitUntil { rig.overlayController.shownTexts.last == "talk" }
+        await waitUntil { rig.overlayController.shownTexts.last == "talk " }
 
         XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
-        XCTAssertEqual(rig.inserter.insertedChunks.last, "talk")
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " about it")
+        XCTAssertEqual(rig.inserter.insertedChunks.last, "talk ")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "about it")
     }
 
     /// A suggestion shown whole after a pause is held to its next word by the next key, typed
@@ -42,8 +42,8 @@ final class SuggestionNextWordOnlyTests: SuggestionCoordinatorRigTestCase {
 
         type("t", after: "We can ", in: rig)
         guard case let .visible(held, _, _) = rig.overlayController.state else { return XCTFail("The ghost should stay") }
-        XCTAssertEqual(held, "alk", "one word while typing fast")
-        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "alk", "the ghost drawn is the session's offer")
+        XCTAssertEqual(held, "alk ", "one word while typing fast")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "alk ", "the ghost drawn is the session's offer")
         await waitUntil { rig.overlayController.shownTexts.last == "alk about it" }
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
@@ -59,7 +59,7 @@ final class SuggestionNextWordOnlyTests: SuggestionCoordinatorRigTestCase {
         rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "We can "))
 
         await waitUntil { !rig.overlayController.shownTexts.isEmpty }
-        XCTAssertEqual(rig.overlayController.shownTexts.first, "talk", "one word right after the input method's keys")
+        XCTAssertEqual(rig.overlayController.shownTexts.first, "talk ", "one word right after the input method's keys")
     }
 
     /// Turned off, the whole window shows right after the key, as before.
