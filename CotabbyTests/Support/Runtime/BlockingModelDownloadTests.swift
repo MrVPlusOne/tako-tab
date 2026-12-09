@@ -23,7 +23,7 @@ final class BlockingModelDownloadTests: XCTestCase {
     }
 
     func testFreshInstallDownloadBlocksSuggestions() {
-        let downloading = ModelDownloadState.downloading(progress: 0.4, speedFormatted: "12 MB/s")
+        let downloading = ModelDownloadState.downloading(progress: 0.4)
         XCTAssertEqual(
             current([(qwen, downloading), (gemma, .idle)]),
             BlockingModelDownload(model: qwen, state: downloading)

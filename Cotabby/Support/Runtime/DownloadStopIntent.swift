@@ -13,11 +13,9 @@ nonisolated enum DownloadStopIntent: Equatable, Sendable {
     }
 }
 
-/// How a download backend reports that it stopped because the user asked, as opposed to failing.
-/// Both backends throw this one type so the manager never has to know which of them was running.
+/// How a download reports that it stopped because the user asked, as opposed to failing.
 nonisolated enum DownloadInterruption: Error, Equatable {
-    /// `resumeData` is URLSession's opaque resume blob when it produced one. aria2 always passes
-    /// nil because its resume state lives in the `.aria2` control file inside the staging directory.
+    /// `resumeData` is URLSession's opaque resume blob when it produced one.
     case paused(resumeData: Data?)
     case cancelled
 }

@@ -9,8 +9,8 @@ import Foundation
 /// Why this is its own type:
 /// User cancellation reaches the manager in three shapes:
 ///
-///   1. `DownloadInterruption.cancelled` when a backend observed the cancel request itself.
-///   2. `CancellationError` when `Task.checkCancellation()` runs before a backend started.
+///   1. `DownloadInterruption.cancelled` when the URLSession delegate observed the cancel request itself.
+///   2. `CancellationError` when `Task.checkCancellation()` runs before the transfer started.
 ///   3. `URLError(.cancelled)` when the URLSession download is in flight and
 ///      `withTaskCancellationHandler` aborts it via `URLSessionDownloadTask.cancel()`.
 ///

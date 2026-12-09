@@ -26,8 +26,6 @@ struct ModelTransferTable: Equatable {
 
     struct Running: Equatable {
         var progress: Double?
-        var speedFormatted: String?
-        var etaFormatted: String?
         /// What the user asked this transfer to do while it was running.
         var stopIntent: DownloadStopIntent?
         /// URLSession resume data carried over from the pause this run resumed from.
@@ -143,13 +141,11 @@ struct ModelTransferTable: Equatable {
 
     /// Progress reports that arrive after the transfer left `.running` are dropped, so a late
     /// callback can never repaint a finished row as downloading.
-    mutating func updateProgress(_ id: String, progress: Double?, speedFormatted: String? = nil, etaFormatted: String? = nil) {
+    mutating func updateProgress(_ id: String, progress: Double?) {
         guard var running = running(id) else {
             return
         }
         running.progress = progress
-        running.speedFormatted = speedFormatted
-        running.etaFormatted = etaFormatted
         setRunning(running, for: id)
     }
 
@@ -238,11 +234,7 @@ struct ModelTransferTable: Equatable {
     private static func displayState(for phase: Phase) -> ModelDownloadState {
         switch phase {
         case .running(let running):
-            return .downloading(
-                progress: running.progress,
-                speedFormatted: running.speedFormatted,
-                etaFormatted: running.etaFormatted
-            )
+            return .downloading(progress: running.progress)
         case .paused(let progress, _):
             return .paused(progress: progress)
         case .failed(let message):

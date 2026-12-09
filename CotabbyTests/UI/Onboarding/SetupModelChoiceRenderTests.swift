@@ -34,7 +34,7 @@ final class SetupModelChoiceRenderTests: XCTestCase {
                 try image.write(to: folder.appendingPathComponent("setup-\(gigabytes)gb-\(name).png"))
             }
             let states: [(String, ModelDownloadState)] = [
-                ("downloading", .downloading(progress: 0.42, speedFormatted: "23.4 MB/s", etaFormatted: "39s")),
+                ("downloading", .downloading(progress: 0.42)),
                 ("paused", .paused(progress: 0.42)),
                 ("failed", .failed("The network connection was lost."))
             ]

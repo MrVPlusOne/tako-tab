@@ -26,8 +26,6 @@ final class DownloadOutcomeClassifierTests: XCTestCase {
             ("URLError.timedOut", URLError(.timedOut), .failed),
             ("URLError.notConnectedToInternet", URLError(.notConnectedToInternet), .failed),
             ("URLError.badServerResponse", URLError(.badServerResponse), .failed),
-            ("Aria2DownloadError.invalidFilename", Aria2DownloadError.invalidFilename, .failed),
-            ("Aria2DownloadError.processFailed", Aria2DownloadError.processFailed(exitCode: 7, message: "network"), .failed),
             ("NSError", NSError(domain: "TestDomain", code: 42, userInfo: nil), .failed),
             (
                 "LlamaRuntimeError.unavailable",

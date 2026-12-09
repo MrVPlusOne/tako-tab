@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// One model's current install/download lifecycle state in local storage.
 enum ModelDownloadState: Equatable {
     case idle
-    case downloading(progress: Double?, speedFormatted: String? = nil, etaFormatted: String? = nil)
+    case downloading(progress: Double?)
     case paused(progress: Double?)
     case downloaded
     case failed(String)
@@ -16,15 +16,9 @@ enum ModelDownloadState: Equatable {
         switch self {
         case .idle:
             return "Not installed"
-        case .downloading(let progress, let speed, let eta):
+        case .downloading(let progress):
             if let progress {
-                let percent = Int((progress * 100).rounded())
-                if let speed, let eta {
-                    return "Downloading \(percent)% (\(speed) · ETA \(eta))"
-                } else if let speed {
-                    return "Downloading \(percent)% (\(speed))"
-                }
-                return "Downloading \(percent)%"
+                return "Downloading \(Int((progress * 100).rounded()))%"
             }
             return "Downloading"
         case .paused(let progress):
@@ -41,7 +35,7 @@ enum ModelDownloadState: Equatable {
 
     var progressFraction: Double? {
         switch self {
-        case .downloading(let progress, _, _):
+        case .downloading(let progress):
             guard let progress else {
                 return nil
             }
@@ -71,19 +65,8 @@ enum ModelDownloadState: Equatable {
     }
 }
 
-/// What is doing the work for a running transfer. One case at a time, so a transfer can never be
-/// signalled through both backends.
-private enum LiveTransferBackend {
-    /// Still choosing between aria2 and URLSession (aria2 may be provisioning).
-    case resolving
-    case aria2(Aria2DownloadService)
-    case urlSession(ModelDownloadSessionDelegate)
-}
-
 /// Downloads model files on demand into a user-writable runtime directory.
 /// This decouples app shipping from model shipping so model updates do not require app updates.
-///
-/// Uses `aria2c` for segmented, resumable transfers when available and falls back to URLSession.
 @MainActor
 final class ModelDownloadManager: ObservableObject {
     /// Every transfer's lifecycle, read by views through `state(for:)`. Transfer state is keyed by
@@ -99,13 +82,14 @@ final class ModelDownloadManager: ObservableObject {
     /// or on-disk contents change. Cached so the per-model install check in
     /// `refreshModelStates` does not re-walk the (recursively scanned) directories once per model.
     private var installedModelFilenames: Set<String> = []
-    /// The task and backend of each transfer the table reports as running. An entry is added
-    /// when a transfer starts and removed when it finishes; nothing else writes this dictionary.
+    /// The task and URLSession delegate of each transfer the table reports as running. An entry is
+    /// added when a transfer starts and removed when it finishes; nothing else writes this dictionary.
     private var liveTransfers: [String: LiveTransfer] = [:]
 
     private struct LiveTransfer {
         let task: Task<Void, Never>
-        var backend: LiveTransferBackend = .resolving
+        /// Nil until the download task has created its URLSession transfer.
+        var delegate: ModelDownloadSessionDelegate?
     }
 
     init(runtimeDirectoryURL: URL? = nil) {
@@ -229,14 +213,11 @@ final class ModelDownloadManager: ObservableObject {
         guard transferTable.requestPause(downloadID), let live = liveTransfers[downloadID] else {
             return
         }
-        switch live.backend {
-        case .aria2(let service):
-            service.pause()
-        case .urlSession(let delegate):
+        if let delegate = live.delegate {
             delegate.pause()
-        case .resolving:
-            // No backend exists to signal yet. Cancelling the task ends the wait for aria2, and
-            // `performDownload` then publishes the recorded intent instead of starting a backend.
+        } else {
+            // No transfer exists to signal yet. Cancelling the task makes `performDownload` publish
+            // the recorded intent instead of starting a transfer.
             live.task.cancel()
         }
     }
@@ -245,22 +226,11 @@ final class ModelDownloadManager: ObservableObject {
     func cancel(_ model: DownloadableRuntimeModel) {
         let downloadID = model.id
         guard transferTable.requestCancel(downloadID), let live = liveTransfers[downloadID] else {
-            removeStagingDirectory(for: model)
             transferTable.cancelInactive(model, isInstalled: isModelInstalled(model))
             return
         }
 
-        switch live.backend {
-        case .aria2(let service):
-            service.cancel()
-        case .urlSession(let delegate):
-            delegate.cancel()
-        case .resolving:
-            break
-        }
-        // Let the backend stop before deleting its files. Removing a staging directory while
-        // aria2c is still flushing its control file can recreate debris or corrupt the pause.
-        // `performDownload` removes them once the transfer has actually ended.
+        live.delegate?.cancel()
         live.task.cancel()
     }
 
@@ -377,10 +347,8 @@ final class ModelDownloadManager: ObservableObject {
         let outcome: ModelTransferTable.Outcome
 
         do {
-            let aria2ExecutableURL = await resolveAria2Executable()
-
-            // A pause or cancel that arrived while no backend existed could only cancel the task.
-            // Publish the user's recorded intent rather than starting a backend just to stop it.
+            // A pause or cancel that arrived before the transfer existed could only cancel the task.
+            // Publish the user's recorded intent rather than starting a transfer just to stop it.
             switch transferTable.stopIntent(for: downloadID) {
             case .pause:
                 throw DownloadInterruption.paused(resumeData: nil)
@@ -390,11 +358,7 @@ final class ModelDownloadManager: ObservableObject {
                 try Task.checkCancellation()
             }
 
-            if let aria2ExecutableURL {
-                try await performAria2Download(model, executableURL: aria2ExecutableURL)
-            } else {
-                try await performURLSessionDownload(model)
-            }
+            try await performURLSessionDownload(model)
 
             CotabbyLogger.models.info("Download complete for \(model.filename)")
             // Keep the discovered-filename cache in step with the new file on disk so an immediate
@@ -408,7 +372,6 @@ final class ModelDownloadManager: ObservableObject {
                 outcome = .paused(resumeData: resumeData)
             case .cancelled:
                 CotabbyLogger.models.info("Download cancelled by user for \(model.filename)")
-                removeStagingDirectory(for: model)
                 outcome = .cancelled
             case .failed:
                 CotabbyLogger.models.error("Download failed for \(model.filename): \(error.localizedDescription)")
@@ -423,71 +386,6 @@ final class ModelDownloadManager: ObservableObject {
         }
     }
 
-    /// Provisioning is an optimization, so a genuine setup failure selects URLSession. Task
-    /// cancellation is also absorbed here long enough for `performDownload` to publish pause or
-    /// cancel according to the manager's recorded user intent.
-    private func resolveAria2Executable() async -> URL? {
-        if let executableURL = Aria2Locator.executableURL() {
-            return executableURL
-        }
-
-        do {
-            return try await Aria2Provisioner.shared.provisionIfNeeded()
-        } catch {
-            if !Task.isCancelled {
-                CotabbyLogger.models.debug(
-                    "aria2 is unavailable; using URLSession: \(error.localizedDescription)"
-                )
-            }
-            return nil
-        }
-    }
-
-    private func performAria2Download(
-        _ model: DownloadableRuntimeModel,
-        executableURL: URL
-    ) async throws {
-        let downloadID = model.id
-        try ensureRuntimeDirectoryExists()
-        let destinationURL = modelFileURL(filename: model.filename)
-        let stagingDir = aria2StagingDirectoryURL(for: model)
-
-        let service = Aria2DownloadService { [weak self] progress in
-            Task { @MainActor [weak self] in
-                self?.transferTable.updateProgress(
-                    downloadID,
-                    progress: progress.progressFraction,
-                    speedFormatted: progress.speedFormatted,
-                    etaFormatted: progress.etaFormatted
-                )
-            }
-        }
-        liveTransfers[downloadID]?.backend = .aria2(service)
-
-        let downloadedFile = try await service.download(
-            from: model.downloadURL,
-            filename: model.filename,
-            stagingDirectory: stagingDir,
-            executableURL: executableURL
-        )
-
-        let fileManager = FileManager.default
-        do {
-            try await Self.validateAndPromoteStagedFile(
-                downloadedFile,
-                to: destinationURL,
-                // aria2 does not expose an independent response length; validate the catalog size once.
-                declaredContentLength: nil,
-                expectedSize: model.expectedSizeBytes,
-                expectedSHA256: model.sha256
-            )
-            try? fileManager.removeItem(at: stagingDir)
-        } catch {
-            try? fileManager.removeItem(at: stagingDir)
-            throw error
-        }
-    }
-
     private func performURLSessionDownload(_ model: DownloadableRuntimeModel) async throws {
         let downloadID = model.id
         try ensureRuntimeDirectoryExists()
@@ -497,7 +395,7 @@ final class ModelDownloadManager: ObservableObject {
                 self?.transferTable.updateProgress(downloadID, progress: progress)
             }
         }
-        liveTransfers[downloadID]?.backend = .urlSession(delegate)
+        liveTransfers[downloadID]?.delegate = delegate
 
         let downloadResult = try await delegate.download(
             from: model.downloadURL,
@@ -606,22 +504,6 @@ final class ModelDownloadManager: ObservableObject {
 
     private func modelFileURL(filename: String) -> URL {
         runtimeDirectoryURL.appendingPathComponent(filename, isDirectory: false)
-    }
-
-    /// Resolves an isolated, URL-unique staging directory for a model download to prevent cross-repo collisions.
-    private func aria2StagingDirectoryURL(for model: DownloadableRuntimeModel) -> URL {
-        Aria2StagingDirectoryResolver.directory(
-            in: runtimeDirectoryURL,
-            downloadURL: model.downloadURL,
-            filename: model.filename
-        )
-    }
-
-    /// Removes only this source's aria2 resume state, after its backend has stopped.
-    /// Filename-only directories from development builds are intentionally left untouched because
-    /// they contain no source identity and therefore cannot be deleted safely on this model's behalf.
-    private func removeStagingDirectory(for model: DownloadableRuntimeModel) {
-        try? FileManager.default.removeItem(at: aria2StagingDirectoryURL(for: model))
     }
 
     /// Rebuilds the discovered-filename cache by recursively scanning every search directory.
