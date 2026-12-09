@@ -87,7 +87,6 @@ struct SuggestionSettingsStore {
     private static let doubleTapFullAcceptanceDefaultsKey = "cotabbyDoubleTapAcceptsEntireSuggestion"
     private static let tabLeavesSingleLineFieldsDefaultsKey = "cotabbyTabLeavesSingleLineFields"
     private static let suggestInIntegratedTerminalsDefaultsKey = "cotabbySuggestInIntegratedTerminals"
-    private static let showCaretIndicatorDefaultsKey = "cotabbyShowCaretIndicator"
     private static let selectedIndicatorModeDefaultsKey = "cotabbySelectedIndicatorMode"
     private static let showDevelopmentDebugOverlaysDefaultsKey = "cotabbyShowDevelopmentDebugOverlays"
     private static let showAcceptanceHintDefaultsKey = "cotabbyShowAcceptanceHint"
@@ -101,8 +100,9 @@ struct SuggestionSettingsStore {
     /// Retired settings, removed from defaults on load (see `load`) so nothing stale applies if a key
     /// is ever reused: the ghost size settings (the ghost is drawn at the host's text size), and, from
     /// the Dec 5, 2026 settings overhaul, Add Space After Accepting, Automatically Fix Typos and the
-    /// inline emoji picker (its switch, skin tone, people style and usage history), and the Apple
-    /// Intelligence language-fallback switches, which went with the engine.
+    /// inline emoji picker (its switch, skin tone, people style and usage history), the Apple
+    /// Intelligence language-fallback switches, which went with the engine, and the word-count length
+    /// and the indicator's on/off flag, which the token limit and the indicator mode replaced.
     static let retiredDefaultsKeys = [
         "cotabbyGhostTextSizeMultiplier", "cotabbyGhostFontSizeFloor", "cotabbyGhostFontSizeCeiling",
         "cotabbyMatchesHostTextSize",
@@ -116,13 +116,10 @@ struct SuggestionSettingsStore {
         "cotabbyPowerBasedModelSwitchingEnabled", "cotabbyBatteryEngine", "cotabbyBatteryModelFilename",
         "cotabbyBatteryEndpointModelName", "cotabbyPluggedInEngine", "cotabbyPluggedInModelFilename",
         "cotabbyPluggedInEndpointModelName",
-        "cotabbyAppleLanguageFallbackEnabled", "cotabbyKeepFallbackModelLoaded"
+        "cotabbyAppleLanguageFallbackEnabled", "cotabbyKeepFallbackModelLoaded",
+        "cotabbySelectedWordCountPreset", "cotabbyUsingCustomWordCountRange",
+        "cotabbyCustomWordCountLowWords", "cotabbyCustomWordCountHighWords", "cotabbyShowCaretIndicator"
     ]
-    /// The retired word-count length settings, read only to carry a saved choice over to the token
-    /// limit (see `legacySuggestionTokenLimit`).
-    private static let legacyWordCountPresetDefaultsKey = "cotabbySelectedWordCountPreset"
-    private static let legacyCustomRangeOnDefaultsKey = "cotabbyUsingCustomWordCountRange"
-    private static let legacyCustomHighWordsDefaultsKey = "cotabbyCustomWordCountHighWords"
     private static let surfaceContextEnabledDefaultsKey = "cotabbySurfaceContextEnabled"
     private static let fastModeEnabledDefaultsKey = "cotabbyFastModeEnabled"
     private static let suppressCompletionsOnTypoDefaultsKey = "cotabbySuppressCompletionsOnTypo"
@@ -134,8 +131,6 @@ struct SuggestionSettingsStore {
     private static let userNameDefaultsKey = "cotabbyUserName"
     private static let extendedContextDefaultsKey = "cotabbyExtendedContext"
     private static let responseLanguagesDefaultsKey = "cotabbyResponseLanguages"
-    /// Legacy single-select key, read once to migrate the previous value into `responseLanguages`.
-    private static let legacyResponseLanguageDefaultsKey = "cotabbyResponseLanguage"
     private static let debounceMillisecondsDefaultsKey = "cotabbyDebounceMilliseconds"
     private static let focusPollIntervalMillisecondsDefaultsKey = "cotabbyFocusPollIntervalMilliseconds"
     private static let multiLineEnabledDefaultsKey = "cotabbyMultiLineEnabled"
@@ -161,8 +156,7 @@ struct SuggestionSettingsStore {
     /// `menuBarIconVisibleDefaultsKey` is also absent, so a reset leaves a hidden menu bar icon hidden.
     /// A new preference key must be added here and dirtied in
     /// `test_resetToDefaults_clearsAllKeysAndReloadsDefaults`, which only catches a missing key for
-    /// the fields it writes. The legacy single-language key is included so a reset also scrubs a
-    /// value a migration would otherwise resurrect.
+    /// the fields it writes.
     private static let allPreferenceDefaultsKeys: [String] = [
         isGloballyEnabledDefaultsKey,
         pauseStateDefaultsKey,
@@ -170,7 +164,6 @@ struct SuggestionSettingsStore {
         doubleTapFullAcceptanceDefaultsKey,
         tabLeavesSingleLineFieldsDefaultsKey,
         suggestInIntegratedTerminalsDefaultsKey,
-        showCaretIndicatorDefaultsKey,
         selectedIndicatorModeDefaultsKey,
         showAcceptanceHintDefaultsKey,
         showDevelopmentDebugOverlaysDefaultsKey,
@@ -181,9 +174,6 @@ struct SuggestionSettingsStore {
         openAICompatibleModelNameDefaultsKey,
         openAICompatibleAPIModeDefaultsKey,
         suggestionTokenLimitDefaultsKey,
-        legacyWordCountPresetDefaultsKey,
-        legacyCustomRangeOnDefaultsKey,
-        legacyCustomHighWordsDefaultsKey,
         surfaceContextEnabledDefaultsKey,
         fastModeEnabledDefaultsKey,
         suppressCompletionsOnTypoDefaultsKey,
@@ -193,7 +183,6 @@ struct SuggestionSettingsStore {
         userNameDefaultsKey,
         extendedContextDefaultsKey,
         responseLanguagesDefaultsKey,
-        legacyResponseLanguageDefaultsKey,
         debounceMillisecondsDefaultsKey,
         focusPollIntervalMillisecondsDefaultsKey,
         multiLineEnabledDefaultsKey,
@@ -233,13 +222,8 @@ struct SuggestionSettingsStore {
         let resolvedDoubleTapAcceptsEntireSuggestion = bool(forKey: Self.doubleTapFullAcceptanceDefaultsKey, default: false)
         // Off by default: Tab has always accepted wherever a suggestion shows.
         let resolvedTabLeavesSingleLineFields = bool(forKey: Self.tabLeavesSingleLineFieldsDefaultsKey, default: false)
-        let resolvedShowIndicator: Bool = if let modeString = userDefaults.string(
-            forKey: Self.selectedIndicatorModeDefaultsKey
-        ) {
-            modeString != ActivationIndicatorMode.hidden.rawValue
-        } else {
-            bool(forKey: Self.showCaretIndicatorDefaultsKey, default: true)
-        }
+        let resolvedShowIndicator = userDefaults.string(forKey: Self.selectedIndicatorModeDefaultsKey)
+            != ActivationIndicatorMode.hidden.rawValue
         let resolvedShowAcceptanceHint = bool(forKey: Self.showAcceptanceHintDefaultsKey, default: true)
         // Defaults to false so ghost text stays out of terminals out of the box, matching how
         // standalone terminal apps are already skipped. Existing installs (no key) get the same.
@@ -264,7 +248,7 @@ struct SuggestionSettingsStore {
             rawValue(forKey: Self.openAICompatibleAPIModeDefaultsKey, default: OpenAICompatibleAPIMode.chatCompletions)
         let resolvedSuggestionTokenLimit = SuggestionLength(
             tokenLimit: userDefaults.object(forKey: Self.suggestionTokenLimitDefaultsKey) as? Int
-                ?? legacySuggestionTokenLimit() ?? configuration.defaultSuggestionTokenLimit
+                ?? configuration.defaultSuggestionTokenLimit
         ).tokenLimit
         // Defaults to true: knowing the app/window/domain is the difference between on-topic and
         // generic suggestions, the data never leaves the device, and the capture is one cached
@@ -301,13 +285,10 @@ struct SuggestionSettingsStore {
             userDefaults.string(forKey: Self.extendedContextDefaultsKey) ?? ""
         )
 
-        // Prefer the multi-language value once the user has touched it (key present, even if empty).
-        // Otherwise migrate the previous single-select choice exactly once; a fresh install gets the
-        // default set.
+        // A saved list wins even when empty (the user cleared every language); a fresh install gets
+        // the default set.
         let resolvedResponseLanguages: [String] = if userDefaults.object(forKey: Self.responseLanguagesDefaultsKey) != nil {
             LanguageCatalog.normalize(userDefaults.stringArray(forKey: Self.responseLanguagesDefaultsKey) ?? [])
-        } else if let legacyCode = userDefaults.string(forKey: Self.legacyResponseLanguageDefaultsKey) {
-            LanguageCatalog.migratedLanguages(fromLegacyCode: legacyCode)
         } else {
             LanguageCatalog.defaultLanguages
         }
@@ -475,9 +456,6 @@ struct SuggestionSettingsStore {
         saveGlobalToggleKey(data.shortcuts.globalToggle)
         saveTabLeavesSingleLineFields(data.tabLeavesSingleLineFields)
 
-        // The custom indicator icon feature was removed; scrub any previously-persisted PNG so
-        // users who picked one in an older build get the default cat icon back automatically.
-        userDefaults.removeObject(forKey: "cotabbyCustomIndicatorImageData")
         // Settings that were removed take their stored values with them (`retiredDefaultsKeys`).
         for key in Self.retiredDefaultsKeys {
             userDefaults.removeObject(forKey: key)
@@ -579,7 +557,6 @@ struct SuggestionSettingsStore {
     func saveShowIndicator(_ show: Bool) {
         let mode: ActivationIndicatorMode = show ? .fieldEdgeIcon : .hidden
         userDefaults.set(mode.rawValue, forKey: Self.selectedIndicatorModeDefaultsKey)
-        userDefaults.set(show, forKey: Self.showCaretIndicatorDefaultsKey)
     }
 
     func saveShowDevelopmentDebugOverlays(_ show: Bool) {
@@ -620,18 +597,6 @@ struct SuggestionSettingsStore {
 
     func saveSuggestionTokenLimit(_ tokenLimit: Int) {
         userDefaults.set(SuggestionLength(tokenLimit: tokenLimit).tokenLimit, forKey: Self.suggestionTokenLimitDefaultsKey)
-    }
-
-    /// A length saved by the retired word-count settings, as a token limit: a custom range's upper
-    /// bound at about four tokens per three words, or the preset's equivalent. Nil when neither was
-    /// saved.
-    private func legacySuggestionTokenLimit() -> Int? {
-        if bool(forKey: Self.legacyCustomRangeOnDefaultsKey, default: false),
-           let highWords = userDefaults.object(forKey: Self.legacyCustomHighWordsDefaultsKey) as? Int {
-            return highWords * 4 / 3
-        }
-        return userDefaults.string(forKey: Self.legacyWordCountPresetDefaultsKey)
-            .flatMap { SuggestionLength.presetTokenLimits[$0] }
     }
 
     func saveSurfaceContextEnabled(_ enabled: Bool) {

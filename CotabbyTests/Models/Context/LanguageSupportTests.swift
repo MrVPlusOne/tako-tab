@@ -66,62 +66,6 @@ final class LanguageSupportTests: XCTestCase {
         )
     }
 
-    // MARK: - migration
-
-    func test_migration_knownNonEnglishCodeBecomesThatLanguage() {
-        XCTAssertEqual(LanguageCatalog.migratedLanguages(fromLegacyCode: "de"), ["German"])
-        XCTAssertEqual(LanguageCatalog.migratedLanguages(fromLegacyCode: "zh-Hans"), ["Simplified Chinese"])
-    }
-
-    func test_migration_englishAndUnknownCodesBecomeEmpty() {
-        // English was the old "no override" default, so it migrates to no declared languages.
-        XCTAssertEqual(LanguageCatalog.migratedLanguages(fromLegacyCode: "en"), [])
-        XCTAssertEqual(LanguageCatalog.migratedLanguages(fromLegacyCode: "tlh"), [])
-    }
-
     // MARK: - rendering
 
-}
-
-/// Verifies the one-time upgrade path wired into `SuggestionSettingsModel.init`: a user who picked a
-/// language in the old single-select UI must not silently lose it. The pure mapping is covered above;
-/// this guards that init reads the legacy key and persists the migrated value under the new key.
-/// Key strings are hardcoded on purpose — they mirror the model's private defaults keys, so a rename
-/// that would orphan existing users fails here.
-@MainActor
-final class LanguageMigrationTests: XCTestCase {
-
-    // These run `async` (despite not awaiting) to match the other app-hosted tests: a synchronous
-    // @MainActor test blocks the main actor while the host app is still doing its own main-actor
-    // startup, which can crash the native runtime. Yielding cooperatively avoids that.
-    func test_init_migratesLegacySingleLanguageIntoArray() async {
-        let defaults = IsolatedUserDefaults.make()
-        defaults.set("de", forKey: "cotabbyResponseLanguage")
-
-        let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
-
-        XCTAssertEqual(settings.responseLanguages, ["German"])
-        // Persisted under the new key so the migration only runs once.
-        XCTAssertEqual(defaults.stringArray(forKey: "cotabbyResponseLanguages"), ["German"])
-    }
-
-    func test_init_migratesLegacyEnglishToNoDeclaredLanguages() async {
-        let defaults = IsolatedUserDefaults.make()
-        defaults.set("en", forKey: "cotabbyResponseLanguage")
-
-        let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
-
-        // English was the old "no override" default; it must not become a spurious declared language.
-        XCTAssertEqual(settings.responseLanguages, [])
-    }
-
-    func test_init_prefersNewMultiLanguageValueOverLegacy() async {
-        let defaults = IsolatedUserDefaults.make()
-        defaults.set("de", forKey: "cotabbyResponseLanguage")
-        defaults.set(["French", "Italian"], forKey: "cotabbyResponseLanguages")
-
-        let settings = SuggestionSettingsModel(configuration: .standard, userDefaults: defaults)
-
-        XCTAssertEqual(settings.responseLanguages, ["French", "Italian"])
-    }
 }

@@ -15,8 +15,7 @@ import Foundation
 
 /// One entry in the suggested-language palette.
 struct LanguageOption: Identifiable, Equatable, Sendable {
-    /// Legacy BCP-47-ish code, retained only so the one-time migration can map the previous
-    /// single-select setting onto this list.
+    /// BCP-47-ish code, used to pick the scripts OCR reads (`OCRRecognitionLanguages`).
     let code: String
     /// Canonical English name. This is what we store and what goes into the prompt, because models
     /// follow "write in German" more reliably than a native-script label.
@@ -37,8 +36,7 @@ enum LanguageCatalog {
     static let defaultLanguages: [String] = ["English"]
 
     /// The tappable palette. Native labels help non-English speakers find their language; tapping a
-    /// chip stores the English `name`. `code` matches the previous `SuggestionLanguage` raw values so
-    /// the migration can map a persisted single choice onto this list.
+    /// chip stores the English `name`.
     static let commonLanguages: [LanguageOption] = [
         LanguageOption(code: "en", name: "English", nativeLabel: "English"),
         LanguageOption(code: "es", name: "Spanish", nativeLabel: "Español (Spanish)"),
@@ -77,17 +75,6 @@ enum LanguageCatalog {
         let orList = formattedList(normalized, conjunction: "or")
         return "The user usually writes in \(andList). Match the language of the text before the caret. "
             + "If that text is too short or ambiguous to tell, write in \(orList)."
-    }
-
-    /// Maps the previous single-select `SuggestionLanguage` raw value onto the new list. English was
-    /// the old "no override" default, so it migrates to an empty set (no hint), preserving behavior;
-    /// any other known code becomes that one language. Unknown codes migrate to empty.
-    static func migratedLanguages(fromLegacyCode code: String) -> [String] {
-        guard let option = commonLanguages.first(where: { $0.code == code }),
-              option.code != "en" else {
-            return []
-        }
-        return [option.name]
     }
 
     /// Joins names with commas and a final conjunction, using the Oxford comma for three or more

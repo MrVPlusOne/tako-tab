@@ -98,71 +98,15 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.resetToDefaults(configuration: .standard).suggestionTokenLimit, 8)
     }
 
-    // MARK: - Retired word-count length settings
+    // MARK: - Indicator mode
 
-    /// A length chosen before the token limit carries over: a preset as its equivalent, a custom
-    /// range by its upper bound, and the pre-split "3-7" preset like "4-7".
-    func test_load_carriesARetiredWordCountLengthOverToTheTokenLimit() async {
-        let cases: [(preset: String?, custom: (using: Bool, high: Int)?, expected: Int)] = [
-            ("1", nil, 3),
-            ("2-4", nil, 6),
-            ("3-7", nil, 10),
-            ("12-20", nil, 26),
-            ("4-7", (true, 15), 20),
-            ("4-7", (false, 15), 10)
-        ]
-        for testCase in cases {
-            let defaults = IsolatedUserDefaults.make()
-            defaults.set(testCase.preset, forKey: "cotabbySelectedWordCountPreset")
-            if let custom = testCase.custom {
-                defaults.set(custom.using, forKey: "cotabbyUsingCustomWordCountRange")
-                defaults.set(custom.high, forKey: "cotabbyCustomWordCountHighWords")
-            }
-            let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
-            XCTAssertEqual(data.suggestionTokenLimit, testCase.expected, "\(testCase)")
-        }
-    }
+    func test_load_indicatorIsShownUnlessItsModeIsHidden() async {
+        let fresh = IsolatedUserDefaults.make()
+        XCTAssertTrue(SuggestionSettingsStore(userDefaults: fresh).load(configuration: .standard).showIndicator)
 
-    /// Once a token limit is saved, the retired settings no longer decide it.
-    func test_load_prefersTheSavedTokenLimitOverRetiredSettings() async {
-        let defaults = IsolatedUserDefaults.make()
-        defaults.set("12-20", forKey: "cotabbySelectedWordCountPreset")
-        defaults.set(4, forKey: "cotabbySuggestionTokenLimit")
-        XCTAssertEqual(SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard).suggestionTokenLimit, 4)
-    }
-
-    // MARK: - Indicator mode vs legacy bool
-
-    func test_load_prefersIndicatorModeOverLegacyBool() async {
-        let defaults = IsolatedUserDefaults.make()
-        // Conflicting values: the newer mode key says hidden, the legacy bool says shown. The mode
-        // key must win so users who toggled the indicator off in a newer build keep it off.
-        defaults.set(ActivationIndicatorMode.hidden.rawValue, forKey: "cotabbySelectedIndicatorMode")
-        defaults.set(true, forKey: "cotabbyShowCaretIndicator")
-
-        let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
-
-        XCTAssertFalse(data.showIndicator)
-    }
-
-    func test_load_fallsBackToLegacyBoolWhenModeAbsent() async {
-        let defaults = IsolatedUserDefaults.make()
-        defaults.set(false, forKey: "cotabbyShowCaretIndicator")
-
-        let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
-
-        XCTAssertFalse(data.showIndicator)
-    }
-
-    func test_load_writesBothIndicatorKeysBack() async {
-        let defaults = IsolatedUserDefaults.make()
-
-        _ = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
-
-        // The write-back keeps the legacy bool in sync with the mode so an older build reading the
-        // legacy key still sees the right value.
-        XCTAssertNotNil(defaults.string(forKey: "cotabbySelectedIndicatorMode"))
-        XCTAssertNotNil(defaults.object(forKey: "cotabbyShowCaretIndicator"))
+        let hidden = IsolatedUserDefaults.make()
+        hidden.set(ActivationIndicatorMode.hidden.rawValue, forKey: "cotabbySelectedIndicatorMode")
+        XCTAssertFalse(SuggestionSettingsStore(userDefaults: hidden).load(configuration: .standard).showIndicator)
     }
 
     // MARK: - Debounce / focus-poll capping
@@ -314,17 +258,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
     }
 
     // MARK: - Custom rules: absent seeds defaults, present is honored
-
-    // MARK: - Legacy custom-indicator PNG scrub
-
-    func test_load_scrubsLegacyCustomIndicatorImageData() async {
-        let defaults = IsolatedUserDefaults.make()
-        defaults.set(Data([0x1, 0x2, 0x3]), forKey: "cotabbyCustomIndicatorImageData")
-
-        _ = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
-
-        XCTAssertNil(defaults.data(forKey: "cotabbyCustomIndicatorImageData"))
-    }
 
     // MARK: - Save / load round-trips
 
@@ -681,7 +614,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         let store = SuggestionSettingsStore(userDefaults: defaults)
 
         // Dirty every persisted field with a genuine non-default (correct types, through the same save
-        // methods the facade uses), plus the legacy single-language key. If `resetToDefaults` misses
+        // methods the facade uses). If `resetToDefaults` misses
         // any key, the reloaded data stays != pristine and the Equatable check below fails loudly.
         store.saveGloballyEnabled(false)
         store.savePauseState(.indefinitely)
@@ -698,7 +631,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveOpenAICompatibleModelName("remote-model")
         store.saveOpenAICompatibleAPIMode(.completions)
         store.saveSuggestionTokenLimit(20)
-        defaults.set("12-20", forKey: "cotabbySelectedWordCountPreset")
         store.saveSurfaceContextEnabled(false)
         store.saveFastModeEnabled(true)
         store.saveSuppressCompletionsOnTypo(false)
@@ -714,7 +646,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveAcceptanceKey(SuggestionShortcutBindingSettings(keyCode: 36, modifiers: [], label: "Return"))
         store.saveFullAcceptance(.doubleTapOfAcceptWord)
         store.saveGlobalToggleKey(SuggestionShortcutBindingSettings(keyCode: 47, modifiers: [], label: "."))
-        defaults.set("Spanish", forKey: "cotabbyResponseLanguage")
 
         // Sanity: the dirty values really landed, so the assertions below aren't vacuous.
         XCTAssertNotEqual(store.load(configuration: .standard), pristine)
@@ -723,7 +654,5 @@ final class SuggestionSettingsStoreTests: XCTestCase {
 
         XCTAssertEqual(afterReset, pristine)
         XCTAssertEqual(store.load(configuration: .standard), pristine, "reset must persist for the next launch")
-        XCTAssertNil(defaults.object(forKey: "cotabbyResponseLanguage"), "the legacy key must be scrubbed too")
-        XCTAssertNil(defaults.object(forKey: "cotabbySelectedWordCountPreset"), "a retired length must not come back")
     }
 }
