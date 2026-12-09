@@ -51,6 +51,24 @@ final class ModelDownloadManagerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: testFile.path))
     }
 
+    func test_removeAria2Leftovers_deletesOnlyAria2StagingFolders() throws {
+        let fileManager = FileManager.default
+        let leftover = tempDir.appendingPathComponent(".aria2-staging-0123456789ab-model.gguf", isDirectory: true)
+        try fileManager.createDirectory(at: leftover, withIntermediateDirectories: true)
+        try "partial".write(to: leftover.appendingPathComponent("model.gguf"), atomically: true, encoding: .utf8)
+        try "control".write(to: leftover.appendingPathComponent("model.gguf.aria2"), atomically: true, encoding: .utf8)
+        let model = tempDir.appendingPathComponent("model.gguf")
+        try "model".write(to: model, atomically: true, encoding: .utf8)
+        let otherHidden = tempDir.appendingPathComponent(".import-in-progress")
+        try "import".write(to: otherHidden, atomically: true, encoding: .utf8)
+
+        ModelDownloadManager.removeAria2Leftovers(in: tempDir)
+
+        XCTAssertFalse(fileManager.fileExists(atPath: leftover.path))
+        XCTAssertTrue(fileManager.fileExists(atPath: model.path))
+        XCTAssertTrue(fileManager.fileExists(atPath: otherHidden.path))
+    }
+
     func test_sameFilenameSourcesKeepIndependentStateAndPreserveFailureOnRefresh() async throws {
         let manager = makeManager()
         let first = try makeModel(source: "https://example.com/first/shared.gguf")

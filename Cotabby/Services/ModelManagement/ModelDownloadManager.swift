@@ -101,6 +101,37 @@ final class ModelDownloadManager: ObservableObject {
         runtimeSearchDirectories = Self.resolveSearchDirectories(primary: primaryDirectoryURL)
 
         refreshModelStates()
+        Task.detached(priority: .utility) {
+            ModelDownloadManager.removeAria2Leftovers(in: primaryDirectoryURL)
+        }
+    }
+
+    /// Deletes the partial downloads aria2 left behind. Until Dec 8, 2026 models could download
+    /// through aria2c, which kept a paused transfer in a hidden `.aria2-staging-<source hash>-<file>`
+    /// folder inside the model directory. Nothing resumes those any more and model discovery skips
+    /// hidden entries, so without this they would hold gigabytes forever, invisible in the app.
+    nonisolated static func removeAria2Leftovers(in directory: URL) {
+        let fileManager = FileManager.default
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        ) else {
+            return
+        }
+        for entry in entries where entry.lastPathComponent.hasPrefix(".aria2-staging-") {
+            do {
+                try fileManager.removeItem(at: entry)
+                CotabbyLogger.models.info(
+                    "Removed a partial download left by aria2",
+                    metadata: ["path": .string(entry.path)]
+                )
+            } catch {
+                CotabbyLogger.models.error(
+                    "Failed to remove a partial download left by aria2: \(error.localizedDescription)",
+                    metadata: ["path": .string(entry.path)]
+                )
+            }
+        }
     }
 
     /// Cotabby's own directory first (authoritative + download target), then any additive sources
