@@ -67,7 +67,7 @@ Everything runs locally by default: no account, no analytics, no telemetry, and 
 
 | Engine | Runs on | Notes |
 | --- | --- | --- |
-| **Open Source** *(default)* | Your Mac (in-process `llama.cpp`) | Works on macOS 14+. **Qwen3.5 2B** *(default, ~1.6 GB)* to get started on any Apple silicon Mac; **Gemma 4 E4B** (~5.0 GB) for the best quality on Macs with 16 GB of memory or more. Also includes **Qwen3.5 4B** (~3.1 GB), **Qwen3.5 0.8B** (~0.8 GB), or any local `.gguf`. |
+| **Open Source** *(default)* | Your Mac (in-process `llama.cpp`) | Works on macOS 14+. **Granite 4 Micro** *(default, ~2.8 GB)*, trained for fill-in-the-middle, so it also reads the text after the cursor; **Qwen3.5 2B** (~1.6 GB) for a smaller download; **Gemma 4 E4B** (~5.0 GB) on Macs with 16 GB of memory or more. Also includes **Qwen2.5 Coder 3B** (~2.5 GB), **Qwen3.5 4B** (~3.1 GB), **Qwen3.5 0.8B** (~0.8 GB), or any local `.gguf`. |
 | **OpenAI-compatible** *(optional)* | Your configured endpoint | Connects to Ollama, a LAN host, or an HTTPS service you choose. Credentials are stored in Keychain. |
 
 - **Password and secure fields** are always blocked from reading, generation, and insertion.
@@ -83,10 +83,14 @@ The Open Source engine runs local GGUF *base* models via [llama.cpp](https://git
 
 | Model | File | Size | Notes | Source |
 | --- | --- | --- | --- | --- |
-| **Qwen3.5 2B** *(default)* | `Qwen3.5-2B-Base.i1-Q6_K.gguf` | ~1.6 GB | Quick download, runs well on any Apple silicon Mac; start here | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF) |
+| **Granite 4 Micro** *(default)* | `granite-4.0-micro-base-Q6_K.gguf` | ~2.8 GB | The best suggestions so far, weaker in Chinese; trained for fill-in-the-middle | [Hugging Face](https://huggingface.co/ibm-granite/granite-4.0-micro-base-GGUF) |
+| Qwen3.5 2B | `Qwen3.5-2B-Base.i1-Q6_K.gguf` | ~1.6 GB | Quick download, runs well on any Apple silicon Mac | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF) |
 | Gemma 4 E4B | `gemma-4-E4B.i1-Q4_K_M.gguf` | ~5.0 GB | Best quality, for Macs with 16 GB of memory or more | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E4B-i1-GGUF) |
 | Qwen3.5 4B | `Qwen3.5-4B-Base.i1-Q5_K_M.gguf` | ~3.1 GB | Mid-size alternative | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-4B-Base-i1-GGUF) |
 | Qwen3.5 0.8B | `Qwen3.5-0.8B-Base.i1-Q6_K.gguf` | ~0.8 GB | Older or low-memory Macs | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-0.8B-Base-i1-GGUF) |
+| Qwen2.5 Coder 3B | `Qwen2.5-Coder-3B.i1-Q6_K.gguf` | ~2.5 GB | Faster than Granite, weaker in Chinese; trained for fill-in-the-middle | [Hugging Face](https://huggingface.co/mradermacher/Qwen2.5-Coder-3B-i1-GGUF) |
+
+Models trained for fill-in-the-middle get a prompt with a gap at the cursor, so the text after the cursor is part of it (Settings -> Engine & Model, on by default for each such model). The others always use the normal prompt.
 
 Drop any `.gguf` into the models folder (available from the menu bar Model menu) and rescan to use your own model.
 
@@ -107,7 +111,7 @@ Every shortcut is rebindable in Settings -> Shortcuts.
 
 1. Open `Tako-Tab.dmg` and drag **Tako Tab** into **Applications**.
 2. Because Tako Tab isn't notarized by Apple (which requires a paid developer account), macOS blocks the first open: click **Done**, then open **System Settings -> Privacy & Security -> Open Anyway**.
-3. Follow the onboarding prompts to grant **Accessibility** (required) and **Screen Recording** (recommended for screen-aware context), then pick a model: **Qwen3.5 2B** (Everyday, the default) is a 1.6 GB download that runs well on any Apple silicon Mac, and **Gemma 4 E4B** (Powerful) gives the best suggestions on a Mac with 16 GB of memory or more. The menu bar icon shows a down arrow until the model has downloaded.
+3. Follow the onboarding prompts to grant **Accessibility** (required) and **Screen Recording** (recommended for screen-aware context), then pick a model: **Granite 4 Micro** (Everyday, the default) is a 2.8 GB download, and **Gemma 4 E4B** (Powerful) is the larger choice for a Mac with 16 GB of memory or more. The menu bar icon shows a down arrow until the model has downloaded.
 
 The [latest release notes](https://github.com/MrVPlusOne/tako-tab/releases/latest) walk through first launch and permissions in detail.
 

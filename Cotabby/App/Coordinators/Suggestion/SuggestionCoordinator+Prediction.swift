@@ -634,9 +634,11 @@ extension SuggestionCoordinator {
         )
     }
 
-    /// The opt-in infill prompt applies when the user turned it on and the loaded model can read it.
+    /// The infill prompt applies to a model trained for it, unless the user switched it off for
+    /// that model.
     func usesFillInTheMiddle(_ settings: SuggestionSettingsSnapshot) -> Bool {
-        settings.isFillInTheMiddleEnabled && fillInTheMiddleAvailable()
+        guard let model = fillInTheMiddleModel() else { return false }
+        return !settings.fillInTheMiddleOffModels.contains(model)
     }
 
     /// Records `request` as the one in flight, so log lines join on its id and a result's leading

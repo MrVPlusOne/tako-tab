@@ -68,6 +68,8 @@ struct DownloadableRuntimeModel: Equatable, Hashable, Sendable, Identifiable {
 
     var id: String { downloadURL.absoluteString }
     var approximateSizeLabel: String { String(format: "~%.1f GB", approximateSizeInGigabytes) }
+    /// Whether the model is trained for fill-in-the-middle, so it can take that prompt.
+    var isFillInTheMiddleTrained: Bool { RuntimeModelCatalog.isFillInTheMiddleTrained(filename) }
 
     init(
         filename: String,
@@ -114,6 +116,22 @@ enum RuntimeModelCatalog {
         }
     }
 
+    /// Models trained for fill-in-the-middle, the only ones offered the fill-in-the-middle prompt
+    /// (on by default, switchable per model). Having infill tokens is not enough: Qwen3.5 has them
+    /// without the training, and in that prompt it scored 5.8 points of keystrokes saved below its
+    /// normal prompt; without token healing it finished a half-typed word 1.4% of the time (50%
+    /// with). A trained model needs no healing: Qwen2.5-Coder 3B finished 54% without it, about as
+    /// well as Granite, and its makers document the tokens for their Coder models (Dec 8, 2026).
+    /// Unknown files count as untrained.
+    static let fillInTheMiddleTrainedModels: Set<String> = [
+        "granite-4.0-micro-base-Q6_K.gguf",
+        "Qwen2.5-Coder-3B.i1-Q6_K.gguf"
+    ]
+
+    static func isFillInTheMiddleTrained(_ filename: String) -> Bool {
+        fillInTheMiddleTrainedModels.contains(filename)
+    }
+
     /// Builds a HuggingFace direct-download URL from a repo and file path.
     private static func hfURL(_ repo: String, _ file: String) -> URL {
         // Force-unwrap is safe: inputs are compile-time literals forming a valid URL.
@@ -121,7 +139,9 @@ enum RuntimeModelCatalog {
     }
 
     /// Canonical downloadable base GGUF models for Cotabby 2's base-model continuation path.
-    /// Qwen3.5 / Gemma base checkpoints from mradermacher's i1 GGUF repos. Qwen3.5 2B is the
+    /// Granite 4.0 Micro Base is the getting-started default since Dec 9, 2026: after a day of real
+    /// use with the fill-in-the-middle prompt its suggestions were the best so far. Before that,
+    /// Qwen3.5 / Gemma base checkpoints from mradermacher's i1 GGUF repos: Qwen3.5 2B was the
     /// getting-started default (Dec 5): a 1.6 GB download that runs on any Apple silicon Mac,
     /// with Gemma 4 E4B offered as the best-quality choice for Macs with 16 GB of memory or more. On
     /// 172 real failed completions from the completion log (137 English, 35 Chinese, with their
@@ -131,8 +151,8 @@ enum RuntimeModelCatalog {
     /// `sha256` stay nil pending CDN-header capture; the download manager skips size/hash
     /// validation when they are nil. Old instruct GGUFs are intentionally no longer listed.
     ///
-    /// Two base models trained for fill-in-the-middle follow (Dec 8), for the opt-in infill prompt:
-    /// Granite 4.0 Micro Base and Qwen2.5-Coder 3B base. On real typing with the normal prompt
+    /// Two base models trained for fill-in-the-middle follow (Dec 8): Granite 4.0 Micro Base and
+    /// Qwen2.5-Coder 3B base. On replayed real typing with the normal prompt
     /// they saved slightly more keystrokes than Qwen3.5 2B in English and fewer in Chinese, and
     /// took longer to the first suggestion in a field (about 760 and 560 ms against 350 at the
     /// median), with 1.5 to 2 GB more memory in use.
@@ -148,7 +168,7 @@ enum RuntimeModelCatalog {
             displayName: displayName(for: "Qwen3.5-2B-Base.i1-Q6_K.gguf"),
             downloadURL: hfURL("mradermacher/Qwen3.5-2B-Base-i1-GGUF", "Qwen3.5-2B-Base.i1-Q6_K.gguf"),
             approximateSizeInGigabytes: 1.6,
-            role: "Default"
+            role: "Smaller and faster to the first suggestion"
         ),
         DownloadableRuntimeModel(
             filename: "Qwen3.5-4B-Base.i1-Q5_K_M.gguf",
@@ -161,14 +181,14 @@ enum RuntimeModelCatalog {
             displayName: displayName(for: "gemma-4-E4B.i1-Q4_K_M.gguf"),
             downloadURL: hfURL("mradermacher/gemma-4-E4B-i1-GGUF", "gemma-4-E4B.i1-Q4_K_M.gguf"),
             approximateSizeInGigabytes: 5.0,
-            role: "Best quality, for Macs with 16 GB of memory or more"
+            role: "Larger, for Macs with 16 GB of memory or more"
         ),
         DownloadableRuntimeModel(
             filename: "granite-4.0-micro-base-Q6_K.gguf",
             displayName: displayName(for: "granite-4.0-micro-base-Q6_K.gguf"),
             downloadURL: hfURL("ibm-granite/granite-4.0-micro-base-GGUF", "granite-4.0-micro-base-Q6_K.gguf"),
             approximateSizeInGigabytes: 2.8,
-            role: "Fill-in-the-middle; a little better in English, weaker in Chinese",
+            role: "Default: the best suggestions so far, weaker in Chinese",
             expectedSizeBytes: 2_795_611_264,
             sha256: "2914b8b4a51bbc96b4ff6435aa8fc26f6b37863ec1b6f5c38366293aec775fa5"
         ),
@@ -177,7 +197,7 @@ enum RuntimeModelCatalog {
             displayName: displayName(for: "Qwen2.5-Coder-3B.i1-Q6_K.gguf"),
             downloadURL: hfURL("mradermacher/Qwen2.5-Coder-3B-i1-GGUF", "Qwen2.5-Coder-3B.i1-Q6_K.gguf"),
             approximateSizeInGigabytes: 2.5,
-            role: "Fill-in-the-middle; faster than Granite, weaker in Chinese",
+            role: "Faster than Granite, weaker in Chinese",
             expectedSizeBytes: 2_538_159_616,
             sha256: "2e24c77ee06b3b5e0cd4e5b7e8c92adf977dfe8edb9e15fd1469ce4af877b3d9"
         )
@@ -197,11 +217,11 @@ struct LlamaRuntimeConfiguration: Equatable, Sendable {
     static let `default` = LlamaRuntimeConfiguration(
         runtimeDirectoryPath: nil,
         preferredModelNames: [
+            "granite-4.0-micro-base-Q6_K.gguf",
             "Qwen3.5-2B-Base.i1-Q6_K.gguf",
             "gemma-4-E4B.i1-Q4_K_M.gguf",
             "Qwen3.5-4B-Base.i1-Q5_K_M.gguf",
             "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
-            "granite-4.0-micro-base-Q6_K.gguf",
             "Qwen2.5-Coder-3B.i1-Q6_K.gguf"
         ],
         contextWindowTokens: 4096,

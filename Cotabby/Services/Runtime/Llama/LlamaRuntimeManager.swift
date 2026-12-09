@@ -53,13 +53,17 @@ final class LlamaRuntimeManager: ObservableObject {
         return runtime.resolvedRuntime.modelFileURL
     }
 
-    /// Whether the loaded model has fill-in-the-middle tokens, so the opt-in infill prompt can be
-    /// used (`FillInTheMiddleTokens`). False while nothing is loaded. Read again whenever `state`
-    /// publishes, which a model load always does.
-    var supportsFillInTheMiddle: Bool {
-        guard case .loaded(let runtime) = loadPhase else { return false }
-        return runtime.fillInTheMiddle != nil
+    /// The loaded model's file name when it can take the fill-in-the-middle prompt: it is trained
+    /// for it (`RuntimeModelCatalog.isFillInTheMiddleTrained`) and its vocabulary has the infill
+    /// tokens (`FillInTheMiddleTokens`). Qwen3.5 has the tokens without the training, and the prompt
+    /// makes it worse. Nil otherwise, and while nothing is loaded.
+    var fillInTheMiddleModel: String? {
+        guard case .loaded(let runtime) = loadPhase, runtime.fillInTheMiddle != nil else { return nil }
+        let filename = runtime.resolvedRuntime.modelFileURL.lastPathComponent
+        return RuntimeModelCatalog.isFillInTheMiddleTrained(filename) ? filename : nil
     }
+
+    var supportsFillInTheMiddle: Bool { fillInTheMiddleModel != nil }
 
     convenience init() {
         self.init(

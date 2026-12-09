@@ -43,11 +43,11 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
 
     func testOpenSourceTiersMapToTheirLocalModels() {
         let expected: [OnboardingTemplate: String] = [
-            // Qwen3.5 2B is the getting-started default (Dec 5); Gemma 4 E4B is Powerful's.
+            // Granite 4 Micro is the getting-started default (Dec 9); Gemma 4 E4B is Powerful's.
             .quick: "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
-            .everyday: "Qwen3.5-2B-Base.i1-Q6_K.gguf",
+            .everyday: "granite-4.0-micro-base-Q6_K.gguf",
             .powerful: "gemma-4-E4B.i1-Q4_K_M.gguf",
-            .custom: "Qwen3.5-2B-Base.i1-Q6_K.gguf"
+            .custom: "granite-4.0-micro-base-Q6_K.gguf"
         ]
         for (template, filename) in expected {
             let plan = OnboardingTemplateRecommender.resolvePlan(for: template)
@@ -98,7 +98,7 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
             XCTAssertFalse(availability.isRecommended, "\(gigabytes) GB")
             XCTAssertEqual(
                 availability.fitNote,
-                "Good fit for this Mac: the best suggestions, for Macs with 16 GB of memory or more.",
+                "Good fit for this Mac: a larger model, for Macs with 16 GB of memory or more.",
                 "\(gigabytes) GB"
             )
         }

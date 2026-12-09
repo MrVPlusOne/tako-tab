@@ -25,9 +25,10 @@ struct SuggestionEngineSettings: Equatable {
     var openAICompatibleBaseURL = OpenAICompatibleEndpointConfiguration.defaultBaseURLString
     var openAICompatibleModelName = ""
     var openAICompatibleAPIMode = OpenAICompatibleAPIMode.chatCompletions
-    /// Opt-in: the Open Source engine prompts with the fill-in-the-middle document
-    /// (`FillInTheMiddlePrompt`) when the loaded model has infill tokens. Off by default.
-    var isFillInTheMiddleEnabled: Bool = false
+    /// Models trained for fill-in-the-middle (`RuntimeModelCatalog.isFillInTheMiddleTrained`) that
+    /// the user switched the fill-in-the-middle prompt off for; the others use it. Other models
+    /// always get the normal prompt.
+    var fillInTheMiddleOffModels: [String] = []
 }
 
 /// Completion length, timing, streaming, and acceptance behavior.
@@ -153,7 +154,7 @@ extension SuggestionSettingsData {
 
     var openAICompatibleAPIMode: OpenAICompatibleAPIMode { engine.openAICompatibleAPIMode }
 
-    var isFillInTheMiddleEnabled: Bool { engine.isFillInTheMiddleEnabled }
+    var fillInTheMiddleOffModels: [String] { engine.fillInTheMiddleOffModels }
 
     var suggestionTokenLimit: Int { completion.suggestionTokenLimit }
 

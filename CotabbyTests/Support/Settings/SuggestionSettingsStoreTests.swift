@@ -21,7 +21,7 @@ extension SuggestionSettingsData {
                 openAICompatibleBaseURL: "https://example.com/v1",
                 openAICompatibleModelName: "remote-model",
                 openAICompatibleAPIMode: .completions,
-                isFillInTheMiddleEnabled: true
+                fillInTheMiddleOffModels: ["granite-4.0-micro-base-Q6_K.gguf"]
             ),
             completion: SuggestionCompletionSettings(
                 suggestionTokenLimit: 20,
@@ -82,7 +82,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
             "cotabbyGloballyEnabled", "cotabbySuggestionPauseState", "cotabbyDisabledAppRules",
             "cotabbySuggestInIntegratedTerminals", "cotabbyRecordCompletions", "cotabbyLowPowerModeAutoDisableEnabled",
             "cotabbySelectedEngine", "cotabbyOpenAICompatibleBaseURL", "cotabbyOpenAICompatibleModelName",
-            "cotabbyOpenAICompatibleAPIMode", "cotabbyFillInTheMiddleEnabled", "cotabbySuggestionTokenLimit",
+            "cotabbyOpenAICompatibleAPIMode", "cotabbyFillInTheMiddleOffModels", "cotabbySuggestionTokenLimit",
             "cotabbyDebounceMilliseconds", "cotabbyFocusPollIntervalMilliseconds", "cotabbyMultiLineEnabled",
             "cotabbySuggestWithinWords", "cotabbyNextWordOnlyWhileTyping", "cotabbySurfaceContextEnabled",
             "cotabbyFastModeEnabled", "cotabbyUserName", "cotabbyResponseLanguages", "cotabbyExtendedContext",
@@ -129,7 +129,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
             ("default endpoint", data.openAICompatibleBaseURL == OpenAICompatibleEndpointConfiguration.defaultBaseURLString),
             ("no endpoint model", data.openAICompatibleModelName.isEmpty),
             ("chat completions", data.openAICompatibleAPIMode == .chatCompletions),
-            ("fill-in-the-middle off", !data.isFillInTheMiddleEnabled),
+            ("fill-in-the-middle on for every model trained for it", data.fillInTheMiddleOffModels.isEmpty),
             ("8 tokens", data.suggestionTokenLimit == 8),
             ("shipped debounce", data.debounceMilliseconds == SuggestionConfiguration.standard.debounceMilliseconds),
             ("shipped focus poll", data.focusPollIntervalMilliseconds == SuggestionConfiguration.standard.focusPollIntervalMilliseconds),

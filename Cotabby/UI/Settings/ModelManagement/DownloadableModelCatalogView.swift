@@ -86,6 +86,14 @@ private struct DownloadableModelRow: View {
                             .foregroundStyle(.secondary)
                     }
 
+                    // Only a model trained for it gets the fill-in-the-middle prompt.
+                    Label(
+                        model.isFillInTheMiddleTrained ? "Trained for fill-in-the-middle" : "Not trained for fill-in-the-middle",
+                        systemImage: model.isFillInTheMiddleTrained ? "text.insert" : "minus"
+                    )
+                    .font(.system(size: 11))
+                    .foregroundStyle(model.isFillInTheMiddleTrained ? Color.accentColor : Color.secondary)
+
                     Text(metadataText)
                         .font(.system(size: 11))
                         .foregroundStyle(statusColor)

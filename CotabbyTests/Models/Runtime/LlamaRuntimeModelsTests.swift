@@ -63,12 +63,21 @@ final class LlamaRuntimeModelsTests: XCTestCase {
     }
 
     /// With no model selected, the runtime loads the first installed model in this order: the
-    /// getting-started default Qwen3.5 2B (Dec 5), then Gemma 4 E4B.
-    func test_runtimeConfiguration_prefersTheDefaultModelThenGemma() {
+    /// getting-started default Granite 4 Micro (Dec 9), then Qwen3.5 2B, the default before it.
+    func test_runtimeConfiguration_prefersTheDefaultModelThenQwen() {
         XCTAssertEqual(
             Array(LlamaRuntimeConfiguration.default.preferredModelNames.prefix(2)),
-            ["Qwen3.5-2B-Base.i1-Q6_K.gguf", "gemma-4-E4B.i1-Q4_K_M.gguf"]
+            ["granite-4.0-micro-base-Q6_K.gguf", "Qwen3.5-2B-Base.i1-Q6_K.gguf"]
         )
+    }
+
+    /// Only models trained for fill-in-the-middle are offered its prompt; Qwen3.5 has the tokens
+    /// without the training, and an unknown file counts as untrained.
+    func test_onlyModelsTrainedForFillInTheMiddleAreLabelledSo() {
+        let trained = RuntimeModelCatalog.downloadableModels.filter(\.isFillInTheMiddleTrained).map(\.filename)
+        XCTAssertEqual(Set(trained), ["granite-4.0-micro-base-Q6_K.gguf", "Qwen2.5-Coder-3B.i1-Q6_K.gguf"])
+        XCTAssertFalse(RuntimeModelCatalog.isFillInTheMiddleTrained("Qwen3.5-9B-Base.i1-Q4_K_M.gguf"))
+        XCTAssertFalse(RuntimeModelCatalog.isFillInTheMiddleTrained("custom-local-model.gguf"))
     }
 
     func test_runtimeBootstrapState_failureDetailIsNonNilOnlyWhenFailed() {

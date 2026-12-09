@@ -48,7 +48,7 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
         case .everyday:
             return "Balanced for daily writing"
         case .powerful:
-            return "Highest quality"
+            return "Larger model"
         case .custom:
             return "Keep your settings, or start from defaults"
         }
@@ -63,7 +63,7 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
         case .everyday:
             return "A balance of speed and quality for everyday writing."
         case .powerful:
-            return "Longer suggestions and higher quality on harder prompts."
+            return "Longer suggestions from a larger model, for Macs with plenty of memory."
         case .custom:
             return "Returning users keep every setting they've already tuned. "
                 + "New users start from Tako Tab's lean defaults and fine-tune length, model, and behavior in Settings."
@@ -106,16 +106,16 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
     var enablesMultiLine: Bool { false }
 
     /// The local GGUF this template installs. Each curated
-    /// tier has its own model. Everyday is the getting-started default, Qwen3.5 2B (see
-    /// `RuntimeModelCatalog.downloadableModels`): a quick download that runs well on any Apple
-    /// silicon Mac. Powerful is Gemma 4 E4B, the best suggestions on a Mac with the memory for it.
+    /// tier has its own model. Everyday is the getting-started default, Granite 4.0 Micro Base since
+    /// Dec 9, 2026 (see `RuntimeModelCatalog.downloadableModels`), before it Qwen3.5 2B. Powerful is
+    /// Gemma 4 E4B, for a Mac with the memory for it.
     /// Custom uses the default so it works out of the box, and the user can swap it later.
     var openSourceModelFilename: String {
         switch self {
         case .quick:
             return "Qwen3.5-0.8B-Base.i1-Q6_K.gguf"
         case .everyday, .custom:
-            return "Qwen3.5-2B-Base.i1-Q6_K.gguf"
+            return "granite-4.0-micro-base-Q6_K.gguf"
         case .powerful:
             return "gemma-4-E4B.i1-Q4_K_M.gguf"
         }

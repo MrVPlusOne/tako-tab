@@ -34,6 +34,20 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.coordinator.engineLatency.lastCompletionMilliseconds, [.llamaOpenSource: 10])
     }
 
+    /// The infill prompt goes to a model that can take it (trained, with infill tokens) unless the
+    /// user switched it off for that model; any other model gets the normal prompt.
+    func test_requestsUseTheInfillPromptPerModel() async {
+        let rig = retained(makeCoordinatorRig())
+        var snapshot = CotabbyTestFixtures.settingsSnapshot()
+        XCTAssertFalse(rig.coordinator.usesFillInTheMiddle(snapshot), "no model that can take it")
+        rig.coordinator.fillInTheMiddleModel = { "granite-4.0-micro-base-Q6_K.gguf" }
+        XCTAssertTrue(rig.coordinator.usesFillInTheMiddle(snapshot), "on by default")
+        snapshot.fillInTheMiddleOffModels = ["Qwen2.5-Coder-3B.i1-Q6_K.gguf"]
+        XCTAssertTrue(rig.coordinator.usesFillInTheMiddle(snapshot), "switched off for another model only")
+        snapshot.fillInTheMiddleOffModels.append("granite-4.0-micro-base-Q6_K.gguf")
+        XCTAssertFalse(rig.coordinator.usesFillInTheMiddle(snapshot))
+    }
+
     // MARK: - Gates before generation
 
     func test_schedulePrediction_disabledAppGoesStraightToDisabledState() async {

@@ -11,9 +11,6 @@ final class RuntimeBootstrapModel: ObservableObject {
     @Published private(set) var state: RuntimeBootstrapState
     @Published private(set) var availableModels: [RuntimeModelOption]
     @Published private(set) var selectedModelFilename: String?
-    /// Whether the loaded model has fill-in-the-middle tokens, for the Settings toggle that turns on
-    /// the infill prompt. Re-read from the manager on every runtime state change.
-    @Published private(set) var supportsFillInTheMiddle = false
 
     private let runtimeManager: LlamaRuntimeManager
     private let userDefaults: UserDefaults
@@ -79,12 +76,8 @@ final class RuntimeBootstrapModel: ObservableObject {
         runtimeManager.configureSelectedModel(filename: initialSelection)
 
         runtimeManager.$state
-            .sink { [weak self, weak runtimeManager] state in
+            .sink { [weak self] state in
                 self?.state = state
-                // `$state` publishes before the change lands; read the load result a turn later.
-                Task { @MainActor in
-                    self?.supportsFillInTheMiddle = runtimeManager?.supportsFillInTheMiddle ?? false
-                }
             }
             .store(in: &cancellables)
 

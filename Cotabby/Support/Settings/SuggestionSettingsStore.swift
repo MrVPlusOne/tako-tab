@@ -88,7 +88,8 @@ struct SuggestionSettingsStore {
     /// the Dec 5, 2026 settings overhaul, Add Space After Accepting, Automatically Fix Typos and the
     /// inline emoji picker (its switch, skin tone, people style and usage history), the Apple
     /// Intelligence language-fallback switches, which went with the engine, and the word-count length
-    /// and the indicator's on/off flag, which the token limit and the indicator mode replaced.
+    /// and the indicator's on/off flag, which the token limit and the indicator mode replaced; and
+    /// the global fill-in-the-middle switch, which became per model on Dec 9, 2026.
     static let retiredDefaultsKeys = [
         "cotabbyGhostTextSizeMultiplier", "cotabbyGhostFontSizeFloor", "cotabbyGhostFontSizeCeiling",
         "cotabbyMatchesHostTextSize",
@@ -104,7 +105,8 @@ struct SuggestionSettingsStore {
         "cotabbyPluggedInEndpointModelName",
         "cotabbyAppleLanguageFallbackEnabled", "cotabbyKeepFallbackModelLoaded",
         "cotabbySelectedWordCountPreset", "cotabbyUsingCustomWordCountRange",
-        "cotabbyCustomWordCountLowWords", "cotabbyCustomWordCountHighWords", "cotabbyShowCaretIndicator"
+        "cotabbyCustomWordCountLowWords", "cotabbyCustomWordCountHighWords", "cotabbyShowCaretIndicator",
+        "cotabbyFillInTheMiddleEnabled"
     ]
 
     /// Shared with `CotabbyApp` because SwiftUI's scene-level `@AppStorage` is what invalidates the
@@ -173,7 +175,7 @@ struct SuggestionSettingsStore {
             write: { name, defaults in defaults.set(name, forKey: "cotabbyOpenAICompatibleModelName") }
         ),
         .rawValue(\.engine.openAICompatibleAPIMode, "cotabbyOpenAICompatibleAPIMode"),
-        .value(\.engine.isFillInTheMiddleEnabled, "cotabbyFillInTheMiddleEnabled"),
+        .value(\.engine.fillInTheMiddleOffModels, "cotabbyFillInTheMiddleOffModels"),
 
         .value(
             \.completion.suggestionTokenLimit, "cotabbySuggestionTokenLimit",

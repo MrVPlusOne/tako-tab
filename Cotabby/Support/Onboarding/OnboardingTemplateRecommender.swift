@@ -100,7 +100,7 @@ enum OnboardingTemplateRecommender {
             } else if gigabytes < powerfulSuggestedFromGigabytes {
                 warning = "Uses a \(modelSizeLabel(for: template)) model; may run slowly with less than 16 GB of memory."
             } else {
-                fitNote = "Good fit for this Mac: the best suggestions, for Macs with 16 GB of memory or more."
+                fitNote = "Good fit for this Mac: a larger model, for Macs with 16 GB of memory or more."
             }
         }
 

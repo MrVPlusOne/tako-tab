@@ -6,14 +6,36 @@ import SwiftUI
 extension EngineAndModelPaneView {
 // MARK: - Open Source
 
-    /// What the infill prompt is, and whether the loaded model can use it.
+    /// The selected model, which the fill-in-the-middle switch is for.
+    private var fillInTheMiddleModel: String {
+        runtimeModel.selectedModelFilename ?? runtimeModel.availableModels.first?.filename ?? ""
+    }
+
+    /// The fill-in-the-middle switch for the selected model: on unless the user turned it off for
+    /// it, and always off for a model not trained for it.
+    var fillInTheMiddleBinding: Binding<Bool> {
+        let model = fillInTheMiddleModel
+        return Binding(
+            get: {
+                RuntimeModelCatalog.isFillInTheMiddleTrained(model)
+                    && !suggestionSettings.fillInTheMiddleOffModels.contains(model)
+            },
+            set: { isOn in
+                var off = suggestionSettings.fillInTheMiddleOffModels.filter { $0 != model }
+                if !isOn { off.append(model) }
+                suggestionSettings.set(\.engine.fillInTheMiddleOffModels, off)
+            }
+        )
+    }
+
+    /// What the infill prompt is, and whether the selected model can use it.
     var fillInTheMiddleDescription: String {
         let what = "Writes the prompt as a message with a gap at the cursor, using the model's " +
-            "fill-in-the-middle tokens, so text after the cursor is part of it. Off by default: " +
-            "on test typing it saved fewer keystrokes than the normal prompt."
-        guard runtimeModel.supportsFillInTheMiddle else {
-            return what + " Not available with the loaded model: it has no fill-in-the-middle tokens, " +
-                "so the normal prompt is used."
+            "fill-in-the-middle tokens, so text after the cursor is part of it. On by default for " +
+            "models trained for it, set for each model."
+        guard RuntimeModelCatalog.isFillInTheMiddleTrained(fillInTheMiddleModel) else {
+            return what + " \(RuntimeModelCatalog.displayName(for: fillInTheMiddleModel)) is not trained " +
+                "for fill-in-the-middle, so it uses the normal prompt."
         }
         return what
     }
@@ -60,14 +82,14 @@ extension EngineAndModelPaneView {
                 }
                 .settingsItem(.selectedModel)
 
-                Toggle(isOn: suggestionSettings.binding(\.engine.isFillInTheMiddleEnabled)) {
+                Toggle(isOn: fillInTheMiddleBinding) {
                     SettingsRowLabel(
-                        title: "Fill-in-the-Middle Prompt (Experimental)",
+                        title: "Fill-in-the-Middle Prompt",
                         description: fillInTheMiddleDescription,
                         systemImage: "text.insert"
                     )
                 }
-                .disabled(!runtimeModel.supportsFillInTheMiddle && !suggestionSettings.isFillInTheMiddleEnabled)
+                .disabled(!RuntimeModelCatalog.isFillInTheMiddleTrained(fillInTheMiddleModel))
                 .settingsItem(.fillInTheMiddle)
             }
 
