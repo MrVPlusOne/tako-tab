@@ -53,6 +53,9 @@ struct DownloadableRuntimeModel: Equatable, Hashable, Sendable, Identifiable {
     let displayName: String
     let downloadURL: URL
     let approximateSizeInGigabytes: Double
+    /// Memory Tako Tab uses while this model suggests, in GB, measured
+    /// (`RuntimeModelCatalog.downloadableModels`); nil for a model that was not.
+    let approximateMemoryInGigabytes: Double?
     /// One short line on when to pick this model, shown under its name in the catalog; nil for
     /// models that need no advice.
     let role: String?
@@ -68,6 +71,8 @@ struct DownloadableRuntimeModel: Equatable, Hashable, Sendable, Identifiable {
 
     var id: String { downloadURL.absoluteString }
     var approximateSizeLabel: String { String(format: "~%.1f GB", approximateSizeInGigabytes) }
+    /// "about 3.8 GB of memory", or nil when the model's memory was not measured.
+    var memoryLabel: String? { approximateMemoryInGigabytes.map { String(format: "about %.1f GB of memory", $0) } }
     /// Whether the model is trained for fill-in-the-middle, so it can take that prompt.
     var isFillInTheMiddleTrained: Bool { RuntimeModelCatalog.isFillInTheMiddleTrained(filename) }
 
@@ -76,6 +81,7 @@ struct DownloadableRuntimeModel: Equatable, Hashable, Sendable, Identifiable {
         displayName: String,
         downloadURL: URL,
         approximateSizeInGigabytes: Double,
+        approximateMemoryInGigabytes: Double? = nil,
         role: String? = nil,
         expectedSizeBytes: Int64? = nil,
         sha256: String? = nil
@@ -84,6 +90,7 @@ struct DownloadableRuntimeModel: Equatable, Hashable, Sendable, Identifiable {
         self.displayName = displayName
         self.downloadURL = downloadURL
         self.approximateSizeInGigabytes = approximateSizeInGigabytes
+        self.approximateMemoryInGigabytes = approximateMemoryInGigabytes
         self.role = role
         self.expectedSizeBytes = expectedSizeBytes
         self.sha256 = sha256
@@ -158,39 +165,50 @@ enum RuntimeModelCatalog {
     /// Qwen2.5-Coder 3B base. On replayed real typing with the normal prompt
     /// they saved slightly more keystrokes than Qwen3.5 2B in English and fewer in Chinese, and
     /// took longer to the first suggestion in a field (about 760 and 560 ms against 350 at the
-    /// median), with 1.5 to 2 GB more memory in use.
+    /// median), with 1.1 to 1.7 GB more memory in use.
     ///
     /// Qwen2.5-Coder 1.5B base is the cheaper choice (onboarding's Quick, Dec 9): with the
     /// fill-in-the-middle prompt it saved 29.3% of keystrokes on replayed real English typing,
     /// against 28.3% for Qwen3.5 0.8B and 31.9% for Granite 4 Micro, with its first suggestion in a
-    /// field after 260 ms at the median (Granite 690) and about 2.8 GB of memory in the eval
-    /// process (Granite 6.0). Qwen2.5-Coder 0.5B saved 26.5%. Granite's own 1B and 350M base models
-    /// produce garbage on the Metal backend of the pinned llama.cpp, so they are not offered.
+    /// field after 260 ms at the median (Granite 690) and half of Granite's memory. Qwen2.5-Coder
+    /// 0.5B saved 26.5%. Granite's own 1B and 350M base models produce garbage on the Metal backend
+    /// of the pinned llama.cpp, so they are not offered.
+    ///
+    /// `approximateMemoryInGigabytes` is what Tako Tab uses with the model loaded, measured on an
+    /// Apple silicon Mac on Dec 9, 2026 (`ModelMemoryMeasurementTests`): the model file, which
+    /// llama.cpp maps and keeps resident while it suggests, plus what the model adds to the app's
+    /// own memory (context cache, compute buffers), plus about 0.4 GB for the app itself. Activity
+    /// Monitor's figure for the app leaves the mapped file out, so it shows far less: with Granite
+    /// it read about 1 GB while the model file held another 2.7 GB.
     static let downloadableModels: [DownloadableRuntimeModel] = [
         DownloadableRuntimeModel(
             filename: "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
             displayName: displayName(for: "Qwen3.5-0.8B-Base.i1-Q6_K.gguf"),
             downloadURL: hfURL("mradermacher/Qwen3.5-0.8B-Base-i1-GGUF", "Qwen3.5-0.8B-Base.i1-Q6_K.gguf"),
-            approximateSizeInGigabytes: 0.8
+            approximateSizeInGigabytes: 0.8,
+            approximateMemoryInGigabytes: 1.2
         ),
         DownloadableRuntimeModel(
             filename: "Qwen3.5-2B-Base.i1-Q6_K.gguf",
             displayName: displayName(for: "Qwen3.5-2B-Base.i1-Q6_K.gguf"),
             downloadURL: hfURL("mradermacher/Qwen3.5-2B-Base-i1-GGUF", "Qwen3.5-2B-Base.i1-Q6_K.gguf"),
             approximateSizeInGigabytes: 1.6,
+            approximateMemoryInGigabytes: 2.1,
             role: "Smaller and faster to the first suggestion"
         ),
         DownloadableRuntimeModel(
             filename: "Qwen3.5-4B-Base.i1-Q5_K_M.gguf",
             displayName: displayName(for: "Qwen3.5-4B-Base.i1-Q5_K_M.gguf"),
             downloadURL: hfURL("mradermacher/Qwen3.5-4B-Base-i1-GGUF", "Qwen3.5-4B-Base.i1-Q5_K_M.gguf"),
-            approximateSizeInGigabytes: 3.1
+            approximateSizeInGigabytes: 3.1,
+            approximateMemoryInGigabytes: 3.8
         ),
         DownloadableRuntimeModel(
             filename: "gemma-4-E4B.i1-Q4_K_M.gguf",
             displayName: displayName(for: "gemma-4-E4B.i1-Q4_K_M.gguf"),
             downloadURL: hfURL("mradermacher/gemma-4-E4B-i1-GGUF", "gemma-4-E4B.i1-Q4_K_M.gguf"),
             approximateSizeInGigabytes: 5.0,
+            approximateMemoryInGigabytes: 6.1,
             role: "Larger, for Macs with 16 GB of memory or more"
         ),
         DownloadableRuntimeModel(
@@ -198,6 +216,7 @@ enum RuntimeModelCatalog {
             displayName: displayName(for: "granite-4.0-micro-base-Q6_K.gguf"),
             downloadURL: hfURL("ibm-granite/granite-4.0-micro-base-GGUF", "granite-4.0-micro-base-Q6_K.gguf"),
             approximateSizeInGigabytes: 2.8,
+            approximateMemoryInGigabytes: 3.8,
             role: "Default: the best suggestions so far, weaker in Chinese",
             expectedSizeBytes: 2_795_611_264,
             sha256: "2914b8b4a51bbc96b4ff6435aa8fc26f6b37863ec1b6f5c38366293aec775fa5"
@@ -207,6 +226,7 @@ enum RuntimeModelCatalog {
             displayName: displayName(for: "Qwen2.5-Coder-3B.i1-Q6_K.gguf"),
             downloadURL: hfURL("mradermacher/Qwen2.5-Coder-3B-i1-GGUF", "Qwen2.5-Coder-3B.i1-Q6_K.gguf"),
             approximateSizeInGigabytes: 2.5,
+            approximateMemoryInGigabytes: 3.2,
             role: "Faster than Granite, weaker in Chinese",
             expectedSizeBytes: 2_538_159_616,
             sha256: "2e24c77ee06b3b5e0cd4e5b7e8c92adf977dfe8edb9e15fd1469ce4af877b3d9"
@@ -216,7 +236,8 @@ enum RuntimeModelCatalog {
             displayName: displayName(for: "Qwen2.5-Coder-1.5B.i1-Q6_K.gguf"),
             downloadURL: hfURL("mradermacher/Qwen2.5-Coder-1.5B-i1-GGUF", "Qwen2.5-Coder-1.5B.i1-Q6_K.gguf"),
             approximateSizeInGigabytes: 1.3,
-            role: "Cheaper and faster than Granite, for Macs with less memory",
+            approximateMemoryInGigabytes: 1.9,
+            role: "Cheaper and faster than Granite, for Macs with 8 GB of memory",
             expectedSizeBytes: 1_272_740_512,
             sha256: "29f847cfb407ed673df2a4d0a9da100ee65a78a58081872072ee4fbcdae7ae04"
         )

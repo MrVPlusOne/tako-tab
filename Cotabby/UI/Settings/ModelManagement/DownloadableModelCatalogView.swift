@@ -159,7 +159,10 @@ private struct DownloadableModelRow: View {
             installationStatus = "Download failed"
         }
 
-        return "\(installationStatus)  •  \(model.approximateSizeLabel)"
+        // Download size, then what the model takes in memory while it suggests, which is what
+        // decides whether a Mac can run it comfortably.
+        let memory = model.memoryLabel.map { "  •  uses \($0)" } ?? ""
+        return "\(installationStatus)  •  \(model.approximateSizeLabel)\(memory)"
     }
 
     private var statusColor: Color {

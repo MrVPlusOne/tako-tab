@@ -275,7 +275,8 @@ private struct TemplateCard: View {
 
     private var modelLabel: String {
         guard let model = plan.modelToDownload else { return "Local model" }
-        return "\(model.displayName) · \(model.approximateSizeLabel) download"
+        let memory = model.memoryLabel.map { " · \($0)" } ?? ""
+        return "\(model.displayName) · \(model.approximateSizeLabel) download\(memory)"
     }
 
     @ViewBuilder

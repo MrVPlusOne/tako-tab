@@ -12,11 +12,11 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
         )
     }
 
-    /// The catalog's size label for a template's GGUF, so the expected warning copy tracks the real
-    /// model size instead of a number duplicated into the test.
-    private func sizeLabel(_ template: OnboardingTemplate) -> String {
+    /// The catalog's memory label for a template's GGUF, so the expected warning copy tracks the
+    /// measured figure instead of a number duplicated into the test.
+    private func memoryLabel(_ template: OnboardingTemplate) -> String {
         let model = RuntimeModelCatalog.downloadableModels.first { $0.filename == template.openSourceModelFilename }
-        return model?.approximateSizeLabel ?? "local"
+        return model?.memoryLabel ?? ""
     }
 
     private func openSourceAvailability(_ template: OnboardingTemplate, gigabytes: Double) -> OnboardingTemplateAvailability {
@@ -59,13 +59,14 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
 
     // MARK: - availability gating
 
-    /// Granite uses about 5 GB in the app, so below 16 GB its tiers warn.
-    func testEverydayAndCustomWarnOnlyBelowSixteenGigabytes() {
+    /// Granite uses about 3.8 GB, more than 40% of an 8 GB Mac, so its tiers warn there.
+    func testEverydayAndCustomWarnWhereTheirModelTakesTooMuchMemory() {
+        XCTAssertEqual(memoryLabel(.everyday), "about 3.8 GB of memory")
         for template in [OnboardingTemplate.everyday, .custom] {
             for gigabytes in [6.0, 8.0] {
                 XCTAssertEqual(
                     openSourceAvailability(template, gigabytes: gigabytes).warning,
-                    "Uses a \(sizeLabel(template)) model, which may run slowly on this Mac.",
+                    "Uses \(memoryLabel(template)), which may slow this Mac down.",
                     "\(template) at \(gigabytes) GB"
                 )
             }
@@ -73,12 +74,14 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
         }
     }
 
-    func testQuickIsNeverWarned() {
-        let availability = openSourceAvailability(.quick, gigabytes: 4)
+    /// Quick's model uses about 1.9 GB: fine on an 8 GB Mac, flagged only on a 4 GB one.
+    func testQuickWarnsOnlyOnTheSmallestMacs() {
+        let availability = openSourceAvailability(.quick, gigabytes: 8)
 
         XCTAssertNil(availability.warning)
-        // On a low-memory Mac Quick is also the recommended tier.
+        // On an 8 GB Mac Quick is also the recommended tier.
         XCTAssertTrue(availability.isRecommended)
+        XCTAssertEqual(openSourceAvailability(.quick, gigabytes: 4).warning, "Uses \(memoryLabel(.quick)), which may slow this Mac down.")
     }
 
     // MARK: - recommendation
@@ -90,7 +93,6 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
     }
 
     func testRecommendsEverydayFromSixteenGigabytes() {
-        // 16 GB is inclusive: the Quick fallback applies strictly below it.
         for gigabytes in [16.0, 36.0] {
             let recommended = OnboardingTemplateRecommender.recommendedTemplate(hardware: hardware(gigabytes: gigabytes))
             XCTAssertEqual(recommended, .everyday, "\(gigabytes) GB")

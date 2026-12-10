@@ -113,6 +113,7 @@ final class LlamaRuntimeModelsTests: XCTestCase {
         XCTAssertNil(model.expectedSizeBytes)
         XCTAssertNil(model.sha256)
         XCTAssertEqual(model.approximateSizeLabel, "~1.4 GB")
+        XCTAssertNil(model.memoryLabel, "a model found on Hugging Face has no measured memory")
     }
 
     func test_downloadableModelCatalog_entriesAreUniqueHuggingFaceGGUFDownloads() {
@@ -125,6 +126,8 @@ final class LlamaRuntimeModelsTests: XCTestCase {
             XCTAssertEqual(model.downloadURL.host, "huggingface.co")
             XCTAssertTrue(model.downloadURL.absoluteString.hasSuffix("?download=true"))
             XCTAssertEqual(model.displayName, RuntimeModelCatalog.displayName(for: model.filename))
+            // Every catalog model shows its measured memory, which is more than its file.
+            XCTAssertGreaterThan(model.approximateMemoryInGigabytes ?? 0, model.approximateSizeInGigabytes, model.filename)
         }
     }
 

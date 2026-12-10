@@ -67,7 +67,7 @@ Everything runs locally by default: no account, no analytics, no telemetry, and 
 
 | Engine | Runs on | Notes |
 | --- | --- | --- |
-| **Open Source** *(default)* | Your Mac (in-process `llama.cpp`) | Works on macOS 14+. **Granite 4 Micro** *(default, ~2.8 GB)*, trained for fill-in-the-middle, so it also reads the text after the cursor; **Qwen2.5 Coder 1.5B** (~1.3 GB), also trained for fill-in-the-middle, cheaper and faster for Macs with less memory. Also includes **Qwen3.5 2B** (~1.6 GB), **Gemma 4 E4B** (~5.0 GB), **Qwen2.5 Coder 3B** (~2.5 GB), **Qwen3.5 4B** (~3.1 GB), **Qwen3.5 0.8B** (~0.8 GB), or any local `.gguf`. |
+| **Open Source** *(default)* | Your Mac (in-process `llama.cpp`) | Works on macOS 14+. **Granite 4 Micro** *(default, ~2.8 GB download, about 3.8 GB of memory in use)*, trained for fill-in-the-middle, so it also reads the text after the cursor; **Qwen2.5 Coder 1.5B** (~1.3 GB, about 1.9 GB in use), also trained for fill-in-the-middle, cheaper and faster for Macs with 8 GB of memory. Also includes **Qwen3.5 2B** (~1.6 GB), **Gemma 4 E4B** (~5.0 GB), **Qwen2.5 Coder 3B** (~2.5 GB), **Qwen3.5 4B** (~3.1 GB), **Qwen3.5 0.8B** (~0.8 GB), or any local `.gguf`. |
 | **OpenAI-compatible** *(optional)* | Your configured endpoint | Connects to Ollama, a LAN host, or an HTTPS service you choose. Credentials are stored in Keychain. |
 
 - **Password and secure fields** are always blocked from reading, generation, and insertion.
@@ -81,15 +81,17 @@ Everything runs locally by default: no account, no analytics, no telemetry, and 
 
 The Open Source engine runs local GGUF *base* models via [llama.cpp](https://github.com/ggerganov/llama.cpp) and [CotabbyInference](https://github.com/FuJacob/cotabbyinference) as pure text continuers conditioned on your screen context and writing style.
 
-| Model | File | Size | Notes | Source |
-| --- | --- | --- | --- | --- |
-| **Granite 4 Micro** *(default)* | `granite-4.0-micro-base-Q6_K.gguf` | ~2.8 GB | The best suggestions so far, weaker in Chinese; trained for fill-in-the-middle | [Hugging Face](https://huggingface.co/ibm-granite/granite-4.0-micro-base-GGUF) |
-| Qwen3.5 2B | `Qwen3.5-2B-Base.i1-Q6_K.gguf` | ~1.6 GB | Quick download, runs well on any Apple silicon Mac | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF) |
-| Qwen2.5 Coder 1.5B | `Qwen2.5-Coder-1.5B.i1-Q6_K.gguf` | ~1.3 GB | Cheaper and faster than Granite, for Macs with less memory; trained for fill-in-the-middle | [Hugging Face](https://huggingface.co/mradermacher/Qwen2.5-Coder-1.5B-i1-GGUF) |
-| Gemma 4 E4B | `gemma-4-E4B.i1-Q4_K_M.gguf` | ~5.0 GB | Larger, for Macs with 16 GB of memory or more | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E4B-i1-GGUF) |
-| Qwen3.5 4B | `Qwen3.5-4B-Base.i1-Q5_K_M.gguf` | ~3.1 GB | Mid-size alternative | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-4B-Base-i1-GGUF) |
-| Qwen3.5 0.8B | `Qwen3.5-0.8B-Base.i1-Q6_K.gguf` | ~0.8 GB | Older or low-memory Macs | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-0.8B-Base-i1-GGUF) |
-| Qwen2.5 Coder 3B | `Qwen2.5-Coder-3B.i1-Q6_K.gguf` | ~2.5 GB | Faster than Granite, weaker in Chinese; trained for fill-in-the-middle | [Hugging Face](https://huggingface.co/mradermacher/Qwen2.5-Coder-3B-i1-GGUF) |
+| Model | File | Download | Memory in use | Notes | Source |
+| --- | --- | --- | --- | --- | --- |
+| **Granite 4 Micro** *(default)* | `granite-4.0-micro-base-Q6_K.gguf` | ~2.8 GB | ~3.8 GB | The best suggestions so far, weaker in Chinese; trained for fill-in-the-middle | [Hugging Face](https://huggingface.co/ibm-granite/granite-4.0-micro-base-GGUF) |
+| Qwen3.5 2B | `Qwen3.5-2B-Base.i1-Q6_K.gguf` | ~1.6 GB | ~2.1 GB | Quick download, runs well on any Apple silicon Mac | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF) |
+| Qwen2.5 Coder 1.5B | `Qwen2.5-Coder-1.5B.i1-Q6_K.gguf` | ~1.3 GB | ~1.9 GB | Cheaper and faster than Granite, for Macs with less memory; trained for fill-in-the-middle | [Hugging Face](https://huggingface.co/mradermacher/Qwen2.5-Coder-1.5B-i1-GGUF) |
+| Gemma 4 E4B | `gemma-4-E4B.i1-Q4_K_M.gguf` | ~5.0 GB | ~6.1 GB | Larger, for Macs with 16 GB of memory or more | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E4B-i1-GGUF) |
+| Qwen3.5 4B | `Qwen3.5-4B-Base.i1-Q5_K_M.gguf` | ~3.1 GB | ~3.8 GB | Mid-size alternative | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-4B-Base-i1-GGUF) |
+| Qwen3.5 0.8B | `Qwen3.5-0.8B-Base.i1-Q6_K.gguf` | ~0.8 GB | ~1.2 GB | Older or low-memory Macs | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-0.8B-Base-i1-GGUF) |
+| Qwen2.5 Coder 3B | `Qwen2.5-Coder-3B.i1-Q6_K.gguf` | ~2.5 GB | ~3.2 GB | Faster than Granite, weaker in Chinese; trained for fill-in-the-middle | [Hugging Face](https://huggingface.co/mradermacher/Qwen2.5-Coder-3B-i1-GGUF) |
+
+Memory in use is what Tako Tab takes with the model loaded, measured on an Apple silicon Mac. Activity Monitor shows less, because llama.cpp maps the model file instead of copying it into the app, and the mapped file isn't counted in the app's figure.
 
 Models trained for fill-in-the-middle get a prompt with a gap at the cursor, so the text after the cursor is part of it (Settings -> Engine & Model, on by default for each such model). The others always use the normal prompt.
 
@@ -112,7 +114,7 @@ Every shortcut is rebindable in Settings -> Shortcuts.
 
 1. Open `Tako-Tab.dmg` and drag **Tako Tab** into **Applications**.
 2. Because Tako Tab isn't notarized by Apple (which requires a paid developer account), macOS blocks the first open: click **Done**, then open **System Settings -> Privacy & Security -> Open Anyway**.
-3. Follow the onboarding prompts to grant **Accessibility** (required) and **Screen Recording** (recommended for screen-aware context), then pick a model: **Granite 4 Micro** (Everyday, the default) is a 2.8 GB download for Macs with 16 GB of memory or more, and **Qwen2.5 Coder 1.5B** (Quick) a 1.3 GB one, cheaper and faster, recommended on Macs with less memory. The menu bar icon shows a down arrow until the model has downloaded.
+3. Follow the onboarding prompts to grant **Accessibility** (required) and **Screen Recording** (recommended for screen-aware context), then pick a model: **Granite 4 Micro** (Everyday, the default) is a 2.8 GB download and uses about 3.8 GB of memory, and **Qwen2.5 Coder 1.5B** (Quick) is a 1.3 GB download using about 1.9 GB, cheaper and faster, and recommended on Macs with 8 GB of memory. The menu bar icon shows a down arrow until the model has downloaded.
 
 The [latest release notes](https://github.com/MrVPlusOne/tako-tab/releases/latest) walk through first launch and permissions in detail.
 
