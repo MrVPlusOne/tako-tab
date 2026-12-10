@@ -2,7 +2,7 @@ import XCTest
 @testable import Cotabby
 
 /// Tests for the pure rules that turn an onboarding template into a concrete plan and decide which
-/// templates to recommend, warn about, or disable on a given Mac. Every tier installs its own
+/// template to recommend and which to warn about on a given Mac. Every tier installs its own
 /// local GGUF. Each case pins one product decision so a future tweak has to update an obvious
 /// assertion.
 final class OnboardingTemplateRecommenderTests: XCTestCase {
@@ -35,18 +35,14 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
         XCTAssertEqual(everyday.suggestionTokenLimit, 8)
         XCTAssertFalse(everyday.enablesFastMode)
         XCTAssertFalse(everyday.enablesMultiLine)
-
-        let powerful = OnboardingTemplateRecommender.resolvePlan(for: .powerful)
-        XCTAssertEqual(powerful.suggestionTokenLimit, 26)
-        XCTAssertFalse(powerful.enablesMultiLine)
     }
 
     func testOpenSourceTiersMapToTheirLocalModels() {
         let expected: [OnboardingTemplate: String] = [
-            // Granite 4 Micro is the getting-started default (Dec 9); Gemma 4 E4B is Powerful's.
-            .quick: "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
+            // Granite 4 Micro is the getting-started default and Qwen2.5-Coder 1.5B the cheaper one
+            // (Dec 9); both are trained for fill-in-the-middle.
+            .quick: "Qwen2.5-Coder-1.5B.i1-Q6_K.gguf",
             .everyday: "granite-4.0-micro-base-Q6_K.gguf",
-            .powerful: "gemma-4-E4B.i1-Q4_K_M.gguf",
             .custom: "granite-4.0-micro-base-Q6_K.gguf"
         ]
         for (template, filename) in expected {
@@ -63,64 +59,23 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
 
     // MARK: - availability gating
 
-    func testPowerfulDisabledOnLowMemoryMacOpenSource() {
-        // Sub-8 GB Macs (effectively pre-Apple-Silicon) cannot comfortably hold the model, so Powerful
-        // is excluded there.
-        let availability = openSourceAvailability(.powerful, gigabytes: 6)
-
-        XCTAssertTrue(availability.isDisabled)
-        XCTAssertEqual(
-            availability.warning,
-            "Needs more memory than this Mac has (uses a \(sizeLabel(.powerful)) model)."
-        )
-        XCTAssertNil(availability.fitNote)
-    }
-
-    func testPowerfulWarnsBelowSixteenGigabytes() {
-        // 8 GB is the disable floor: allowed, not excluded, but flagged below 16 GB.
-        let availability = openSourceAvailability(.powerful, gigabytes: 8)
-
-        XCTAssertFalse(availability.isDisabled)
-        XCTAssertEqual(
-            availability.warning,
-            "Uses a \(sizeLabel(.powerful)) model; may run slowly with less than 16 GB of memory."
-        )
-        XCTAssertNil(availability.fitNote)
-    }
-
-    func testPowerfulSuggestedFromSixteenGigabytes() {
-        // A Mac with 16 GB or more is "powerful": the card says Gemma suits it, without taking the
-        // Recommended badge from the default.
-        for gigabytes in [16.0, 36.0] {
-            let availability = openSourceAvailability(.powerful, gigabytes: gigabytes)
-            XCTAssertFalse(availability.isDisabled, "\(gigabytes) GB")
-            XCTAssertNil(availability.warning, "\(gigabytes) GB")
-            XCTAssertFalse(availability.isRecommended, "\(gigabytes) GB")
-            XCTAssertEqual(
-                availability.fitNote,
-                "Good fit for this Mac: a larger model, for Macs with 16 GB of memory or more.",
-                "\(gigabytes) GB"
-            )
-        }
-    }
-
-    func testEverydayAndCustomWarnOnlyBelowEightGigabytes() {
+    /// Granite uses about 5 GB in the app, so below 16 GB its tiers warn.
+    func testEverydayAndCustomWarnOnlyBelowSixteenGigabytes() {
         for template in [OnboardingTemplate.everyday, .custom] {
-            let low = openSourceAvailability(template, gigabytes: 6)
-            XCTAssertFalse(low.isDisabled, "\(template)")
-            XCTAssertEqual(
-                low.warning,
-                "Uses a \(sizeLabel(template)) model, which may run slowly on this Mac.",
-                "\(template)"
-            )
-            XCTAssertNil(openSourceAvailability(template, gigabytes: 8).warning, "\(template) at 8 GB")
+            for gigabytes in [6.0, 8.0] {
+                XCTAssertEqual(
+                    openSourceAvailability(template, gigabytes: gigabytes).warning,
+                    "Uses a \(sizeLabel(template)) model, which may run slowly on this Mac.",
+                    "\(template) at \(gigabytes) GB"
+                )
+            }
+            XCTAssertNil(openSourceAvailability(template, gigabytes: 16).warning, "\(template) at 16 GB")
         }
     }
 
-    func testQuickIsNeverDisabledOrWarned() {
+    func testQuickIsNeverWarned() {
         let availability = openSourceAvailability(.quick, gigabytes: 4)
 
-        XCTAssertFalse(availability.isDisabled)
         XCTAssertNil(availability.warning)
         // On a low-memory Mac Quick is also the recommended tier.
         XCTAssertTrue(availability.isRecommended)
@@ -129,15 +84,14 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
     // MARK: - recommendation
 
     func testRecommendsQuickOnLowMemory() {
-        let recommended = OnboardingTemplateRecommender.recommendedTemplate(hardware: hardware(gigabytes: 6))
-
-        XCTAssertEqual(recommended, .quick)
+        for gigabytes in [6.0, 8.0] {
+            XCTAssertEqual(OnboardingTemplateRecommender.recommendedTemplate(hardware: hardware(gigabytes: gigabytes)), .quick)
+        }
     }
 
-    func testRecommendsEverydayFromEightGigabytes() {
-        // 8 GB is inclusive: the Quick fallback applies strictly below it. Everyday stays the
-        // recommendation on large Macs too; Powerful only gets a fit note there.
-        for gigabytes in [8.0, 16.0, 36.0] {
+    func testRecommendsEverydayFromSixteenGigabytes() {
+        // 16 GB is inclusive: the Quick fallback applies strictly below it.
+        for gigabytes in [16.0, 36.0] {
             let recommended = OnboardingTemplateRecommender.recommendedTemplate(hardware: hardware(gigabytes: gigabytes))
             XCTAssertEqual(recommended, .everyday, "\(gigabytes) GB")
         }

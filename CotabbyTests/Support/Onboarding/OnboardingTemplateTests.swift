@@ -6,7 +6,7 @@ import XCTest
 final class OnboardingTemplateTests: XCTestCase {
     func test_curatedTiers_excludeCustomAndKeepDisplayOrder() {
         // Custom is applied by the "Set up later" button, never shown as a card.
-        XCTAssertEqual(OnboardingTemplate.curatedTiers, [.quick, .everyday, .powerful])
+        XCTAssertEqual(OnboardingTemplate.curatedTiers, [.quick, .everyday])
         XCTAssertFalse(OnboardingTemplate.curatedTiers.contains(.custom))
     }
 

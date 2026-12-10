@@ -200,7 +200,8 @@ Runtime generation is split by responsibility:
   failure set it got the next word right 10% of the time against 32% for Qwen3.5 2B.
 - `FillInTheMiddlePrompt`: the fill-in-the-middle prompt, only for models trained for it
   (`RuntimeModelCatalog.isFillInTheMiddleTrained`: Granite 4 Micro, the default since Dec 9, 2026,
-  and Qwen2.5 Coder 3B), on by default and switchable per model in Settings > Engine & Model.
+  and Qwen2.5 Coder 3B and 1.5B, the 1.5B being onboarding's cheaper Quick choice), on by default
+  and switchable per model in Settings > Engine & Model.
   Qwen3.5 has the infill tokens without the training, and the prompt makes it worse, so it always
   gets the base prompt. The prompt string marks the model's infill tokens and the caret with Unicode
   noncharacters; `LlamaRuntimeCore` turns them into the loaded model's own token IDs

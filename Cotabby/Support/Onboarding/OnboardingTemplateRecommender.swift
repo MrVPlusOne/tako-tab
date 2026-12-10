@@ -7,16 +7,11 @@ import Foundation
 /// be unit-tested without a host. Every tier is a local model (Apple Intelligence was removed on
 /// Dec 5, 2026), so the memory rules always apply.
 enum OnboardingTemplateRecommender {
-    /// Below this much memory, Powerful's model leaves too little headroom and the tier is disabled
-    /// rather than offered as a trap: only sub-8 GB Macs (effectively pre-Apple-Silicon) are
-    /// excluded. Sizes for the copy are read from the catalog, not hardcoded here.
-    static let powerfulDisableBelowGigabytes = 8.0
-    /// From here up a Mac counts as powerful enough for Powerful's model, and the card says so; below
-    /// it Powerful is allowed but flagged as potentially slow under memory pressure from other apps.
-    static let powerfulSuggestedFromGigabytes = 16.0
     /// Below this, the default (Everyday) model is flagged as potentially slow and Quick becomes the
-    /// recommended tier.
-    static let everydayWarnBelowGigabytes = 8.0
+    /// recommended tier. Granite 4 Micro uses about 5 GB in the app, as much as the dropped Powerful
+    /// tier's model, which was flagged below 16 GB too; Quick's model uses about 2 GB. Sizes for the
+    /// copy are read from the catalog, not hardcoded here.
+    static let everydayWarnBelowGigabytes = 16.0
 
     /// Resolves a template's local model and behavior flags.
     static func resolvePlan(for template: OnboardingTemplate) -> ResolvedTemplatePlan {
@@ -80,41 +75,15 @@ enum OnboardingTemplateRecommender {
         for template: OnboardingTemplate,
         hardware: HardwareCapability
     ) -> OnboardingTemplateAvailability {
-        let gigabytes = hardware.physicalMemoryGigabytes
-
-        var isDisabled = false
-        var warning: String?
-        var fitNote: String?
-
-        switch template {
-        case .quick:
-            break
-        case .everyday, .custom:
-            if gigabytes < everydayWarnBelowGigabytes {
-                warning = "Uses a \(modelSizeLabel(for: template)) model, which may run slowly on this Mac."
-            }
-        case .powerful:
-            if gigabytes < powerfulDisableBelowGigabytes {
-                isDisabled = true
-                warning = "Needs more memory than this Mac has (uses a \(modelSizeLabel(for: template)) model)."
-            } else if gigabytes < powerfulSuggestedFromGigabytes {
-                warning = "Uses a \(modelSizeLabel(for: template)) model; may run slowly with less than 16 GB of memory."
-            } else {
-                fitNote = "Good fit for this Mac: a larger model, for Macs with 16 GB of memory or more."
-            }
-        }
-
+        let isSlow = template != .quick && hardware.physicalMemoryGigabytes < everydayWarnBelowGigabytes
         return OnboardingTemplateAvailability(
             isRecommended: template == recommendedTemplate(hardware: hardware),
-            isDisabled: isDisabled,
-            warning: warning,
-            fitNote: fitNote
+            warning: isSlow ? "Uses a \(modelSizeLabel(for: template)) model, which may run slowly on this Mac." : nil
         )
     }
 
-    /// The single tier to highlight as the safe default: low-memory Macs get Quick and everyone else
-    /// Everyday, the quick-to-download default. Powerful is never the default: Macs that suit it get
-    /// a fit note on its card instead.
+    /// The single tier to highlight as the safe default: Macs with less memory than Everyday's model
+    /// wants get Quick, and everyone else Everyday.
     static func recommendedTemplate(hardware: HardwareCapability) -> OnboardingTemplate {
         if hardware.physicalMemoryGigabytes < everydayWarnBelowGigabytes {
             return .quick

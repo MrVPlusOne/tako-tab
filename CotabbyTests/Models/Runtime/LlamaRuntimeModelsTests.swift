@@ -45,6 +45,7 @@ final class LlamaRuntimeModelsTests: XCTestCase {
             ("Qwen3.5-9B-Base.i1-Q4_K_M.gguf", "Qwen3.5 9B"),
             ("granite-4.0-micro-base-Q6_K.gguf", "Granite 4 Micro"),
             ("Qwen2.5-Coder-3B.i1-Q6_K.gguf", "Qwen2.5 Coder 3B"),
+            ("Qwen2.5-Coder-1.5B.i1-Q6_K.gguf", "Qwen2.5 Coder 1.5B"),
             // Retired models fall back to their raw filename like any unknown local GGUF.
             ("gemma-4-E2B.i1-Q6_K.gguf", "gemma-4-E2B.i1-Q6_K.gguf"),
             ("Qwen3.5-2B-Base.i1-Q4_K_M.gguf", "Qwen3.5-2B-Base.i1-Q4_K_M.gguf"),
@@ -75,7 +76,9 @@ final class LlamaRuntimeModelsTests: XCTestCase {
     /// without the training, and an unknown file counts as untrained.
     func test_onlyModelsTrainedForFillInTheMiddleAreLabelledSo() {
         let trained = RuntimeModelCatalog.downloadableModels.filter(\.isFillInTheMiddleTrained).map(\.filename)
-        XCTAssertEqual(Set(trained), ["granite-4.0-micro-base-Q6_K.gguf", "Qwen2.5-Coder-3B.i1-Q6_K.gguf"])
+        XCTAssertEqual(Set(trained), [
+            "granite-4.0-micro-base-Q6_K.gguf", "Qwen2.5-Coder-3B.i1-Q6_K.gguf", "Qwen2.5-Coder-1.5B.i1-Q6_K.gguf"
+        ])
         XCTAssertFalse(RuntimeModelCatalog.isFillInTheMiddleTrained("Qwen3.5-9B-Base.i1-Q4_K_M.gguf"))
         XCTAssertFalse(RuntimeModelCatalog.isFillInTheMiddleTrained("custom-local-model.gguf"))
     }
@@ -115,7 +118,7 @@ final class LlamaRuntimeModelsTests: XCTestCase {
     func test_downloadableModelCatalog_entriesAreUniqueHuggingFaceGGUFDownloads() {
         let models = RuntimeModelCatalog.downloadableModels
 
-        XCTAssertEqual(models.count, 6)
+        XCTAssertEqual(models.count, 7)
         XCTAssertEqual(Set(models.map(\.id)).count, models.count)
         for model in models {
             XCTAssertTrue(model.filename.hasSuffix(".gguf"), "\(model.filename) should be a GGUF")

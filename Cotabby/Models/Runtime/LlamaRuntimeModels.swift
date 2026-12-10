@@ -111,6 +111,8 @@ enum RuntimeModelCatalog {
             return "Granite 4 Micro"
         case "Qwen2.5-Coder-3B.i1-Q6_K.gguf":
             return "Qwen2.5 Coder 3B"
+        case "Qwen2.5-Coder-1.5B.i1-Q6_K.gguf":
+            return "Qwen2.5 Coder 1.5B"
         default:
             return filename
         }
@@ -125,7 +127,8 @@ enum RuntimeModelCatalog {
     /// Unknown files count as untrained.
     static let fillInTheMiddleTrainedModels: Set<String> = [
         "granite-4.0-micro-base-Q6_K.gguf",
-        "Qwen2.5-Coder-3B.i1-Q6_K.gguf"
+        "Qwen2.5-Coder-3B.i1-Q6_K.gguf",
+        "Qwen2.5-Coder-1.5B.i1-Q6_K.gguf"
     ]
 
     static func isFillInTheMiddleTrained(_ filename: String) -> Bool {
@@ -156,6 +159,13 @@ enum RuntimeModelCatalog {
     /// they saved slightly more keystrokes than Qwen3.5 2B in English and fewer in Chinese, and
     /// took longer to the first suggestion in a field (about 760 and 560 ms against 350 at the
     /// median), with 1.5 to 2 GB more memory in use.
+    ///
+    /// Qwen2.5-Coder 1.5B base is the cheaper choice (onboarding's Quick, Dec 9): with the
+    /// fill-in-the-middle prompt it saved 29.3% of keystrokes on replayed real English typing,
+    /// against 28.3% for Qwen3.5 0.8B and 31.9% for Granite 4 Micro, with its first suggestion in a
+    /// field after 260 ms at the median (Granite 690) and about 2.8 GB of memory in the eval
+    /// process (Granite 6.0). Qwen2.5-Coder 0.5B saved 26.5%. Granite's own 1B and 350M base models
+    /// produce garbage on the Metal backend of the pinned llama.cpp, so they are not offered.
     static let downloadableModels: [DownloadableRuntimeModel] = [
         DownloadableRuntimeModel(
             filename: "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
@@ -200,6 +210,15 @@ enum RuntimeModelCatalog {
             role: "Faster than Granite, weaker in Chinese",
             expectedSizeBytes: 2_538_159_616,
             sha256: "2e24c77ee06b3b5e0cd4e5b7e8c92adf977dfe8edb9e15fd1469ce4af877b3d9"
+        ),
+        DownloadableRuntimeModel(
+            filename: "Qwen2.5-Coder-1.5B.i1-Q6_K.gguf",
+            displayName: displayName(for: "Qwen2.5-Coder-1.5B.i1-Q6_K.gguf"),
+            downloadURL: hfURL("mradermacher/Qwen2.5-Coder-1.5B-i1-GGUF", "Qwen2.5-Coder-1.5B.i1-Q6_K.gguf"),
+            approximateSizeInGigabytes: 1.3,
+            role: "Cheaper and faster than Granite, for Macs with less memory",
+            expectedSizeBytes: 1_272_740_512,
+            sha256: "29f847cfb407ed673df2a4d0a9da100ee65a78a58081872072ee4fbcdae7ae04"
         )
     ]
 }
@@ -222,7 +241,8 @@ struct LlamaRuntimeConfiguration: Equatable, Sendable {
             "gemma-4-E4B.i1-Q4_K_M.gguf",
             "Qwen3.5-4B-Base.i1-Q5_K_M.gguf",
             "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
-            "Qwen2.5-Coder-3B.i1-Q6_K.gguf"
+            "Qwen2.5-Coder-3B.i1-Q6_K.gguf",
+            "Qwen2.5-Coder-1.5B.i1-Q6_K.gguf"
         ],
         contextWindowTokens: 4096,
         batchSize: 512,

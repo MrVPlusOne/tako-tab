@@ -1,10 +1,9 @@
 import SwiftUI
 
 /// File overview:
-/// The onboarding step where the user picks one of three starting points (Quick / Everyday /
-/// Powerful). Selecting a card applies its settings and, for local-model templates, kicks off the
-/// model download in the background so it can finish while the user completes the rest of
-/// onboarding.
+/// The onboarding step where the user picks one of two starting points (Quick / Everyday).
+/// Selecting a card applies its settings and, for local-model templates, kicks off the model
+/// download in the background so it can finish while the user completes the rest of onboarding.
 ///
 /// This view is intentionally render-only: it reports the chosen template upward via `onSelect` and
 /// the parent (`WelcomeView`) owns applying settings and starting downloads. Per-card
@@ -58,15 +57,13 @@ struct WelcomeTemplateStepView: View {
 
 extension OnboardingTemplate {
     /// Per-tier tile tint, defined in the UI layer so the model type stays free of SwiftUI.
-    /// Green / brand blue / purple gives the three cards distinct, scannable identities.
+    /// Green / brand blue gives the cards distinct, scannable identities.
     var onboardingTint: Color {
         switch self {
         case .quick:
             .green
         case .everyday:
             CotabbyBrand.accent
-        case .powerful:
-            .purple
         case .custom:
             .gray
         }
@@ -89,7 +86,7 @@ private struct TemplateCard: View {
     @State private var isFeatureListExpanded = false
 
     private var isActive: Bool {
-        isSelected && !availability.isDisabled
+        isSelected
     }
 
     var body: some View {
@@ -108,7 +105,7 @@ private struct TemplateCard: View {
                     )
 
                 // A faint brand wash over the material marks the chosen card even at a glance from
-                // across the room; the stroke alone is too subtle once three cards are stacked.
+                // across the room; the stroke alone is too subtle once the cards are stacked.
                 if isActive {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(CotabbyBrand.accent.opacity(0.06))
@@ -122,7 +119,6 @@ private struct TemplateCard: View {
                     lineWidth: isActive ? 1.5 : 0.5
                 )
         )
-        .opacity(availability.isDisabled ? 0.55 : 1.0)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isActive)
     }
 
@@ -134,7 +130,7 @@ private struct TemplateCard: View {
                 HStack(spacing: 14) {
                     OnboardingIconTile(
                         systemImage: template.systemImageName,
-                        tint: availability.isDisabled ? .gray : template.onboardingTint,
+                        tint: template.onboardingTint,
                         size: 38
                     )
 
@@ -142,7 +138,7 @@ private struct TemplateCard: View {
                         HStack(spacing: 8) {
                             Text(template.title)
                                 .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                .foregroundStyle(availability.isDisabled ? .tertiary : .primary)
+                                .foregroundStyle(.primary)
 
                             if availability.isRecommended {
                                 RecommendedBadge()
@@ -179,18 +175,10 @@ private struct TemplateCard: View {
                         .foregroundStyle(.tertiary)
                 }
 
-                if let fitNote = availability.fitNote {
-                    Label(fitNote, systemImage: "checkmark.seal.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.green)
-                        .labelStyle(.titleAndIcon)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
                 if let warning = availability.warning {
                     Label(warning, systemImage: "exclamationmark.triangle.fill")
                         .font(.system(size: 11))
-                        .foregroundStyle(availability.isDisabled ? Color.secondary : Color.orange)
+                        .foregroundStyle(Color.orange)
                         .labelStyle(.titleAndIcon)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -204,7 +192,6 @@ private struct TemplateCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(availability.isDisabled)
     }
 
     /// Collapsible "what's included" section. Rendering it outside the selection button keeps the
