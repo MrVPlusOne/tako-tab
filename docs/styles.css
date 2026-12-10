@@ -453,3 +453,6 @@ h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--h
 .after-terminal + .terminal { margin-top: 18px; }
 #install .after-terminal { margin: 28px auto 0; }
 @media (max-width: 760px) { .install-steps { grid-template-columns: 1fr; } }
+
+/* The fill-in-the-middle demo: one window, the reply box holding text after the caret. */
+.middle-demo { margin: 0 auto; max-width: 760px; }

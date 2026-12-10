@@ -5,10 +5,14 @@ holds its synthetic screens and the sentences typed into them, and scripts/phras
 them in character mode through Tako Tab's own request, prompt and display code with a local model:
 
     python3 scripts/phrase_eval.py run --corpus scripts/landing-page-scenarios.json \
-        --mode character --context paired --workers 1 --token-limit 8 --model <gguf> --output <short-run>
+        --mode character --context paired --workers 1 --token-limit 8 --model <gguf> \
+        --prompt-variant fill-in-the-middle --output <short-run>
     python3 scripts/phrase_eval.py run --corpus scripts/landing-page-scenarios.json \
         --mode character --context screen --workers 1 --token-limit 24 --model <gguf> \
-        --output <long-run> --skip-build
+        --prompt-variant fill-in-the-middle --output <long-run> --skip-build
+
+The fill-in-the-middle prompt is what the app gives the default model, Granite 4 Micro, which is
+trained for it; drop that option for a model that is not.
 
 The first run is what the ghost shows at the default length after each typed prefix, with and
 without screen text; the second, a longer decode of the same requests, supplies the words a refill
@@ -24,7 +28,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 def landing_examples(short_report: pathlib.Path, long_report: pathlib.Path | None, model: str, commit: str) -> dict:
     """Example data keyed by scenario ID.
 
-    Each scenario has its reference text (`text`), the field's existing text (`prefix`), and per
+    Each scenario has its reference text (`text`), the field's existing text before and after the
+    caret (`prefix`, `suffix`; a suffix makes the replay a fill-in-the-middle one), and per
     condition (`screen`, `none`) a map from the number of reference characters typed to
     `[shown suggestion, milliseconds]`. `long` maps the same offsets to the longer screen-condition
     decode. Offsets exist only where the replay had a checkpoint: inside or at the start of every
@@ -38,6 +43,7 @@ def landing_examples(short_report: pathlib.Path, long_report: pathlib.Path | Non
         entry = scenarios.setdefault(phrase["id"], {
             "text": phrase["text"],
             "prefix": scene["documentPrefix"],
+            "suffix": scene.get("documentSuffix", ""),
             "app": scene["applicationName"],
             "screen": {},
             "none": {},
@@ -76,9 +82,9 @@ def _offset(prefix: str, document_prefix: str, text: str) -> int:
 if __name__ == "__main__":
     runs = pathlib.Path.home() / "tmp/tako-tab-landing/runs"
     examples = landing_examples(
-        short_report=runs / "gemma-8/report.json",
-        long_report=runs / "gemma-24/report.json",
-        model="Gemma 4 E4B",
-        commit="b2dd0cee",
+        short_report=runs / "granite-8/report.json",
+        long_report=runs / "granite-24/report.json",
+        model="Granite 4 Micro",
+        commit="a015c457",
     )
     write_examples(examples, ROOT / "docs/examples.js")

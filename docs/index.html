@@ -81,7 +81,7 @@
         <p class="fineprint">macOS 14 or later · Free and open source (AGPL-3.0) · A fork of <a href="https://cotabby.app">Cotabby</a></p>
       </div>
 
-      <figure class="hero-demo" aria-label="Animated example: answering a crashed training run in Slack with Tako Tab">
+      <figure class="hero-demo live-demo" aria-label="Animated example: answering a crashed training run in Slack with Tako Tab">
         <div class="peek" aria-hidden="true"><svg><use href="#tako-head"/></svg></div>
         <div class="window slack" data-scenario="landing-slack">
           <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="title">pretraining-team</span></div>
@@ -118,7 +118,7 @@
 
     <p class="provenance" id="provenance">
       The people and messages on this page are made up. The suggestions are not: each grey word was written by
-      <span data-model-name>Gemma 4 E4B</span> running Tako Tab's own prompt and model code on a MacBook Pro, from the text in that window. The demo at the top plays them back at the speed they were measured, each streaming in after the key that asked for it. As in the app by default, while the writer keeps typing only the next word shows; the rest appears after a pause or a Tab.
+      <span data-model-name>Gemma 4 E4B</span> running Tako Tab's own prompt and model code on a MacBook Pro, from the text in that window. The demos at the top and in the middle of the page play them back at the speed they were measured, each streaming in after the key that asked for it. As in the app by default, while the writer keeps typing only the next word shows; the rest appears after a pause or a Tab.
     </p>
 
     <section class="section" id="context">
@@ -212,7 +212,7 @@
           <p class="compare-text" data-compare-without></p>
         </div>
       </div>
-      <p class="compare-note">Across the four scenarios on this page, the first suggested word was the one actually typed next <b>42%</b> of the time with the window and <b>22%</b> without it.</p>
+      <p class="compare-note">Across the four scenarios on this page, the first suggested word was the one actually typed next <b>48%</b> of the time with the window and <b>27%</b> without it.</p>
     </section>
 
     <section class="section" id="steady">
@@ -229,6 +229,29 @@
         <p>Want something else? Just write it. The old suggestion goes with your first different letter, and a new one built on your words takes its place, usually before the next key.</p>
       </div>
       <div class="steer-grid" data-steer></div>
+    </section>
+
+    <section class="section" id="middle">
+      <div class="section-head">
+        <h2>It fills in the middle</h2>
+        <p>Go back and add to what you wrote. With a model trained for fill-in-the-middle, like the default Granite 4 Micro, Tako Tab reads the text after the cursor too and writes only what fits the gap, stopping where your sentence picks up again.</p>
+      </div>
+      <figure class="middle-demo live-demo" aria-label="Animated example: adding a detail in the middle of an OpenReview reply">
+        <div class="window browser" data-scenario="landing-fim-openreview">
+          <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="url">openreview.net/forum?id=Xk29fQ</span></div>
+          <div class="or-bar">OpenReview.net</div>
+          <div class="or">
+            <div class="or-note">
+              <p class="or-title">Official Review of Submission 4127 by Reviewer 2xQf</p>
+              <p><b>Weaknesses:</b><br>1. Table 3 has no baseline without the curriculum, so the gain could come from the longer training schedule alone.<br>2. GSM8K results use only 3 seeds and report no error bars.</p>
+            </div>
+            <div class="or-note reply">
+              <p class="or-title">Official Comment by Authors</p>
+              <div class="field box" data-field></div>
+            </div>
+          </div>
+        </div>
+      </figure>
     </section>
 
     <section class="section" id="local">
@@ -263,12 +286,14 @@
     <section class="section" id="fork">
       <div class="section-head">
         <h2>What changed from Cotabby</h2>
-        <p>Tako Tab is a fork of <a href="https://github.com/FuJacob/cotabby">Cotabby</a>, which does the hard platform work: following the focused field, drawing ghost text in almost any app and inserting what you accept. The fork reworks what the model sees and how a suggestion behaves while you type.</p>
+        <p>Tako Tab is a fork of <a href="https://github.com/FuJacob/cotabby">Cotabby</a>, which does the hard platform work: following the focused field, drawing ghost text in almost any app and inserting what you accept. The fork reworks what the model sees, adds fill-in-the-middle, and changes how a suggestion behaves while you type.</p>
       </div>
       <div class="cards two">
+        <div class="card"><h3>Fills in the middle</h3><p>Type in the middle of your text and a model trained for fill-in-the-middle, like the default Granite 4 Micro, reads what comes after the cursor too and fills only the gap.</p></div>
         <div class="card"><h3>The screen is context</h3><p>Text around the field is read with on-device OCR, in English and Chinese, ordered so the lines nearest your field come last. It is read at typing pauses and never delays or retracts a suggestion.</p></div>
         <div class="card"><h3>A window you walk through</h3><p>The ghost shows a fixed number of tokens ahead, or just the next word while you type fast. Each word streams in as soon as it is decoded, and refills continue the model's own text, so they can never disagree with what you saw.</p></div>
         <div class="card"><h3>One word per Tab</h3><p><kbd>Tab</kbd> takes the next word with the punctuation and space after it, so you can keep typing straight on. Typos and broken joins are caught before they show.</p></div>
+        <div class="card"><h3>Models that fit your Mac</h3><p>Each model shows how much memory it really uses, measured with the model file it maps, and setup suggests a lighter one when the default would crowd your Mac.</p></div>
         <div class="card"><h3>Measured on real typing</h3><p>Failed suggestions from the local log become an evaluation set for comparing models, prompts and screen budgets, and an end-to-end test types real sentences against the installed app.</p></div>
       </div>
     </section>
@@ -295,7 +320,7 @@
       <div class="section-head"><h2>Questions</h2></div>
       <details><summary>Does anything I type leave my Mac?</summary><p>Not with the Open Source engine: generation runs on your Mac and there is no telemetry. If you configure an OpenAI-compatible endpoint, Tako Tab sends a bounded request to that endpoint only. The network is otherwise used for model downloads.</p></details>
       <details><summary>Does it keep screenshots?</summary><p>Only if you turn on Debug recording, which keeps the completion log, with prompts and screen captures, in Tako Tab's folder under Application Support. Normally screen text is read in memory and discarded.</p></details>
-      <details><summary>Which Macs does it run on?</summary><p>macOS 14 or later. Apple silicon is strongly recommended for the local models.</p></details>
+      <details><summary>Which Macs does it run on?</summary><p>macOS 14 or later. Apple silicon is strongly recommended for the local models. The default model, Granite 4 Micro, uses about 3.8 GB of memory; on an 8 GB Mac setup suggests Qwen2.5 Coder 1.5B, which uses about 1.9 GB.</p></details>
       <details><summary>Can I run it next to Cotabby?</summary><p>Yes. Tako Tab installs as its own app with its own settings and permissions.</p></details>
     </section>
   </main>

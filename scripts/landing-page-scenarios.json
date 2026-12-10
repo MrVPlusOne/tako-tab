@@ -58,6 +58,21 @@
         "documentPrefix": "",
         "screenText": "Messages\nPriya\nMom\nKenji Mori\nPriya\nToday 23:02\nPriya: NEURIPS DEADLINE EXTENDED\nPriya: new deadline is Friday 11:59pm AoE\nPriya: so do we rerun the ablations or sleep\nDelivered\niMessage"
       }
+    },
+    {
+      "id": "landing-fim-openreview",
+      "category": "science",
+      "text": "with the same training schedule",
+      "scenario": {
+        "kind": "browser",
+        "applicationName": "Safari",
+        "bundleIdentifier": "com.apple.Safari",
+        "windowTitle": "Curriculum Distillation for Small Language Models | OpenReview",
+        "fieldPlaceholder": "Comment",
+        "documentPrefix": "Thank you for the careful review. We added the no-curriculum baseline to Table 3 ",
+        "screenText": "openreview.net/forum?id=Xk29fQ\nOpenReview.net\nCurriculum Distillation for Small Language Models\nAnonymous Authors · Submitted to ICLR 2027 · Readers: Everyone\nOfficial Review of Submission 4127 by Reviewer 2xQf\nSummary: The paper distills a 70B teacher into a 1.3B student, ordering training examples from easy to hard.\nRating: 4: Borderline reject\nConfidence: 4: confident, but not absolutely certain\nWeaknesses:\n1. Table 3 has no baseline without the curriculum, so the gain could come from the longer training schedule alone.\n2. GSM8K results use only 3 seeds and report no error bars.\nQuestions: Does the method still help at 7B scale?\nOfficial Comment by Authors\nComment\nPreview\nDraft saved",
+        "documentSuffix": ", and reran GSM8K with 5 seeds and error bars."
+      }
     }
   ]
 }

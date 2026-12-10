@@ -26,7 +26,7 @@
 
 Tako Tab brings inline ghost-text autocomplete to almost any text field on your Mac, powered by a small local model that reads what is on your screen. Press `Tab` to accept a word at a time, or just keep typing to steer it in a new direction.
 
-It is a fork of [Cotabby](https://github.com/FuJacob/cotabby) (by [@FuJacob](https://github.com/FuJacob) and its maintainers) that reworks screen context, suggestion stability, typing feel, and local quality measurement, built for everyday writing in English and Chinese. Named after Tako, the maintainer's cat, who peeks over the Tab key in the icon.
+It is a fork of [Cotabby](https://github.com/FuJacob/cotabby) (by [@FuJacob](https://github.com/FuJacob) and its maintainers) that reworks screen context, suggestion stability, typing feel, fill-in-the-middle, and local quality measurement, built for everyday writing in English and Chinese. Named after Tako, the maintainer's cat, who peeks over the Tab key in the icon.
 
 ## See It in Action
 
@@ -51,11 +51,12 @@ Suggestions stream in word by word inside a steady window ahead of your cursor. 
 Cotabby handles the hard macOS foundation: tracking focused fields, drawing inline ghost text across apps, and running models on-device. Tako Tab builds on that foundation with a focus on everyday writing feel:
 
 - **Suggestions use what's on your screen** -- reads the text around your cursor in the background so replies pick up real details without ever stalling or clearing what you see.
+- **Fills in the middle** -- with a model trained for fill-in-the-middle (the default Granite 4 Micro), a suggestion typed in the middle of your text reads what comes after the cursor too and fills only the gap, stopping where your sentence picks up again.
 - **Words never jump under you; type to steer** -- suggestions stream in word by word, `Tab` advances cleanly without rewriting shown words, and typing something else adapts right away.
-- **Clear word and punctuation boundaries** -- a thin underline shows exactly what the next `Tab` inserts, and `Tab` never grabs trailing punctuation at the end of a word.
+- **Clear word and punctuation boundaries** -- a thin underline shows exactly what the next `Tab` inserts: a word with the punctuation and space that end it, so you can keep typing straight on.
 - **Built for English and Chinese, including input methods** -- handles IME composition smoothly (including committing English letters with `Return`), segments Chinese words properly, and reads both languages on screen.
 - **Off in code editors by default** -- stays out of VS Code, Cursor, Xcode, JetBrains IDEs, Zed, and other editors with their own completion, with a one-click per-app switch and compact stateful icon in the menu bar.
-- **See how much typing Tab saves** -- Settings -> Statistics shows keystrokes saved, per day and per app, from local counters; opt-in Debug recording also logs which suggestions you kept vs. deleted afterward. Ghost text is sized accurately in Safari and Chrome (including zoomed pages).
+- **See how much typing Tab saves** -- Settings -> Statistics shows keystrokes saved, per day, per app and per model, from local counters; opt-in Debug recording also logs which suggestions you kept vs. deleted afterward. Ghost text is sized accurately in Safari and Chrome (including zoomed pages).
 
 > Also included from Cotabby: optional OpenAI-compatible endpoints. Tako Tab drops Cotabby's inline emoji picker, `/` macros and one-key autocorrect, along with several rarely used settings, to keep Settings short.
 >

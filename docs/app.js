@@ -27,7 +27,7 @@
   const PAGE = {
     context: {
       "landing-openreview": "We added the no-curriculum ",
-      "landing-github": "Nice fix. finfo(",
+      "landing-github": "need a looser atol ",
       "landing-messages": "we still have until ",
     },
     steer: [
@@ -151,7 +151,8 @@
     return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   }
 
-  /** Field HTML: typed text, caret, then the ghost with the next Tab's piece underlined. */
+  /** Field HTML: typed text, caret, then the ghost with the next Tab's piece underlined, then any
+   *  text that was already after the caret (`options.suffix`). */
   function fieldHTML(prefix, typed, ghost, options = {}) {
     let html = escapeHTML(prefix + typed) + '<span class="caret"></span>';
     if (ghost) {
@@ -165,7 +166,7 @@
         '<span class="next">' + marked(unit.slice(lead.length)) + "</span>" + marked(rest.slice(0, added)) +
         (added < rest.length ? '<span class="' + (options.addedClass || "added") + '">' + marked(rest.slice(added)) + "</span>" : "") + "</span>";
     }
-    return html;
+    return html + escapeHTML(options.suffix || "");
   }
 
   /** Words of `text` that also appear in the window's own text, for highlighting both. */
@@ -219,8 +220,10 @@
   // ---------------------------------------------------------------------------------------------
   // Hero: one reply written live
 
-  function setupHero() {
-    const figure = document.querySelector(".hero-demo");
+  /** Plays one scenario in real time in `figure`'s field: the hero, and the fill-in-the-middle demo,
+   *  whose field already holds text after the caret. */
+  function setupLive(figure) {
+    if (!figure) return;
     const id = figure.querySelector("[data-scenario]").dataset.scenario;
     const field = figure.querySelector("[data-field]");
     const hud = figure.querySelector("[data-tab-hud]");
@@ -233,13 +236,14 @@
       const grows = previous && previous.ghost && frame.ghost.startsWith(previous.ghost) && frame.typed === previous.typed;
       const fresh = Boolean(frame.ghost) && !(previous && previous.ghost);
       const added = grows ? frame.ghost.length - previous.ghost.length : 0;
-      field.innerHTML = fieldHTML(sc.prefix, frame.typed, frame.ghost, { fresh, added, addedClass: "fresh" });
+      field.innerHTML = fieldHTML(sc.prefix, frame.typed, frame.ghost, { fresh, added, addedClass: "fresh", suffix: sc.suffix });
       const caret = field.querySelector(".caret");
       field.scrollTop = Math.max(0, caret.offsetTop - field.clientHeight + caret.offsetHeight * 2);
     };
     const blank = { typed: "", ghost: "" };
     if (reducedMotion) {
-      render(frames.find((f) => f.ghost.length > 20 && f.typed.length > 20) || frames[frames.length - 1]);
+      render(frames.find((f) => f.ghost.length > 20 && f.typed.length > 20) ||
+        frames.reduce((best, f) => (f.ghost.length > best.ghost.length ? f : best), frames[frames.length - 1]));
       return;
     }
 
@@ -267,7 +271,7 @@
       const frame = frames[k];
       timer = setTimeout(() => {
         field.classList.toggle("typing", frame.action === "type" || frame.action === "through");
-        if (frame.action === "tab") {
+        if (frame.action === "tab" && hud) {
           hud.classList.add("show");
           clearTimeout(hudTimer);
           hudTimer = setTimeout(() => hud.classList.remove("show"), hudHold[k]);
@@ -541,7 +545,7 @@
   if (data) {
     document.querySelectorAll("[data-model-name]").forEach((el) => { el.textContent = data.model; });
     document.querySelectorAll("[data-commit]").forEach((el) => { el.textContent = data.commit ? "at " + data.commit : ""; });
-    setupHero();
+    document.querySelectorAll(".live-demo").forEach(setupLive);
     setupContext();
     setupFilmstrip();
     setupSteer();
