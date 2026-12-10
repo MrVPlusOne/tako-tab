@@ -310,7 +310,7 @@ final class CompletionLogTests: XCTestCase {
 
         XCTAssertTrue(store.records.isEmpty)
         XCTAssertEqual(judged, [TabKeystrokeSavings(tabPresses: 2, keptTabPresses: 2, keptCharacters: 8)])
-        XCTAssertEqual(judged.first?.keystrokesSaved, 6)
+        XCTAssertEqual(judged.first?.keystrokesSaved, 8)
     }
 
     /// A suggestion can appear only after the user typed a few more letters: the model's answer is

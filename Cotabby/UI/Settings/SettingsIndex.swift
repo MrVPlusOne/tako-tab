@@ -293,7 +293,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .accessibility: return "Required to read the focused field, typing, and the accept key."
         case .screenRecording: return "Optional visual context from the focused window."
         case .debugRecording: return "Keep request timings and recent completions for debugging."
-        case .suggestionQualityStats: return "Keystrokes Tab saved and Tab presses kept, by day and app, with insights."
+        case .suggestionQualityStats: return "Keystrokes Tab saved, by day, app and model, with insights."
         case .resourceUsage: return "Live CPU, memory, and GPU graphs for the app."
         case .recentRequests: return "Latency log of the most recent generations."
         case .basedOnCotabby: return "Tako Tab is a fork of Cotabby by Jacob Fu."

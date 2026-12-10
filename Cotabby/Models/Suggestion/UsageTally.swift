@@ -3,7 +3,8 @@ import Foundation
 /// File overview:
 /// Typing and Tab numbers for one stretch of use: all time, one day, or one app. The quality
 /// counters (`SuggestionQualityMetricsStore`) keep one for each, and the Statistics page and the
-/// menu line read keystrokes saved, its share of typing, and the Tab kept rate from them.
+/// menu line read keystrokes saved and its share of typing from them, and the Statistics page also
+/// the Tab kept rate, as a secondary detail.
 nonisolated struct UsageTally: Codable, Equatable, Sendable {
     /// Keys pressed in fields where suggestions are on, that typing the text takes: characters,
     /// Backspace and Delete, Return, and Tab presses that accepted text (input-method composition
@@ -15,13 +16,21 @@ nonisolated struct UsageTally: Codable, Equatable, Sendable {
     var tabPressesKept = 0
     var keptTabCharacters = 0
 
-    /// Keystrokes the judged Tab presses saved: kept characters minus the presses.
-    var keystrokesSaved: Int { keptTabCharacters - tabPressesJudged }
+    /// Keystrokes Tab saved: every character it inserted that the user kept. The Tab presses are
+    /// not subtracted (since Dec 10, 2026; before, each counted as one keystroke spent), because
+    /// pressing Tab again is not like finding and pressing the right letter. The stored counters
+    /// did not change, so the new figure applies to all recorded use at once.
+    var keystrokesSaved: Int { keptTabCharacters }
+
+    /// Keys the user typed apart from the Tab presses that accepted text (judged ones; a Tab not yet
+    /// judged still counts here until it is).
+    var keysTyped: Int { max(0, keystrokesPressed - tabPressesJudged) }
 
     /// The share of keystrokes Tab saved: saved over what typing everything would have taken (the
-    /// keys pressed plus the ones saved). Nil before any key was counted.
+    /// keys typed plus the ones saved). Nil before any key was counted. It is the same share of the
+    /// same total as before Dec 10, 2026, without taking the Tab presses off what was saved.
     var savedShare: Double? {
-        let withoutTab = keystrokesPressed + keystrokesSaved
+        let withoutTab = keysTyped + keystrokesSaved
         guard keystrokesPressed > 0, withoutTab > 0 else { return nil }
         return Double(keystrokesSaved) / Double(withoutTab)
     }

@@ -190,8 +190,9 @@ extension SuggestionCoordinator {
         noteInTransit(.insert(insertionText))
         // Before the hide that follows a full accept, so the log does not read it as going unused.
         completionLog?.noteAccepted(acceptedChunk, from: sessionForAcceptance)
-        // A Tab that inserted text is a keystroke spent; what it saved is judged once the user
-        // has moved on (`TabKeystrokeSavings`).
+        // Counted as a key pressed; once judged it is taken off the keys typed again
+        // (`UsageTally.keysTyped`), and what it saved is judged once the user has moved on
+        // (`TabKeystrokeSavings`).
         qualityMetricsStore.recordKeystroke(in: UsageApp(
             bundleIdentifier: liveContext.bundleIdentifier, name: liveContext.applicationName
         ))

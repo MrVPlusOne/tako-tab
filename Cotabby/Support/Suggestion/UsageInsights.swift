@@ -70,7 +70,7 @@ enum UsageInsights {
     }
 
     private static func weightedSavedShare(_ tally: UsageTally, overall: Double) -> Double {
-        weightedRate(hits: Double(tally.keystrokesSaved), trials: Double(tally.keystrokesPressed + tally.keystrokesSaved),
+        weightedRate(hits: Double(tally.keystrokesSaved), trials: Double(tally.keysTyped + tally.keystrokesSaved),
                      overall: overall, weight: keystrokeWeight)
     }
 

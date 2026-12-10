@@ -295,7 +295,7 @@ private struct CompletionDetailView: View {
                 Text("Accepted with Tab: \(record.outcome.acceptedText.debugDescription)").font(.caption.monospaced())
             }
             if let savings = record.tabSavings {
-                Text("Tab saved \(savings.keystrokesSaved) keystrokes: \(savings.keptCharacters) characters kept for "
+                Text("Tab saved \(savings.keystrokesSaved) keystrokes: the characters kept from "
                     + "\(savings.tabPresses) Tab presses (\(savings.keptTabPresses) kept)")
                     .font(.caption)
             }

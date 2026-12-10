@@ -9,10 +9,11 @@ import SwiftUI
 /// weighs each app by how much it is used), and the suggestion counts (shown, generated, withheld)
 /// that used to sit in the Performance pane.
 ///
-/// The main number is keystrokes saved: characters Tab inserted that the user kept, minus one per
-/// Tab press, judged after the fact against the text they kept (`TabKeystrokeSavings`). The share
-/// of Tab presses kept is shown second, with its definition, because it counts a Tab that finishes
-/// a word the same as one that inserts a long word.
+/// The main number is keystrokes saved: characters Tab inserted that the user kept, judged after
+/// the fact against the text they kept (`TabKeystrokeSavings`). The share of Tab presses kept is
+/// only a detail in the Suggestions section and the per-app table (Dec 10, 2026): it counts a Tab
+/// that finishes a word the same as one that inserts a long word, and as a headline it read as
+/// unclear.
 ///
 /// The page shows every model's use together by default; the model menu narrows every section to
 /// one model's own counters (`Counters.byModel`), to compare models in real use.
@@ -55,14 +56,9 @@ struct StatisticsPaneView: View {
                     detail: counters.total.savedShare.map { "\(percent($0)) of your typing" } ?? "No Tab presses judged yet"
                 )
                 headline(
-                    value: counters.total.tabKeptRate.map(percent) ?? "–",
-                    label: "of Tab presses kept",
-                    detail: "\(counters.total.tabPressesKept.formatted()) of \(counters.total.tabPressesJudged.formatted()) presses"
-                )
-                headline(
-                    value: counters.total.keystrokesPressed.formatted(),
+                    value: counters.total.keysTyped.formatted(),
                     label: "keys typed",
-                    detail: "in fields where Tako Tab is on"
+                    detail: "in fields where Tako Tab is on, Tab aside"
                 )
             }
             .padding(.vertical, 4)
@@ -73,10 +69,8 @@ struct StatisticsPaneView: View {
                     .foregroundStyle(.secondary)
             }
             Text("Keystrokes saved are the characters Tab inserted that you kept, spaces and punctuation included, "
-                + "minus one keystroke for each Tab press, out of what typing everything yourself would have taken. "
-                + "Each suggestion is judged once you have written past it, so text deleted right after its Tab "
-                + "saves nothing. Tab presses kept says how often a Tab was right, not how much it saved: finishing "
-                + "a word counts the same as inserting a long one.")
+                + "out of what typing everything yourself would have taken. Each suggestion is judged once you have "
+                + "written past it, so text deleted right after its Tab saves nothing.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } header: {
@@ -190,8 +184,7 @@ struct StatisticsPaneView: View {
     private var weekSummary: String {
         let week = counters.tally(lastDays: 7, endingOn: today)
         let share = week.savedShare.map { ", \(percent($0)) of your typing" } ?? ""
-        let kept = week.tabKeptRate.map { "; \(percent($0)) of Tab presses kept" } ?? ""
-        return "Last 7 days: \(week.keystrokesSaved.formatted()) keystrokes saved\(share)\(kept)."
+        return "Last 7 days: \(week.keystrokesSaved.formatted()) keystrokes saved\(share)."
     }
 
     // MARK: - Apps
@@ -220,7 +213,7 @@ struct StatisticsPaneView: View {
                     ForEach(apps.prefix(12), id: \.name) { app in
                         GridRow {
                             Text(app.name).lineLimit(1)
-                            Text(app.tally.keystrokesPressed.formatted()).monospacedDigit()
+                            Text(app.tally.keysTyped.formatted()).monospacedDigit()
                             Text(app.tally.keystrokesSaved.formatted()).monospacedDigit()
                             Text(app.tally.savedShare.map(percent) ?? "–").monospacedDigit()
                             Text(app.tally.tabKeptRate.map(percent) ?? "–").monospacedDigit()
@@ -238,6 +231,12 @@ struct StatisticsPaneView: View {
         Section("Suggestions") {
             row("Shown", counters.shown.formatted())
             row("Generated", counters.generated.formatted())
+            // How often a Tab's text survived, which says how often suggestions were right rather
+            // than how much they saved.
+            if let kept = counters.total.tabKeptRate {
+                row("Tab presses kept", "\(percent(kept)) (\(counters.total.tabPressesKept.formatted()) of "
+                    + "\(counters.total.tabPressesJudged.formatted()))")
+            }
             if counters.suppressedTotal > 0 {
                 row("Withheld (\(counters.suppressedTotal.formatted()))", topSuppressionReasons)
             }

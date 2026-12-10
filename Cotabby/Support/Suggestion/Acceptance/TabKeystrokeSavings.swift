@@ -6,8 +6,9 @@ import Foundation
 ///
 /// Keystrokes are the measure because a Tab's worth depends on how much typing it replaces: a Tab
 /// that finishes "pl" with "easant" saves 6 keystrokes, one that adds the last "s" of a word saves
-/// none, and one whose word is deleted right after costs a keystroke. Every inserted character
-/// counts, spaces and punctuation too, and each Tab press counts as one keystroke spent.
+/// one, and one whose word is deleted right after saves nothing. Every inserted character the user
+/// kept counts, spaces and punctuation too; the Tab presses themselves are not counted against it
+/// (Dec 10, 2026), since pressing Tab again is not like finding and pressing the right letter.
 /// `SuggestionQualityMetricsStore` adds these up for the menu and Settings > Performance.
 nonisolated struct TabKeystrokeSavings: Equatable, Sendable {
     /// Tab presses that inserted part of the suggestion.
@@ -17,9 +18,8 @@ nonisolated struct TabKeystrokeSavings: Equatable, Sendable {
     /// Characters inserted by Tab that are still in the kept text.
     let keptCharacters: Int
 
-    /// Keystrokes the Tab presses saved over typing the kept characters: negative when Tabs
-    /// inserted text that was then removed.
-    var keystrokesSaved: Int { keptCharacters - tabPresses }
+    /// Keystrokes the Tab presses saved: the inserted characters the user kept.
+    var keystrokesSaved: Int { keptCharacters }
 
     init(tabPresses: Int, keptTabPresses: Int, keptCharacters: Int) {
         self.tabPresses = tabPresses

@@ -26,19 +26,16 @@ struct MenuBarSwitchRow: View {
 }
 
 /// The menu's line of usage numbers, read once each time the menu opens: keystrokes Tab saved, as a
-/// count and as a share of what typing everything would have taken, then the share of Tab presses
-/// whose text the user kept (`SuggestionQualityMetricsStore.Counters`).
+/// count and as a share of what typing everything would have taken
+/// (`SuggestionQualityMetricsStore.Counters`). The share of Tab presses kept is left to the
+/// Statistics page: as a headline it read as unclear (Dec 10, 2026).
 struct MenuBarUsageStats: Equatable {
     let counters: SuggestionQualityMetricsStore.Counters
 
     var line: String {
         let total = counters.total
         guard total.tabPressesJudged > 0, let share = total.savedShare else { return "No Tab presses judged yet" }
-        var parts = ["\(total.keystrokesSaved.formatted()) keystrokes saved (\(Self.percent(share)))"]
-        if let kept = total.tabKeptRate {
-            parts.append("\(Self.percent(kept)) of Tabs kept")
-        }
-        return parts.joined(separator: " · ")
+        return "\(total.keystrokesSaved.formatted()) keystrokes saved (\(Self.percent(share)))"
     }
 
     private static func percent(_ rate: Double) -> String {

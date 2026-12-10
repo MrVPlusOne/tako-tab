@@ -37,8 +37,9 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         XCTAssertEqual(store.counters.firstRecordedAt, first)
     }
 
-    /// Keystrokes saved are the kept characters Tab inserted minus its presses, and their share
-    /// is taken of what typing everything would have taken: the keys pressed plus the ones saved.
+    /// Keystrokes saved are the kept characters Tab inserted, and their share is taken of what typing
+    /// everything would have taken: the keys typed apart from the judged Tab presses, plus the ones
+    /// saved.
     func testKeystrokesSavedAndTheirShare() throws {
         let store = SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make())
         XCTAssertNil(store.counters.total.savedShare)
@@ -47,8 +48,9 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 3, keptTabPresses: 2, keptCharacters: 23), in: nil, model: nil)
         store.recordJudgedTabs(TabKeystrokeSavings(tabPresses: 0, keptTabPresses: 0, keptCharacters: 0), in: nil, model: nil)
 
-        XCTAssertEqual(store.counters.total.keystrokesSaved, 20)
-        XCTAssertEqual(try XCTUnwrap(store.counters.total.savedShare), 20.0 / 100.0, accuracy: 0.0001)
+        XCTAssertEqual(store.counters.total.keystrokesSaved, 23)
+        XCTAssertEqual(store.counters.total.keysTyped, 77)
+        XCTAssertEqual(try XCTUnwrap(store.counters.total.savedShare), 23.0 / 100.0, accuracy: 0.0001)
         XCTAssertEqual(try XCTUnwrap(store.counters.total.tabKeptRate), 2.0 / 3.0, accuracy: 0.0001)
     }
 
@@ -68,12 +70,12 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         XCTAssertEqual(saved(), 21)
     }
 
-    /// The menu's one line of numbers.
+    /// The menu's one line of numbers: keystrokes saved and their share, without the Tab kept rate.
     func testMenuBarUsageLine() {
         var counters = SuggestionQualityMetricsStore.Counters()
         XCTAssertEqual(MenuBarUsageStats(counters: counters).line, "No Tab presses judged yet")
         counters.total = UsageTally(keystrokesPressed: 3_800, tabPressesJudged: 400, tabPressesKept: 300, keptTabCharacters: 1_600)
-        XCTAssertEqual(MenuBarUsageStats(counters: counters).line, "\(1_200.formatted()) keystrokes saved (24%) · 75% of Tabs kept")
+        XCTAssertEqual(MenuBarUsageStats(counters: counters).line, "\(1_600.formatted()) keystrokes saved (32%)")
     }
 
     // MARK: - Suppression recovery
@@ -145,7 +147,7 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
 
         let counters = store.counters
         XCTAssertEqual(counters.total.keystrokesPressed, 15)
-        XCTAssertEqual(counters.byApp["com.apple.mail"]?.tally.keystrokesSaved, 7)
+        XCTAssertEqual(counters.byApp["com.apple.mail"]?.tally.keystrokesSaved, 9)
         XCTAssertEqual(counters.byApp["com.apple.Notes"]?.name, "Notes")
         XCTAssertEqual(counters.tally(lastDays: 1, endingOn: today).keystrokesPressed, 5)
         XCTAssertEqual(counters.tally(lastDays: 2, endingOn: today).keystrokesPressed, 15)
@@ -173,10 +175,10 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
 
         let counters = store.counters
         XCTAssertEqual(counters.total.keystrokesPressed, 34)
-        XCTAssertEqual(counters.total.keystrokesSaved, 10)
+        XCTAssertEqual(counters.total.keystrokesSaved, 12)
         let granite = try XCTUnwrap(counters.byModel["granite.gguf"])
         XCTAssertEqual(granite.total.keystrokesPressed, 10)
-        XCTAssertEqual(granite.total.keystrokesSaved, 10)
+        XCTAssertEqual(granite.total.keystrokesSaved, 12)
         XCTAssertEqual(granite.byApp["com.apple.mail"]?.tally.tabPressesJudged, 2)
         XCTAssertEqual([granite.generated, granite.shown], [1, 1])
         XCTAssertNotNil(granite.firstRecordedAt)
@@ -208,9 +210,9 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         ]
         XCTAssertEqual(UsageInsights.make(from: counters, today: today), [
             "You type the most in Mail: 60% of your keys.",
-            "Tab saves the most typing in Mail: 26% of it.",
+            "Tab saves the most typing in Mail: 31% of it.",
             "In Slack you keep 50% of Tab presses, against 80% overall: suggestions there go wrong more often.",
-            "In the last 7 days Tab saved 22% of your typing, up from 8% the week before."
+            "In the last 7 days Tab saved 26% of your typing, up from 10% the week before."
         ])
     }
 
@@ -220,13 +222,13 @@ final class SuggestionQualityMetricsStoreTests: XCTestCase {
         var counters = SuggestionQualityMetricsStore.Counters()
         counters.total = UsageTally(keystrokesPressed: 3_000, tabPressesJudged: 200, tabPressesKept: 160, keptTabCharacters: 1_000)
         counters.byApp = [
-            // Raw saved share 26%, over a lot of typing.
+            // Raw saved share 31%, over a lot of typing.
             "a": AppUsage(name: "Mail", tally: UsageTally(keystrokesPressed: 1_200, tabPressesJudged: 70, tabPressesKept: 60, keptTabCharacters: 500)),
-            // Raw saved share 29% and 60% of Tabs kept, over little use.
+            // Raw saved share 33% and 60% of Tabs kept, over little use.
             "b": AppUsage(name: "Notes", tally: UsageTally(keystrokesPressed: 300, tabPressesJudged: 20, tabPressesKept: 12, keptTabCharacters: 140))
         ]
         let insights = UsageInsights.make(from: counters, today: Date())
-        XCTAssertTrue(insights.contains("Tab saves the most typing in Mail: 26% of it."), "\(insights)")
+        XCTAssertTrue(insights.contains("Tab saves the most typing in Mail: 31% of it."), "\(insights)")
         XCTAssertFalse(insights.contains { $0.hasPrefix("In Notes you keep") }, "\(insights)")
     }
 

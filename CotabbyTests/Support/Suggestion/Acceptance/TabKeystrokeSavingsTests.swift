@@ -2,19 +2,19 @@ import XCTest
 @testable import Cotabby
 
 /// What a suggestion's Tab presses saved, judged against the text the user kept: every kept
-/// character counts (spaces and punctuation too), each press costs one keystroke, and text deleted
-/// after its Tab saves nothing.
+/// character counts (spaces and punctuation too), the presses themselves are not counted against
+/// it, and text deleted after its Tab saves nothing.
 final class TabKeystrokeSavingsTests: XCTestCase {
-    /// The motivating case (Dec 5): finishing a word with three letters left saves two keystrokes, while
-    /// taking a long word saves almost all of it.
-    func test_aTabSavesTheCharactersItInsertedMinusItself() {
+    /// A Tab saves the characters it inserted that the user kept: three letters finishing a word
+    /// save three keystrokes, a long word all of its letters and its space.
+    func test_aTabSavesTheCharactersItInserted() {
         let tail = TabKeystrokeSavings(displayed: "ant", tabbed: [0..<3], kept: "ant is")
         XCTAssertEqual(tail, TabKeystrokeSavings(tabPresses: 1, keptTabPresses: 1, keptCharacters: 3))
-        XCTAssertEqual(tail.keystrokesSaved, 2)
+        XCTAssertEqual(tail.keystrokesSaved, 3)
 
         let word = TabKeystrokeSavings(displayed: " pleasant to use.", tabbed: [0..<9], kept: " pleasant to use. Thanks")
         XCTAssertEqual(word.keptCharacters, 9, "the leading space was inserted too")
-        XCTAssertEqual(word.keystrokesSaved, 8)
+        XCTAssertEqual(word.keystrokesSaved, 9)
     }
 
     /// A deleted word's characters are not kept, but the letters still there are: the kept part is
@@ -24,10 +24,10 @@ final class TabKeystrokeSavingsTests: XCTestCase {
             displayed: " set the defaults", tabbed: [0..<4, 4..<8, 8..<17], kept: " set the it to work"
         )
         XCTAssertEqual(rewritten, TabKeystrokeSavings(tabPresses: 3, keptTabPresses: 2, keptCharacters: 9))
-        XCTAssertEqual(rewritten.keystrokesSaved, 6)
+        XCTAssertEqual(rewritten.keystrokesSaved, 9)
 
         let deleted = TabKeystrokeSavings(displayed: " defaults", tabbed: [0..<9], kept: ", values here")
-        XCTAssertEqual(deleted.keystrokesSaved, -1, "the word and its space were deleted: the Tab was wasted")
+        XCTAssertEqual(deleted.keystrokesSaved, 0, "the word and its space were deleted: the Tab saved nothing")
         XCTAssertEqual(deleted.keptTabPresses, 0)
 
         let shortened = TabKeystrokeSavings(displayed: "nificant", tabbed: [0..<8], kept: "nificance is")
