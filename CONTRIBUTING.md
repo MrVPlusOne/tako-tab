@@ -211,6 +211,23 @@ caret tests behind `TEST_RUNNER_COTABBY_LIVE_FOCUS_TESTS=1`, the host-font regis
 locally when your change touches what they cover, along with the end-to-end ghost check and any
 check that needs the installed app.
 
+#### Pinyin keyboard checks
+
+With WeChat Pinyin in Sogou Shuangpin mode and pinyin suggestions enabled, run the signed native
+keyboard check with `GHOST_E2E_SCRIPTS=pinyin scripts/e2e/run_ghost_e2e.sh`. Set
+`COTABBY_SIGNING_IDENTITY` to the identity used by the keyboard driver. It reads the visible
+underline, checks two Tabs against the field and verifies that a host without a Paste menu can
+still commit the input method’s own candidate with Space.
+
+The same helper can drive a designated empty web editor. Open an owned scratch tab and launch
+the helper in the background with `PINYIN_DRIVE_EMPTY_FIELD=1`, its `PINYIN_SCRATCH_URL` and
+`PINYIN_SCRATCH_HINT`, the host bundle ID in `PINYIN_OBSERVATION_APP`, a window-title hint in
+`PINYIN_OBSERVATION_WINDOW`, the autocomplete bundle ID in `GHOST_E2E_TARGET_ID` and an absolute
+`PINYIN_OBSERVATION_REPORT` path. The report records whether the field matched the underlined
+unit, the IME dialog closed, a fresh composition committed with Space, and the scratch was
+cleared. Run `python3 scripts/e2e/require_unlocked_console.py` before opening the tab. A locked
+Mac can have a large idle count while the login screen owns the keyboard.
+
 ### Local Autocomplete Evaluations
 
 The ordinary test suite checks deterministic request, cache, token-boundary, and scoring rules
