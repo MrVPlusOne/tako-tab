@@ -30,7 +30,13 @@ public:
     /// Empty/control tokens must not be indexed: they would make no progress through the prefix.
     std::vector<int32_t> matchingTokens(std::string_view prefix, bool single_line = false) const;
 
+    /// All vocabulary entries that either start with a requested byte string or end partway
+    /// through one. Unlike healing, a constraint must consider both even when a whole token exists.
+    /// Returned entries remain valid until the model's vocabulary is reset.
+    std::vector<const Entry*> compatibleEntries(const std::vector<std::string_view>& prefixes) const;
+
 private:
+    std::vector<Entry>::const_iterator lowerBound(std::string_view key) const;
     std::vector<Entry> entries_;
 };
 

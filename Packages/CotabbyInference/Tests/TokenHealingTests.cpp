@@ -45,6 +45,12 @@ int main() {
     assert(vocabulary.matchingTokens("xyz").empty());
     assert(vocabulary.matchingTokens("").empty());
 
+    // A masked vocabulary includes BOTH covering and shorter tokens. Prefixes overlap and
+    // different token IDs may spell the same text; return each distinct ID exactly once.
+    std::vector<int32_t> compatible;
+    for (auto entry : vocabulary.compatibleEntries({"sched", "schedule", "é"})) compatible.push_back(entry->token);
+    assert(compatible == std::vector<int32_t>({1, 2, 3, 4, 9, 12, 13}));
+
     TokenPrefix prefix;
     prefix.reset("sched");
     assert(!prefix.consume("send"));

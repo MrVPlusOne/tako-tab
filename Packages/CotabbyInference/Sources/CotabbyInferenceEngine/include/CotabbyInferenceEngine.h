@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <vector>
 #include <swift/bridging>
+#include "TokenCandidate.h"
 
 struct SamplingConfig {
     float temperature;
@@ -33,10 +34,12 @@ struct SWIFT_SELF_CONTAINED SampleResult {
     bool argmax_is_eog;
 };
 
-/// One candidate for the next token: its id and log-probability under the full distribution.
-struct TokenCandidate {
-    int32_t token;
-    float logprob;
+/// Packed parallel token IDs and piece end offsets into bytes. Includes raw byte-fallback
+/// pieces which cannot be represented by Swift Strings. Empty input yields three empty vectors.
+struct VocabularyMatches {
+    std::vector<int32_t> tokens;
+    std::vector<int32_t> ends;
+    std::vector<uint8_t> bytes;
 };
 
 enum class EngineStatus : int {
@@ -127,6 +130,18 @@ public:
     /// or move the sequence. Constrained searches (such as keeping a suggestion consistent with
     /// pinyin keys) walk token paths with this, `decodePath` and `trimKV`.
     std::vector<TokenCandidate> topCandidates(int32_t sequence_id, int count);
+
+    /// Enumerate all tokens compatible with any next byte prefix from the sorted per-model
+    /// vocabulary. Prefixes are packed into bytes with exclusive end offsets.
+    VocabularyMatches vocabularyMatches(const uint8_t* bytes, int32_t size,
+                                        const int32_t* ends, int32_t prefix_count) const;
+
+    /// Score disjoint groups of legal token IDs against the unmasked distribution. Keep the
+    /// strongest per_group candidates in each group after applying the probability floor.
+    /// Empty groups are valid. Invalid ranges/IDs or a stale sequence return no candidates.
+    std::vector<TokenCandidate> scoreTokenGroups(int32_t sequence_id, const int32_t* tokens, int32_t token_count,
+                                                const int32_t* ends, int32_t group_count, int32_t per_group,
+                                                float minimum_logprob);
 
     /// Decodes a short token path after the sequence (at most one batch), leaving the last token's
     /// logits for `topCandidates`. Unlike `decodePrompt` it neither samples a seed nor saves the

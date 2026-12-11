@@ -69,6 +69,9 @@ jobs:
             Sources/CotabbyInferenceEngine/TokenHealing.cpp Tests/TokenHealingTests.cpp \
             -o "$RUNNER_TEMP/cotabby-token-healing-tests"
           "$RUNNER_TEMP/cotabby-token-healing-tests"
+          clang++ -std=c++17 Sources/CotabbyInferenceEngine/ConstrainedLogits.cpp Tests/ConstraintScoringTests.cpp \
+            -o "$RUNNER_TEMP/cotabby-constraint-tests"
+          "$RUNNER_TEMP/cotabby-constraint-tests"
 
       - name: Compile the native keyboard check and editor observer
         env:

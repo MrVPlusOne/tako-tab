@@ -17,7 +17,7 @@ import Foundation
 ///
 /// Pure value; each search path holds its own.
 nonisolated struct PinyinReadingConstraint: Sendable {
-    enum Reading: String, Sendable {
+    enum Reading: String, Codable, Sendable {
         case chinese
         case english
     }
@@ -32,6 +32,48 @@ nonisolated struct PinyinReadingConstraint: Sendable {
     private(set) var matched = ""
     /// Whether every key is explained; the rest of the output is free.
     private(set) var isSatisfied = false
+
+    /// A leading UTF-8 byte has not established a reading yet. It must not displace a
+    /// whole matching character merely because the first byte is common in many other words.
+    var hasPartialCharacter: Bool { !pending.isEmpty }
+
+    /// Two paths at the same position admit exactly the same token IDs, even if they reached
+    /// that position through different homophones. The model still scores them independently.
+    struct Position: Hashable {
+        let reading: Reading
+        let literal: [UInt8]
+        let pending: [UInt8]
+        let offsets: Set<Int>
+        let englishIndex: Int
+        let startedEnglish: Bool
+    }
+
+    var position: Position {
+        Position(reading: reading, literal: literal, pending: pending, offsets: offsets,
+                 englishIndex: reading == .english ? matched.count : 0, startedEnglish: startedEnglish)
+    }
+
+    /// Byte strings that can legally come next. A vocabulary token may end inside one or cover
+    /// one and then carry more characters; the full token is checked with `feeding` afterward.
+    func nextPrefixes() -> [[UInt8]] {
+        if !literal.isEmpty { return [literal] }
+        if reading == .english {
+            guard matched.count < matcher.keys.count else { return [] }
+            let key = matcher.keys[matched.count]
+            var prefixes = Set([Array(key.lowercased().utf8), Array(key.uppercased().utf8)])
+            if !startedEnglish { prefixes.insert([0x20]) }
+            return Array(prefixes)
+        }
+        var prefixes = Set<[UInt8]>()
+        for offset in offsets where offset < matcher.keys.count {
+            let rest = String(matcher.keys[offset...])
+            for character in matcher.readings.characters(for: rest, scheme: matcher.scheme) {
+                let bytes = String(character).utf8
+                if bytes.starts(with: pending) { prefixes.insert(Array(bytes.dropFirst(pending.count))) }
+            }
+        }
+        return Array(prefixes)
+    }
 
     init(reading: Reading, matcher: PinyinKeyMatcher, literal: [UInt8]) {
         self.reading = reading
@@ -54,7 +96,9 @@ nonisolated struct PinyinReadingConstraint: Sendable {
             }
             guard let (character, length) = Self.firstCharacter(of: buffer) else {
                 // An incomplete character: valid so far only if it can still become one.
-                guard Self.isValidIncompletePrefix(buffer) else { return nil }
+                // After any healing bytes, the English reading can only be a space or an
+                // ASCII letter. No incomplete multibyte scalar could ever satisfy it.
+                guard reading == .chinese, Self.isValidIncompletePrefix(buffer) else { return nil }
                 next.pending = buffer
                 return next
             }
@@ -74,7 +118,7 @@ nonisolated struct PinyinReadingConstraint: Sendable {
             }
             startedEnglish = true
             let index = matched.count
-            guard index < matcher.keys.count,
+            guard character.isASCII, index < matcher.keys.count,
                   character.lowercased() == String(matcher.keys[index]).lowercased() else { return false }
             matched.append(character)
             isSatisfied = matched.count == matcher.keys.count

@@ -62,6 +62,7 @@ final class PinyinRuntimeIntegrationTests: XCTestCase {
             let scheme: String
             let word: String
             let kind: String
+            let maxTokens: Int?
         }
         let lines = try String(contentsOfFile: casesPath, encoding: .utf8).split(separator: "\n")
         var rows: [String] = []
@@ -92,7 +93,10 @@ final class PinyinRuntimeIntegrationTests: XCTestCase {
             case nil: none += 1
             }
             decodes += output?.decodedTokens ?? 0
-            rows.append("\(item.kind)\t\(item.keys)\t\(output?.reading.rawValue ?? "none")\t\(isRight)")
+            // The opt-in report is local to the person running the replay. Include the actual
+            // conversion so a ranked-but-unusual reading can be diagnosed independently of accuracy.
+            let matched = output?.matched ?? ""
+            rows.append("\(item.kind)\t\(item.keys)\t\(output?.reading.rawValue ?? "none")\t\(isRight)\t\(matched)\t\(shown)")
         }
         func quantile(_ values: [Double], _ fraction: Double) -> Int {
             let sorted = values.sorted()
@@ -104,9 +108,56 @@ final class PinyinRuntimeIntegrationTests: XCTestCase {
         try ([summary] + rows).joined(separator: "\n").write(toFile: reportPath, atomically: true, encoding: .utf8)
     }
 
-    private var options: LlamaGenerationOptions {
+    /// Times completed requests for each successive key after the first-key prompt prefill.
+    /// Input and output files are opt-in and local; no captured editor context belongs here.
+    func testReportPerKeystrokeLatency() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let cases = env["COTABBY_PINYIN_TIMING_CASE"], let report = env["COTABBY_PINYIN_TIMING_REPORT"] else {
+            throw XCTSkip("Set a local timing case and output path.")
+        }
+        struct Case: Decodable {
+            let prompt: String
+            let keys: String
+            let scheme: String
+            let maxTokens: Int?
+        }
+        let item = try JSONDecoder().decode(Case.self, from: Data(contentsOf: URL(fileURLWithPath: cases)))
+        let scheme: PinyinScheme = item.scheme == "sogou" ? .sogouShuangpin : .fullPinyin
+        let core = try makeCore(contextWindowTokens: 4096)
+        defer { core.shutdown() }
+        let options = replayOptions(maxTokens: item.maxTokens ?? 8)
+        var times: [String: [Int]] = [:], words: [String: String] = [:]
+        for _ in 0..<5 {
+            var keys = ""
+            let prefillStart = ProcessInfo.processInfo.systemUptime
+            try core.prefill(prompt: item.prompt, options: options)
+            if let first = item.keys.first {
+                times[String(first), default: []].append(Int(((ProcessInfo.processInfo.systemUptime - prefillStart) * 1000).rounded()))
+                words[String(first)] = "(prefill only)"
+            }
+            for letter in item.keys {
+                keys.append(letter)
+                guard keys.count >= SuggestionCoordinator.minimumPinyinKeys else { continue }
+                let started = ProcessInfo.processInfo.systemUptime
+                let result = try core.pinyinSuggestion(prompt: item.prompt, keys: keys, scheme: scheme,
+                                                      healsPromptEnd: LlamaSuggestionEngine.pinyinHealsPromptEnd(precedingText: item.prompt),
+                                                      options: options)
+                times[keys, default: []].append(Int(((ProcessInfo.processInfo.systemUptime - started) * 1000).rounded()))
+                words[keys] = result?.matched ?? ""
+            }
+        }
+        let lines = times.keys.sorted { $0.count < $1.count }.map { key -> String in
+            let values = times[key]!.sorted()
+            return "\(key)\t\(words[key] ?? "")\tmedian_ms=\(values[values.count / 2])\truns_ms=\(values)"
+        }
+        try lines.joined(separator: "\n").write(toFile: report, atomically: true, encoding: .utf8)
+    }
+
+    private var options: LlamaGenerationOptions { replayOptions(maxTokens: 8) }
+
+    private func replayOptions(maxTokens: Int) -> LlamaGenerationOptions {
         LlamaGenerationOptions(
-            maxPredictionTokens: 8, temperature: 0.1, topK: 20, topP: 0.7, minP: 0.08,
+            maxPredictionTokens: maxTokens, temperature: 0.1, topK: 20, topP: 0.7, minP: 0.08,
             repetitionPenalty: 1.025, seed: 42, stopAtArgmaxEOG: false
         )
     }

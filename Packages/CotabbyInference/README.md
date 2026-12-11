@@ -52,9 +52,12 @@ Tako Tab builds this package from the same checkout as the app. It was imported 
 [FuJacob/cotabbyinference at dc67ef2](https://github.com/FuJacob/cotabbyinference/tree/dc67ef298ef1ac32876876001f2ff4828b111685)
 under the included MIT license.
 
-The pinyin search reads full-distribution log probabilities through `topCandidates`.
-`decodePath` scores a candidate continuation without replacing the saved prompt checkpoint.
-The app can rewind to that checkpoint when it explores another reading.
+The pinyin search calls `vocabularyMatches` on the per-model decoded-byte index to find tokens
+that cover or begin any allowed next character. After checking each complete piece, the app
+passes groups of legal token IDs to `scoreTokenGroups`. That operator scores them against the
+original full-vocabulary distribution and applies the probability floor before retaining the
+strongest members of each group. `decodePath` evaluates branches without replacing the saved
+prompt checkpoint. Only the free continuation asks `topCandidates` for the unconstrained winner.
 
 ## Basic Usage
 

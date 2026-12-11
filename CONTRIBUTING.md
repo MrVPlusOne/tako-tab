@@ -228,6 +228,14 @@ unit, the IME dialog closed, a fresh composition committed with Space, and the s
 cleared. Run `python3 scripts/e2e/require_unlocked_console.py` before opening the tab. A locked
 Mac can have a large idle count while the login screen owns the keyboard.
 
+For the reported latency of each pinyin keystroke, the opt-in
+`PinyinRuntimeIntegrationTests/testReportPerKeystrokeLatency` takes a JSON case with
+`prompt`, `keys`, `scheme` (`sogou` or `full`) and optional `maxTokens`. Set
+`TEST_RUNNER_COTABBY_PINYIN_TIMING_CASE` and `TEST_RUNNER_COTABBY_PINYIN_TIMING_REPORT`
+to absolute file paths and select the GGUF with `TEST_RUNNER_COTABBY_TEST_MODEL_PATH`. Run
+in Release. The report separates first-key prefill from constrained decoding and reports
+five timings and their median per prefix. Keep real editor prompts and reports local.
+
 ### Local Autocomplete Evaluations
 
 The ordinary test suite checks deterministic request, cache, token-boundary, and scoring rules

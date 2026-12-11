@@ -30,6 +30,7 @@ set(ENGINE_DIR "${COTABBY_INFERENCE_SOURCE_DIR}/Sources/CotabbyInferenceEngine")
 add_executable(tako-tab-replay
     replay.cpp
     "${ENGINE_DIR}/CotabbyInferenceEngine.cpp"
+    "${ENGINE_DIR}/ConstrainedLogits.cpp"
     "${ENGINE_DIR}/TokenHealing.cpp")
 # `compat` stands in for the Apple-only pieces the engine includes: Swift's bridging header and the
 # xcframework's `<llama/...>` module paths.

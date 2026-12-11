@@ -12,7 +12,7 @@ upstream license text. Full license texts for these packages are also bundled in
 
 ## pinyin-data
 
-The pinyin suggestion engine uses toneless character readings derived from the `pinyin.txt` table in pinyin-data. [Pinned source](https://github.com/mozillazg/pinyin-data/tree/056e333e26926c3f532519264ec32a6c71aafed2)
+The pinyin suggestion engine uses toneless character readings derived from the `kTGHZ2013.txt`, `kXHC1983.txt` and `pinyin.txt` tables in pinyin-data. [Pinned source](https://github.com/mozillazg/pinyin-data/tree/056e333e26926c3f532519264ec32a6c71aafed2)
 
 ```
 The MIT License (MIT)

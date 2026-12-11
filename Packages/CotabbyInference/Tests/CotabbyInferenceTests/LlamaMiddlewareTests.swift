@@ -56,6 +56,8 @@ final class LlamaMiddlewareTests: XCTestCase {
     func testSearchWithoutModelHasNoCandidatesOrDecodablePath() {
         var engine = CotabbyInferenceEngine()
         var tokens: [Int32] = [1]
+        XCTAssertTrue(engine.vocabularyMatches(nil, 0, nil, 0).tokens.isEmpty)
+        XCTAssertTrue(engine.scoreTokenGroups(1, nil, 0, nil, 0, 4, -10).isEmpty)
         XCTAssertTrue(Array(engine.topCandidates(1, 5)).isEmpty)
         XCTAssertEqual(engine.decodePath(1, &tokens, 1, 0), EngineStatus.not_loaded)
     }

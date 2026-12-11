@@ -272,7 +272,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     /// The prompt is read into the autocomplete cache as for `generate` (reusing the shared prefix;
     /// while the writer composes, the prompt stays the same, so only the first key pays for it).
     /// Token paths are then walked with `decodePath` after the prompt and `trimKV` back to it, and
-    /// each step's candidates come from `topCandidates`, the full distribution rather than a sampled
+    /// each step scores legal vocabulary transitions against the full distribution rather than a sampled
     /// token. The cache is left holding exactly the prompt, as `prefill` leaves it.
     func pinyinSuggestion(
         prompt: String,
@@ -300,9 +300,16 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             engine.setForceWordContinuation(sequenceID, false)
 
             var decodedPath: [Int32] = []
-            var memo: [[Int32]: [PinyinReadingSearch.ScoredToken]] = [:]
             var decodes = 0
-            var failure: Error?
+            let limits = PinyinReadingSearch.Limits()
+            let masks = PinyinReadingSearch.Masks()
+            // Cancellation and an unsuccessful branch both leave the cache in a known state.
+            defer {
+                if !engine.trimKV(sequenceID, Int32(promptLength)) {
+                    discardAutocompleteSequence()
+                    droppedCacheReason = "a pinyin search could not keep its prompt"
+                }
+            }
             /// Brings the sequence to the prompt plus `keep` tokens of the decoded path and returns how
             /// many it kept, fewer when the model cannot rewind that far: recurrent and hybrid models
             /// (Qwen3.5) rewind only to near their prompt checkpoint, which `decodePath` leaves in
@@ -323,69 +330,56 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 decodes += promptLength
                 return 0
             }
-            func candidates(after path: [Int32], count: Int) -> [PinyinReadingSearch.ScoredToken] {
-                if let known = memo[path], known.count >= count { return Array(known.prefix(count)) }
-                guard failure == nil else { return [] }
-                if Task.isCancelled {
-                    failure = CancellationError()
-                    return []
+            func selectPath(_ path: [Int32]) throws {
+                try Task.checkCancellation()
+                guard path != decodedPath else { return }
+                let shared = Self.commonPrefixCount(decodedPath, path)
+                // A rewind alone does not restore logits. Replay at least the last token when
+                // moving back to an ancestor, or the end of the prompt when returning to root.
+                guard let keep = rewind(keeping: shared == path.count ? shared - 1 : shared) else {
+                    throw LlamaRuntimeError.generationFailed("pinyin search could not rewind")
                 }
-                // `decodedPath` is the path whose logits are live (the prompt's, before any path).
-                if path != decodedPath {
-                    // Keep what the path shares with the decoded path, but decode at least one token
-                    // so the logits are this path's.
-                    let shared = Self.commonPrefixCount(decodedPath, path)
-                    guard let keep = rewind(keeping: shared == path.count ? shared - 1 : shared) else {
-                        failure = LlamaRuntimeError.generationFailed("pinyin search could not rewind")
-                        return []
+                var rest = Array(path[keep...])
+                if !rest.isEmpty {
+                    guard engine.decodePath(sequenceID, &rest, Int32(rest.count), Int32(promptLength + keep)) == .ok else {
+                        throw LlamaRuntimeError.generationFailed("pinyin search decode failed")
                     }
-                    var rest = Array(path[keep...])
-                    if !rest.isEmpty {
-                        guard engine.decodePath(sequenceID, &rest, Int32(rest.count), Int32(promptLength + keep)) == .ok else {
-                            failure = LlamaRuntimeError.generationFailed("pinyin search decode failed")
-                            return []
-                        }
-                        decodes += rest.count
-                    }
-                    decodedPath = path
+                    decodes += rest.count
                 }
-                let scored = engine.topCandidates(sequenceID, Int32(count)).map {
-                    PinyinReadingSearch.ScoredToken(token: $0.token, bytes: Array(engine.tokenPiece($0.token)), logprob: $0.logprob)
-                }
-                memo[path] = scored
-                return scored
+                decodedPath = path
             }
-            // The prompt's own distribution is read before anything else is decoded.
-            _ = candidates(after: [], count: PinyinReadingSearch.Limits().englishCandidates)
-            let best = PinyinReadingSearch.best(
-                keys: keys, scheme: scheme, literal: preparation.healingPrefix,
-                scorer: { path, count in candidates(after: path, count: count) }
-            )
+
+            let best = try PinyinReadingSearch.best(keys: keys, scheme: scheme, literal: preparation.healingPrefix,
+                                                     limits: limits) { path, constraint in
+                try Task.checkCancellation()
+                let mask = masks.mask(for: constraint, lookup: self.pinyinVocabularyMatches)
+                guard !mask.tokenIDs.isEmpty else { return [] }
+                try selectPath(path)
+                return mask.tokenIDs.withUnsafeBufferPointer { ids in
+                    mask.ends.withUnsafeBufferPointer { groups in
+                        let scores = self.engine.scoreTokenGroups(sequenceID, ids.baseAddress, Int32(ids.count), groups.baseAddress,
+                                                                  Int32(groups.count), Int32(limits.beamWidth),
+                                                                  limits.floor(for: constraint.reading))
+                        return scores.map { candidate in
+                            .init(token: candidate.token, bytes: Array(self.engine.tokenPiece(candidate.token)), logprob: candidate.logprob)
+                        }
+                    }
+                }
+            }
             var continuation: [Int32] = []
-            if let best, failure == nil {
-                // Greedy continuation after the reading, stopping at a line break or end of text.
+            if let best {
+                // Only the unconstrained tail asks for the ordinary highest-probability token.
                 for _ in 0..<options.maxPredictionTokens {
-                    guard let next = candidates(after: best.tokens + continuation, count: 1).first,
-                          !next.bytes.isEmpty, !next.bytes.contains(0x0A) else { break }
+                    try selectPath(best.tokens + continuation)
+                    guard let next = engine.topCandidates(sequenceID, 1).first else { break }
+                    let piece = engine.tokenPiece(next.token)
+                    guard !piece.isEmpty, !piece.contains(0x0A) else { break }
                     continuation.append(next.token)
                 }
-            }
-            // Leave exactly the prompt, as `prefill` does; a sequence that cannot rewind is dropped.
-            if !engine.trimKV(sequenceID, Int32(promptLength)) {
-                discardAutocompleteSequence()
-                droppedCacheReason = "a pinyin search could not keep its prompt"
             }
             CotabbyLogger.runtime.info(
                 "Pinyin search: reading=\(best?.reading.rawValue ?? "none") prompt_tokens=\(promptLength) decoded_tokens=\(decodes)"
             )
-            if CotabbyDebugOptions.isEnabled {
-                let expected = (memo[[]] ?? []).prefix(5).compactMap { String(bytes: $0.bytes, encoding: .utf8)?.debugDescription }
-                let literal = String(bytes: preparation.healingPrefix, encoding: .utf8)?.debugDescription ?? ""
-                CotabbyLogger.runtime.debug(
-                    "Pinyin details: keys=\(keys) matched=\(best?.matched ?? "") literal=\(literal) expected=\(expected)"
-                )
-            }
-            if let failure { throw failure }
             guard let best else { return nil }
             var bytes = (best.tokens + continuation).flatMap { Array(engine.tokenPiece($0)) }
             // The continuation can stop inside a character the next token would have finished.
@@ -403,6 +397,22 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 reading: best.reading, matched: best.matched, text: text, logprob: best.logprob, decodedTokens: decodes
             )
         }
+    }
+
+    /// One batched lookup in the per-model decoded-byte index. A candidate may cover multiple
+    /// characters, so the constraint checks its complete piece before scoring any token IDs.
+    private func pinyinVocabularyMatches(_ prefixes: [[UInt8]]) -> PinyinReadingSearch.Pieces {
+        var bytes: [UInt8] = [], ends: [Int32] = []
+        for prefix in prefixes where !prefix.isEmpty {
+            bytes.append(contentsOf: prefix)
+            ends.append(Int32(bytes.count))
+        }
+        let matches = bytes.withUnsafeBufferPointer { text in
+            ends.withUnsafeBufferPointer { lengths in
+                engine.vocabularyMatches(text.baseAddress, Int32(text.count), lengths.baseAddress, Int32(lengths.count))
+            }
+        }
+        return .init(ids: Array(matches.tokens), ends: Array(matches.ends), bytes: Array(matches.bytes))
     }
 
     /// Runs `body` as the one autocomplete operation in flight. Registering with the lifecycle

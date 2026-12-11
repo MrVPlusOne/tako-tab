@@ -1,5 +1,6 @@
 #include "CotabbyInferenceEngine.h"
 #include "TokenHealing.h"
+#include "ConstrainedLogits.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1056,6 +1057,41 @@ void CotabbyInferenceEngine::setForceWordContinuation(int32_t sequence_id, bool 
     }
 }
 
+VocabularyMatches CotabbyInferenceEngine::vocabularyMatches(const uint8_t* bytes, int32_t size,
+                                                            const int32_t* ends, int32_t prefix_count) const {
+    VocabularyMatches result;
+    if (!impl_ || !impl_->model || !bytes || !ends || size <= 0 || prefix_count <= 0 || ends[prefix_count - 1] != size)
+        return result;
+    std::vector<std::string_view> prefixes;
+    prefixes.reserve(prefix_count);
+    int32_t start = 0;
+    for (int32_t i = 0; i < prefix_count; ++i) {
+        if (ends[i] <= start || ends[i] > size) return result;
+        prefixes.emplace_back(reinterpret_cast<const char*>(bytes + start), static_cast<size_t>(ends[i] - start));
+        start = ends[i];
+    }
+    for (auto entry : impl_->healing_vocabulary.compatibleEntries(prefixes)) {
+        result.tokens.push_back(entry->token);
+        result.bytes.insert(result.bytes.end(), entry->piece.begin(), entry->piece.end());
+        result.ends.push_back(static_cast<int32_t>(result.bytes.size()));
+    }
+    return result;
+}
+
+std::vector<TokenCandidate> CotabbyInferenceEngine::scoreTokenGroups(int32_t sequence_id, const int32_t* tokens,
+        int32_t token_count, const int32_t* ends, int32_t group_count, int32_t per_group, float minimum_logprob) {
+    std::vector<TokenCandidate> result;
+    if (!impl_ || !impl_->model || !impl_->shared_ctx || !tokens || !ends || group_count <= 0 ||
+        token_count <= 0 || per_group <= 0 || ends[group_count - 1] != token_count) return result;
+    SequenceState* seq = impl_->findSequence(sequence_id);
+    if (!seq || !seq->cache_valid || seq->kv_position_count == 0) return result;
+    std::lock_guard<std::mutex> lock(impl_->decode_mutex);
+    const float* logits = llama_get_logits_ith(impl_->shared_ctx, -1);
+    if (!logits) return result;
+    const int size = llama_vocab_n_tokens(impl_->vocab);
+    return cotabby::scoreTokenGroups(logits, size, tokens, token_count, ends, group_count, per_group, minimum_logprob);
+}
+
 std::vector<TokenCandidate> CotabbyInferenceEngine::topCandidates(int32_t sequence_id, int count) {
     std::vector<TokenCandidate> candidates;
     if (!impl_ || !impl_->model || !impl_->vocab || !impl_->shared_ctx || count <= 0) return candidates;
@@ -1070,11 +1106,7 @@ std::vector<TokenCandidate> CotabbyInferenceEngine::topCandidates(int32_t sequen
     const int vocabulary_size = llama_vocab_n_tokens(impl_->vocab);
     const int kept = std::min(count, vocabulary_size);
 
-    float max_logit = -INFINITY;
-    for (int i = 0; i < vocabulary_size; ++i) max_logit = std::max(max_logit, logits[i]);
-    double sum = 0;
-    for (int i = 0; i < vocabulary_size; ++i) sum += std::exp(static_cast<double>(logits[i] - max_logit));
-    const float log_normalizer = max_logit + static_cast<float>(std::log(sum));
+    const float log_normalizer = cotabby::logNormalizer(logits, vocabulary_size);
 
     std::vector<int32_t> ids(vocabulary_size);
     for (int i = 0; i < vocabulary_size; ++i) ids[i] = i;
