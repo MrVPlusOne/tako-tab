@@ -70,6 +70,11 @@ jobs:
             -o "$RUNNER_TEMP/cotabby-token-healing-tests"
           "$RUNNER_TEMP/cotabby-token-healing-tests"
 
+      - name: Compile the keyboard check and read-only editor observer
+        env:
+          COTABBY_SIGNING_IDENTITY: "-"
+        run: scripts/e2e/build_e2e_app.sh
+
       - name: Run tests
         # Parallel testing runs test classes in several test-host clones, which halves the test
         # time on the runner (about 2 minutes instead of 4). Tests that persist settings already

@@ -286,48 +286,66 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), false)
     }
 
-    /// The intermediate AX selection normally blocks suggestions. Only the exact range we asked
-    /// the editor to select can be replaced, and the page receives no Escape at any point.
-    func testWebAcceptReplacesOnlyTheVerifiedSpellingWithoutEscape() async {
+    /// Chrome can report a perfectly ordinary caret throughout composition. Its own candidate
+    /// must commit and the IME dialog must close before a punctuation-only suffix can be pasted.
+    func testWebAcceptCommitsTheCandidateBeforeAppendingOnlyTheMissingSuffix() async {
         let (rig, panel) = makePinyinRig(web: true)
-        rig.inserter.onCancelComposition = { XCTFail("Escape would reach the page"); return false }
-        var didSelect = false
-        rig.inserter.preeditSelection = PinyinPreeditSelection(spelling: "ha'ha", select: {
-            didSelect = true
-            rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
-                precedingText: "请", selection: NSRange(location: 1, length: 5), isWebContentField: true
-            ), capability: .blocked(FocusCapability.selectedTextReason))
+        var dialog = true
+        rig.coordinator.pinyinCandidateWindowVisible = { dialog }
+        rig.inserter.pinyinTextSelection = PinyinTextSelection(spelling: "ha'ha", select: {
+            XCTFail("Must not select the active preedit"); return false
+        }, isSelected: { false })
+        rig.inserter.onCommitCandidate = {
+            rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请哈哈", isWebContentField: true))
             return true
-        }, isSelected: { didSelect })
-        for key in "haha" {
-            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
         }
-        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha", isWebContentField: true))
-        await waitUntil { panel.text != nil }
+        await showWebOffer(rig, panel)
         XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
-        await waitUntil { rig.inserter.insertedChunks == ["哈哈。"] }
+        await Task.yield()
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+        dialog = false
+        await waitUntil { rig.inserter.insertedChunks == ["。"] }
         rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请哈哈。", isWebContentField: true))
         await waitUntil { rig.interactionState.activeSession?.remainingText == "还有呢" }
     }
 
-    func testWebReplacementStopsIfTheSelectedSpellingChangesBeforePaste() async {
+    func testWebAcceptDoesNotPasteWhileTheIMEStillOwnsItsCandidate() async {
         let (rig, panel) = makePinyinRig(web: true)
-        var reads = 0
-        rig.inserter.preeditSelection = PinyinPreeditSelection(spelling: "ha'ha", select: {
-            rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
-                precedingText: "请", selection: NSRange(location: 1, length: 5), isWebContentField: true
-            ), capability: .blocked(FocusCapability.selectedTextReason))
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        rig.inserter.pinyinTextSelection = PinyinTextSelection(spelling: "ha'ha", select: { false }, isSelected: { false })
+        rig.inserter.onCommitCandidate = {
+            // The field already looks committed; only the live dialog gives the stale composition away.
+            rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请哈哈", isWebContentField: true))
             return true
-        }, isSelected: {
-            reads += 1
-            return reads == 1
-        })
-        rig.inserter.onCancelComposition = { XCTFail("Escape would reach the page"); return false }
-        for key in "haha" {
-            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
         }
-        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha", isWebContentField: true))
-        await waitUntil { panel.text != nil }
+        await showWebOffer(rig, panel)
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
+        await waitUntil { !rig.coordinator.pinyinState.isAccepting }
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+        XCTAssertNil(rig.interactionState.activeSession)
+    }
+
+    func testWebReplacementRechecksTheCommittedHomophoneBeforePaste() async {
+        let (rig, panel) = makePinyinRig(web: true)
+        var dialog = true
+        var reads = 0
+        rig.coordinator.pinyinCandidateWindowVisible = { dialog }
+        rig.inserter.pinyinTextSelection = PinyinTextSelection(spelling: "ha'ha", select: { false }, isSelected: { false })
+        rig.inserter.onCommitCandidate = {
+            dialog = false
+            rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请蛤蛤", isWebContentField: true))
+            rig.inserter.pinyinTextSelection = PinyinTextSelection(spelling: "蛤蛤", select: {
+                rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
+                    precedingText: "请", selection: NSRange(location: 1, length: 2), isWebContentField: true
+                ), capability: .blocked(FocusCapability.selectedTextReason))
+                return true
+            }, isSelected: {
+                reads += 1
+                return reads == 1
+            })
+            return true
+        }
+        await showWebOffer(rig, panel)
         XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
         await waitUntil { !rig.coordinator.pinyinState.isAccepting }
         XCTAssertGreaterThanOrEqual(reads, 2)
@@ -336,7 +354,7 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
 
     func testWebFieldWithoutASelectableSpellingKeepsTabAndNeverReceivesEscape() async {
         let (rig, panel) = makePinyinRig(web: true)
-        rig.inserter.onCancelComposition = { XCTFail("No Escape fallback"); return false }
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
         for key in "haha" {
             _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
         }
@@ -345,6 +363,15 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         XCTAssertNil(panel.text)
         XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), false)
         XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+    }
+
+    private func showWebOffer(_ rig: CoordinatorRig, _ panel: RecordingPinyinPanel) async {
+        rig.inserter.onCancelComposition = { XCTFail("Escape would reach the page"); return false }
+        for key in "haha" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
+        }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha", isWebContentField: true))
+        await waitUntil { panel.text != nil }
     }
 
     func testScreenshotShortcutKeepsTheVisiblePinyinOfferAndItsSpelling() async {

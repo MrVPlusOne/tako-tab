@@ -509,7 +509,9 @@ extension SuggestionCoordinator {
     func releasePostExhaustionAcceptanceWindow() {
         guard postExhaustionAcceptanceState.isArmed else { return }
         clearPostExhaustionAcceptanceWindow()
-        updateAcceptInterception()
+        // A visible ghost or pinyin card already owns the tap; releasing this extra owner only
+        // changes the monitor when the host really should get Tab back.
+        if !ownsSuggestionAcceptKey { inputMonitor.setAcceptInterceptionActive(false) }
     }
 
     /// Once a regenerated continuation is on screen, accepts its first word if the user pressed Tab

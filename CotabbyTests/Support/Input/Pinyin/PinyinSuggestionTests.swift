@@ -22,6 +22,14 @@ final class PinyinSuggestionTests: XCTestCase {
 
     /// Sogou's published chart: zh/ch/sh on V/I/U, ing on `;`, a syllable without an initial is O
     /// plus its final's key.
+    func testCommittedCandidateMustCoverEveryKeyAndPreserveTheOriginalText() {
+        let matcher = PinyinKeyMatcher(keys: "vide", scheme: .sogouShuangpin)
+        XCTAssertEqual(matcher.committedCandidate(in: "答复是值得", after: "答复是"), "值得")
+        XCTAssertNil(matcher.committedCandidate(in: "答复是vi'de", after: "答复是"))
+        XCTAssertNil(matcher.committedCandidate(in: "答复是值得值得", after: "答复是"))
+        XCTAssertNil(matcher.committedCandidate(in: "标题是值得", after: "答复是"))
+    }
+
     func testSogouShuangpinKeys() {
         let keys = { PinyinScheme.sogouShuangpin.keys(forSyllable: $0) }
         XCTAssertEqual(keys("chuang"), "id")

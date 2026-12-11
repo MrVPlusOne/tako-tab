@@ -189,7 +189,7 @@ protocol SuggestionSettingsProviding: AnyObject {
 /// A short-lived range in the focused editor. Preparing it reads the spelling; only an actual
 /// acceptance selects it. Both closures check the original AX element and the live range again.
 @MainActor
-struct PinyinPreeditSelection {
+struct PinyinTextSelection {
     let spelling: String
     let select: () -> Bool
     let isSelected: () -> Bool
@@ -203,10 +203,12 @@ protocol SuggestionInserting: AnyObject {
     /// Whether this host exposes the Paste action needed after clearing a composition. A bare
     /// synthetic Cmd-V can be ignored without any error and cannot justify sending Escape.
     func supportsCompositionPaste(in processIdentifier: Int32) -> Bool
-    func preparePreeditSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinPreeditSelection?
+    func preparePinyinSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinTextSelection?
     /// Presses Escape once, tagged as Cotabby's own event, to make the input method drop the keys it
     /// is composing (before a pinyin suggestion replaces them). False when no event could be made.
     func cancelInputMethodComposition() -> Bool
+    /// Space lets the IME commit its own highlighted candidate and close its session in the host.
+    func commitInputMethodCandidate() -> Bool
     /// Inserts `text` only through the paste path, never by a synthetic keystroke, which an input
     /// method would take as more keys to compose.
     func pasteOnly(_ text: String, into processIdentifier: Int32, while valid: () -> Bool) -> Bool

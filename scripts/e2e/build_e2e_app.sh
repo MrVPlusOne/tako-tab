@@ -11,7 +11,7 @@ identity=${COTABBY_SIGNING_IDENTITY:?Set COTABBY_SIGNING_IDENTITY so the Accessi
 app="$root/build/ghost-e2e/Cotabby E2E.app"
 mkdir -p "$app/Contents/MacOS"
 swiftc -O -parse-as-library "$root/scripts/e2e/GhostE2E.swift" "$root/scripts/e2e/GhostSnapshots.swift" \
-    "$root/scripts/e2e/PinyinCardCheck.swift" "$root/scripts/e2e/MenuSnapshot.swift" "$root/CotabbyTests/Evals/GhostTypingScenario.swift" \
+    "$root/scripts/e2e/PinyinEditorObservation.swift" "$root/scripts/e2e/PinyinCardCheck.swift" "$root/scripts/e2e/MenuSnapshot.swift" "$root/CotabbyTests/Evals/GhostTypingScenario.swift" \
     -o "$app/Contents/MacOS/CotabbyE2E" >&2
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

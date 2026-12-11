@@ -23,6 +23,17 @@ enum GhostE2EApp {
 
     static func main() {
         let environment = ProcessInfo.processInfo.environment
+        if let output = environment["PINYIN_OBSERVATION_REPORT"], let host = environment["PINYIN_OBSERVATION_APP"],
+           let title = environment["PINYIN_OBSERVATION_WINDOW"], let target = environment["GHOST_E2E_TARGET_ID"] {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.prohibited)
+            Task { @MainActor in
+                await PinyinEditorObservation.record(host: host, window: title, target: target, output: output)
+                app.terminate(nil)
+            }
+            app.run()
+            return
+        }
         // The same app also drives the ghost pictures in other apps (`run_ghost_snapshots.sh`).
         if let configuration = GhostSnapshotDriver.Configuration(environment: environment) {
             let app = NSApplication.shared
