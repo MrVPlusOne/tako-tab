@@ -18,7 +18,12 @@ ROOT = Path(__file__).resolve().parents[2]
 class WorkspacePreparationTests(unittest.TestCase):
     def test_prepared_workspace_uses_the_project_and_canonical_remote_pins(self):
         with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / "workspace & packages"
+            # The system temporary directory can itself be a symlink on macOS.
+            real = Path(directory) / "nested" / "temporary"
+            real.mkdir(parents=True)
+            alias = Path(directory) / "alias"
+            alias.symlink_to(real, target_is_directory=True)
+            output = alias / "workspace & packages"
             subprocess.run([ROOT / "scripts/prepare_cotabby_workspace.sh", output], check=True)
             workspace = output / "Cotabby.xcworkspace"
             refs = ET.parse(workspace / "contents.xcworkspacedata").findall("FileRef")
