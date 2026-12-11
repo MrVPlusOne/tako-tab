@@ -21,7 +21,7 @@ python3 scripts/model_eval.py \
   --output build/eval/model-qualification/huggingface-first
 ```
 
-Prepare the pinned native workspace first using `scripts/prepare_cotabby_workspace.sh` if needed.
+Prepare the workspace with pinned dependencies first using `scripts/prepare_cotabby_workspace.sh` if needed.
 This one command searches, chooses candidates, downloads them, and runs qualification unattended.
 Add `--plan` to query metadata and inspect the shortlist without downloading weights or running Xcode.
 Pass `--discover-hf` explicitly to combine discovery with local/manifest candidates.
@@ -62,7 +62,7 @@ The API contract follows [Hugging Face Hub documentation](https://huggingface.co
 
 ## One command for a directory of candidates
 
-Prepare the pinned native workspace once using `scripts/prepare_cotabby_workspace.sh`, then run:
+Prepare the workspace with pinned dependencies once using `scripts/prepare_cotabby_workspace.sh`, then run:
 
 ```sh
 python3 scripts/model_eval.py \

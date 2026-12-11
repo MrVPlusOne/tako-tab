@@ -342,7 +342,10 @@ struct FocusSnapshotResolver {
             fieldPlaceholder: fieldPlaceholder,
             hostTextMetrics: Self.mergingRunLinePitch(hostTextMetrics, edges: observedContentEdges),
             elementFrameRect: resolvedCandidate.elementFrameRect,
-            hostMarkedTextRange: resolvedCandidate.markedTextRange ?? chromiumCompletionRange ?? smartComposeRange
+            hostMarkedTextRange: resolvedCandidate.markedTextRange ?? chromiumCompletionRange ?? smartComposeRange,
+            compositionEndsAtCaret: HostMarkedTextPolicy.compositionEndsAtCaret(
+                resolvedCandidate.markedTextRange, caret: resolvedCandidate.documentCaretLocation
+            )
         )
 
         if let reason = blockedReason(
@@ -450,7 +453,7 @@ struct FocusSnapshotResolver {
                 ]
             )
         }
-        return "Text is currently selected."
+        return FocusCapability.selectedTextReason
     }
 
     /// Reads the host's font/color at the caret through the style cache: one attributed-string read

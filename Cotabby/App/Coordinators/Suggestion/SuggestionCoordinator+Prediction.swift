@@ -1206,7 +1206,7 @@ extension SuggestionCoordinator {
 
     /// Shows a fresh session's ghost. A host prediction that appeared while the model was thinking
     /// owns the spot right now; the session is then kept and shows itself once the host span clears.
-    private func presentFreshSession(_ session: ActiveSuggestionSession, liveContext: FocusedInputContext) {
+    func presentFreshSession(_ session: ActiveSuggestionSession, liveContext: FocusedInputContext) {
         if liveContext.hasHostMarkedText {
             holdForHostMarkedText()
         } else if !waitsForMore(session) {
@@ -1464,6 +1464,7 @@ extension SuggestionCoordinator {
     /// focused element" between field switches); every other caller decides by the current
     /// snapshot (see `shouldKeepVisualContextWhileDisabled`) so both agree on when it survives.
     func disablePredictions(reason: String, preservingVisualContext: Bool = false) {
+        endPinyinComposition(reason: reason)
         suggestionPresentationTiming.clear()
         // In a field that stays blocked (capability, per-app, per-domain), every keystroke routes
         // here. Once the pipeline is already torn down for this exact reason there is nothing

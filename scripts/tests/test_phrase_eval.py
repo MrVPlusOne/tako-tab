@@ -110,6 +110,24 @@ class PhraseEvalCLITests(unittest.TestCase):
             self.assertTrue(record['error']['message'])
             self.assertNotIn('after', record)
 
+    def test_local_engine_edits_invalidate_project_and_workspace_builds(self):
+        with self.resolution_fixture() as (root, workspace, _):
+            engine = root / 'Packages/CotabbyInference/Sources/engine.cpp'
+            engine.parent.mkdir(parents=True)
+            engine.write_text('first version')
+            (workspace / 'contents.xcworkspacedata').write_text('<Workspace><FileRef location="group:Cotabby.xcodeproj" /></Workspace>')
+
+            def tracked_sources(command, cwd):
+                self.assertEqual(root, cwd)
+                self.assertIn('Packages/CotabbyInference', command)
+                return b'Packages/CotabbyInference/Sources/engine.cpp\0'
+
+            with mock.patch.object(eval_cli.subprocess, 'check_output', side_effect=tracked_sources):
+                before = [eval_cli.build_input_fingerprint(w) for w in (None, workspace)]
+                engine.write_text('second version')
+                after = [eval_cli.build_input_fingerprint(w) for w in (None, workspace)]
+            self.assertTrue(all(old != new for old, new in zip(before, after)))
+
     def test_lock_named_fixture_is_not_exempt_from_source_guard(self):
         with self.resolution_fixture() as (root, workspace, _):
             fixture = root / 'CotabbyTests/Package.resolved'

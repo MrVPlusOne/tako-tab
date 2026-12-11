@@ -3,7 +3,7 @@
 // The Mac exports every generation request the in-app replay makes (scripts/phrase_eval.py run
 // --export-requests): the exact prompt text and the generation options, in replay order, grouped
 // by the prompt-cache resets between phrases. This program runs those requests through the app's
-// own native engine (CotabbyInferenceEngine, built from the pinned source with CUDA) and writes the
+// own native engine (CotabbyInferenceEngine, built from the same source with CUDA) and writes the
 // raw decode of each; the Mac then scores them with the app's Swift code (--recorded-outputs).
 //
 // What is ported from Swift, and from where (keep in step when those change):

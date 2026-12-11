@@ -46,7 +46,7 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      - name: Prepare matching inference dependency
+      - name: Prepare workspace with pinned dependencies
         run: scripts/prepare_cotabby_workspace.sh
 
       - name: Toolchain info
@@ -60,6 +60,15 @@ jobs:
       # host app's Contents/PlugIns for loading.
       - name: Test Python tooling
         run: python3 -m unittest discover -s scripts/tests
+
+      - name: Test the native inference package
+        working-directory: Packages/CotabbyInference
+        run: |
+          swift test --scratch-path "$RUNNER_TEMP/cotabby-inference-build"
+          clang++ -std=c++17 -I Sources/CotabbyInferenceEngine \
+            Sources/CotabbyInferenceEngine/TokenHealing.cpp Tests/TokenHealingTests.cpp \
+            -o "$RUNNER_TEMP/cotabby-token-healing-tests"
+          "$RUNNER_TEMP/cotabby-token-healing-tests"
 
       - name: Run tests
         # Parallel testing runs test classes in several test-host clones, which halves the test

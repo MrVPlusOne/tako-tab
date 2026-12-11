@@ -294,6 +294,16 @@ final class CotabbyAppEnvironment {
             assumesComposingInputSource || (keyboardInputSourceMonitor?.isComposingIMEActive ?? false)
         }
         suggestionCoordinator.fillInTheMiddleModel = { [weak runtimeManager] in runtimeManager?.fillInTheMiddleModel }
+        suggestionCoordinator.pinyinInputSourceProvider = { [weak keyboardInputSourceMonitor] in
+            keyboardInputSourceMonitor?.isPinyinInputSourceActive ?? false
+        }
+        keyboardInputSourceMonitor.onInputSourceChanged = { [weak suggestionCoordinator] in
+            suggestionCoordinator?.endPinyinComposition(reason: "input source changed")
+        }
+        suggestionCoordinator.pinyinCandidateWindowVisible = { [weak keyboardInputSourceMonitor] in
+            keyboardInputSourceMonitor?.hasCandidateDialog ?? false
+        }
+        suggestionCoordinator.pinyinOfferPresenter = PinyinOfferPanelController()
         // A click may place the caret, so no suggestion starts there until the user types.
         inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard, weak suggestionCoordinator] point in
             calendarAccessibilityCaptureGuard?.handlePointerDown(atAccessibilityPoint: point)

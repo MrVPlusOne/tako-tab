@@ -205,4 +205,10 @@ extension OpenAICompatibleSuggestionEngine {
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
         nil
     }
+
+    /// An endpoint cannot constrain its output to the keys.
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput? {
+        nil
+    }
 }

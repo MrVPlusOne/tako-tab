@@ -414,4 +414,9 @@ extension ControlledTypingEngine {
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
         nil
     }
+
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput? {
+        nil
+    }
 }

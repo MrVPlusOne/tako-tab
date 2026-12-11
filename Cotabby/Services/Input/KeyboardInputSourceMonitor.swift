@@ -1,3 +1,4 @@
+import AppKit
 import Carbon.HIToolbox
 import Foundation
 import Logging
@@ -21,8 +22,28 @@ final class KeyboardInputSourceMonitor {
     /// notification, so reads at accept time are cheap and (since switching sources fires the
     /// notification first) current.
     private(set) var isComposingIMEActive = false
+    /// True while a Chinese pinyin input method is selected (`PinyinInputSources`), for pinyin
+    /// suggestions. Refreshed with `isComposingIMEActive`.
+    private(set) var isPinyinInputSourceActive = false
+
+    var onInputSourceChanged: (() -> Void)?
+    private var inputMethodBundleID: String?
+
+    /// WeChat exposes its open candidate list as an AX system dialog. Query only the selected
+    /// input method and only when literal echoed letters are otherwise ambiguous. No candidate
+    /// strings or other applications’ window contents are needed.
+    var hasCandidateDialog: Bool {
+        guard isPinyinInputSourceActive, let inputMethodBundleID else { return false }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: inputMethodBundleID).contains { app in
+            AXHelper.windows(forApplicationPID: app.processIdentifier).contains { window in
+                AXHelper.stringValue(for: kAXSubroleAttribute as CFString, on: window) == kAXSystemDialogSubrole as String
+            }
+        }
+    }
 
     private var observer: NSObjectProtocol?
+    private var lastSourceID: String?
+    private var lastModeID: String?
 
     init() {
         refresh()
@@ -54,9 +75,16 @@ final class KeyboardInputSourceMonitor {
 
     private func handleInputSourceChanged() {
         let wasComposing = isComposingIMEActive
+        let wasPinyin = isPinyinInputSourceActive
+        let previousSource = lastSourceID, previousMode = lastModeID
         refresh()
-        if wasComposing != isComposingIMEActive {
-            CotabbyLogger.app.info("Composing IME active changed to \(self.isComposingIMEActive)")
+        if previousSource != lastSourceID || previousMode != lastModeID || wasPinyin != isPinyinInputSourceActive {
+            onInputSourceChanged?()
+        }
+        if wasComposing != isComposingIMEActive || wasPinyin != isPinyinInputSourceActive {
+            let source = lastSourceID ?? "none", mode = lastModeID ?? "none"
+            // swiftlint:disable:next line_length
+            CotabbyLogger.app.info("Input source changed: composing=\(self.isComposingIMEActive) pinyin=\(self.isPinyinInputSourceActive) source=\(source) mode=\(mode)")
         }
     }
 
@@ -64,6 +92,7 @@ final class KeyboardInputSourceMonitor {
     private func refresh() {
         guard let unmanagedSource = TISCopyCurrentKeyboardInputSource() else {
             isComposingIMEActive = false
+            isPinyinInputSourceActive = false
             return
         }
         let source = unmanagedSource.takeRetainedValue()
@@ -76,6 +105,12 @@ final class KeyboardInputSourceMonitor {
             isKeyboardLayout: isKeyboardLayout,
             inputModeID: inputModeID
         )
+        inputMethodBundleID = Self.stringProperty(source, kTISPropertyBundleID)
+        let sourceID = Self.stringProperty(source, kTISPropertyInputSourceID)
+        lastSourceID = sourceID
+        lastModeID = inputModeID
+        isPinyinInputSourceActive = isComposingIMEActive
+            && PinyinInputSources.isPinyin(sourceID: sourceID, inputModeID: inputModeID)
     }
 
     /// Reads a CFString-valued TIS property as a Swift `String`. `TISGetInputSourceProperty` returns a

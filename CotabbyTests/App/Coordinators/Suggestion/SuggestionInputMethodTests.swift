@@ -167,6 +167,239 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
     }
 
+    /// Replays a host that publishes a formatted spelling without an AX marked range. The real
+    /// monitor checks both the consuming tap and its preflight before delivering an accept.
+    func testPinyinCardOwnsTabAndPastesOnlyAfterEscapeRestoresTheField() async {
+        let (rig, panel) = makePinyinRig()
+        typeWithoutMarking("haha", after: "请", in: rig)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha"))
+        await waitUntil { panel.text == "哈哈。还有呢" }
+        rig.overlayController.hide(reason: "ordinary ghost hidden during composition")
+        XCTAssertTrue(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
+        XCTAssertEqual(rig.inputMonitor.acceptInterceptionRequests.last, true)
+        var cancelled = false
+        rig.inserter.onCancelComposition = {
+            cancelled = true
+            return true
+        }
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
+        XCTAssertTrue(cancelled)
+        XCTAssertNil(panel.text)
+        XCTAssertFalse(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请"))
+        await waitUntil { rig.inserter.insertedChunks == ["哈哈。"] }
+        XCTAssertNil(rig.interactionState.activeSession, "A sent paste has not been observed in the host.")
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请哈哈。"))
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "还有呢" }
+        XCTAssertEqual(rig.overlayController.shownTexts.last, "还有呢")
+    }
+
+    /// Literal AX letters need the candidate dialog. If Escape commits a candidate or the focus
+    /// moves to another field with the same original text, no paste may follow.
+    func testPinyinLiteralEchoAndFocusSwitchDuringEscape() async {
+        let (rig, panel) = makePinyinRig()
+        typeWithoutMarking("ha", after: "请", in: rig)
+        await rig.coordinator.pinyinState.search?.value
+        XCTAssertNil(panel.text)
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        typeWithoutMarking("h", after: "请ha", in: rig)
+        await waitUntil { panel.text != nil }
+        rig.inserter.onCancelComposition = { true }
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(elementIdentifier: "another", precedingText: "请"))
+        XCTAssertFalse(rig.coordinator.pinyinState.isAccepting)
+        await Task.yield()
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+    }
+
+    func testPinyinEchoThatEscapeDidNotClearIsNeverPastedOver() async {
+        let (rig, panel) = makePinyinRig()
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        typeWithoutMarking("ha", after: "请", in: rig)
+        await waitUntil { panel.text != nil }
+        rig.inserter.onCancelComposition = { true }
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请哈"))
+        await waitUntil { !rig.coordinator.pinyinState.isAccepting }
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+    }
+
+    func testDispatchedPasteThatDidNotLandDoesNotPublishATailOrRetry() async {
+        let (rig, panel) = makePinyinRig()
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        typeWithoutMarking("haha", after: "请", in: rig)
+        await waitUntil { panel.text != nil }
+        rig.inserter.onCancelComposition = { true }
+        _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48))
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请"))
+        await waitUntil { !rig.coordinator.pinyinState.isAccepting }
+        XCTAssertEqual(rig.inserter.insertedChunks, ["哈哈。"])
+        XCTAssertFalse(rig.overlayController.shownTexts.contains("还有呢"))
+    }
+
+    func testMissingPasteCommandLeavesTheCompositionAndTabWithTheHost() async {
+        let (rig, panel) = makePinyinRig()
+        rig.inserter.supportsPaste = false
+        rig.inserter.onCancelComposition = { XCTFail("Escape would discard the input method’s keys"); return false }
+        typeWithoutMarking("haha", after: "请", in: rig)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha"))
+        await rig.coordinator.pinyinState.search?.value
+        XCTAssertNil(panel.text)
+        XCTAssertFalse(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), false)
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+    }
+
+    func testPasteCommandLostAfterShowingTheCardLeavesTabUntouched() async {
+        let (rig, panel) = makePinyinRig()
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        typeWithoutMarking("haha", after: "请", in: rig)
+        await waitUntil { panel.text != nil }
+        rig.inserter.supportsPaste = false
+        rig.inserter.onCancelComposition = { XCTFail("Must recheck the Paste command before Escape"); return false }
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), false)
+        XCTAssertNil(panel.text)
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+    }
+
+    func testInlineHostPredictionAfterTheCaretIsNeverAPinyinOffer() async {
+        let (rig, panel) = makePinyinRig()
+        typeWithoutMarking("haha", after: "请", in: rig)
+        let prefix = "请haha"
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: prefix,
+            hostMarkedTextRange: NSRange(location: prefix.utf16.count, length: 3)))
+        await rig.coordinator.pinyinState.search?.value
+        XCTAssertNil(panel.text)
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), false)
+    }
+
+    func testCandidateNavigationWithdrawsPinyinUntilTheCurrentCompositionEnds() async {
+        let (rig, panel) = makePinyinRig()
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        typeWithoutMarking("ha", after: "请", in: rig)
+        await waitUntil { panel.text != nil }
+        _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .navigation, keyCode: 123))
+        typeWithoutMarking("h", after: "请ha", in: rig)
+        await rig.coordinator.pinyinState.search?.value
+        XCTAssertNil(panel.text)
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), false)
+    }
+
+    /// The intermediate AX selection normally blocks suggestions. Only the exact range we asked
+    /// the editor to select can be replaced, and the page receives no Escape at any point.
+    func testWebAcceptReplacesOnlyTheVerifiedSpellingWithoutEscape() async {
+        let (rig, panel) = makePinyinRig(web: true)
+        rig.inserter.onCancelComposition = { XCTFail("Escape would reach the page"); return false }
+        var didSelect = false
+        rig.inserter.preeditSelection = PinyinPreeditSelection(spelling: "ha'ha", select: {
+            didSelect = true
+            rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
+                precedingText: "请", selection: NSRange(location: 1, length: 5), isWebContentField: true
+            ), capability: .blocked(FocusCapability.selectedTextReason))
+            return true
+        }, isSelected: { didSelect })
+        for key in "haha" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
+        }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha", isWebContentField: true))
+        await waitUntil { panel.text != nil }
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
+        await waitUntil { rig.inserter.insertedChunks == ["哈哈。"] }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请哈哈。", isWebContentField: true))
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "还有呢" }
+    }
+
+    func testWebReplacementStopsIfTheSelectedSpellingChangesBeforePaste() async {
+        let (rig, panel) = makePinyinRig(web: true)
+        var reads = 0
+        rig.inserter.preeditSelection = PinyinPreeditSelection(spelling: "ha'ha", select: {
+            rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
+                precedingText: "请", selection: NSRange(location: 1, length: 5), isWebContentField: true
+            ), capability: .blocked(FocusCapability.selectedTextReason))
+            return true
+        }, isSelected: {
+            reads += 1
+            return reads == 1
+        })
+        rig.inserter.onCancelComposition = { XCTFail("Escape would reach the page"); return false }
+        for key in "haha" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
+        }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha", isWebContentField: true))
+        await waitUntil { panel.text != nil }
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
+        await waitUntil { !rig.coordinator.pinyinState.isAccepting }
+        XCTAssertGreaterThanOrEqual(reads, 2)
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+    }
+
+    func testWebFieldWithoutASelectableSpellingKeepsTabAndNeverReceivesEscape() async {
+        let (rig, panel) = makePinyinRig(web: true)
+        rig.inserter.onCancelComposition = { XCTFail("No Escape fallback"); return false }
+        for key in "haha" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
+        }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha", isWebContentField: true))
+        await rig.coordinator.pinyinState.search?.value
+        XCTAssertNil(panel.text)
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), false)
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+    }
+
+    func testScreenshotShortcutKeepsTheVisiblePinyinOfferAndItsSpelling() async {
+        let (rig, panel) = makePinyinRig()
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        typeWithoutMarking("haha", after: "请", in: rig)
+        await waitUntil { panel.text != nil }
+        let shown = panel.text
+        _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(
+            kind: .other, keyCode: 21, characters: "4", flags: [.maskCommand, .maskShift]
+        ))
+        XCTAssertEqual(panel.text, shown)
+        XCTAssertEqual(rig.coordinator.pinyinState.composition.keys, "haha")
+        XCTAssertTrue(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
+        XCTAssertTrue(rig.coordinator.inputMethodComposition.isComposing)
+    }
+
+    func testNotesTitleFollowsThePreeditWithoutStartingAnotherSearchSession() async {
+        let (rig, panel) = makePinyinRig()
+        func note(_ text: String, sequence: UInt64) -> FocusedInputSnapshot {
+            CotabbyTestFixtures.focusedInputSnapshot(bundleIdentifier: "com.apple.Notes", precedingText: text,
+                                                     focusChangeSequence: sequence, windowTitle: text)
+        }
+        rig.publishFocusedInput(note("请", sequence: 10))
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        for (index, key) in "haha".enumerated() {
+            _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
+            let echo = ["h", "ha", "ha'h", "ha'ha"][index]
+            rig.publishFocusedInput(note("请" + echo, sequence: UInt64(11 + index)))
+        }
+        await waitUntil { panel.text == "哈哈。还有呢" }
+        XCTAssertEqual(rig.coordinator.pinyinState.frozenContext?.precedingText, "请")
+        XCTAssertTrue(rig.coordinator.isHoldingForHostMarkedText)
+    }
+
+    private func makePinyinRig(web: Bool = false) -> (CoordinatorRig, RecordingPinyinPanel) {
+        var settings = CotabbyTestFixtures.settingsSnapshot()
+        settings.pinyinSuggestions = .sogouShuangpin
+        let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请", isWebContentField: web)
+        let rig = retained(makeCoordinatorRig(snapshot: snapshot, settingsSnapshot: settings))
+        rig.coordinator.composingInputSourceProvider = { true }
+        rig.coordinator.pinyinInputSourceProvider = { true }
+        let panel = RecordingPinyinPanel()
+        rig.coordinator.pinyinOfferPresenter = panel
+        rig.engine.pinyinOutput = PinyinSuggestionOutput(reading: .chinese, matched: "哈哈", text: "哈哈。还有呢",
+                                                         logprob: -1, decodedTokens: 2)
+        return (rig, panel)
+    }
+
+    private final class RecordingPinyinPanel: PinyinOfferPresenting {
+        var text: String?
+        func show(_ text: String, accepting chunk: String, above caretRect: CGRect) { self.text = text }
+        func hide() { text = nil }
+    }
+
     // MARK: - Helpers
 
     private func makeRig(precedingText: String, composingInputSource: Bool = false) -> CoordinatorRig {

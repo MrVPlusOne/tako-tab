@@ -15,7 +15,7 @@ Linux GPU machine and leaves everything else where it is:
    again for each corpus, token limit or context variant (anything that changes the prompt or the
    options).
 2. **Decode (GPU).** `tako-tab-replay` decodes the export with the app's own native engine
-   (CotabbyInference at the revision `project.yml` pins, on the llama.cpp release it links, built
+   (CotabbyInference from `Packages/CotabbyInference`, on the llama.cpp release it links, built
    for CUDA) and the decode loop of `LlamaRuntimeCore`, ported to C++ in `replay.cpp`: token
    healing, prompt truncation, prompt-cache reuse within a phrase, stopping, the token budget.
    Sampling is the app's (same sampler chain and seed; llama.cpp's sampler draws the same way under
@@ -49,7 +49,7 @@ reuse (which changes nothing but the order of floating-point work), disagrees ab
 2B: 68% identical output and 94.5% identical first word, against 62% and 93% between Mac and GPU). At
 temperature 0.1 a near-tie between two tokens is decided by the last bits of the logits. So compare
 models and contexts by suite scores on the GPU, not prediction by prediction against a Mac run, and
-rerun this check after bumping the CotabbyInference revision or porting a change to the decode loop
+rerun this check after changing the native engine or porting a change to the decode loop
 (`phrase_eval.py compare` prints the share of predictions that showed the same suggestion).
 
 ## Speed

@@ -29,7 +29,8 @@ extension SuggestionSettingsData {
                 focusPollIntervalMilliseconds: 30,
                 isMultiLineEnabled: true,
                 suggestWithinWords: false,
-                showsNextWordOnlyWhileTyping: false
+                showsNextWordOnlyWhileTyping: false,
+                pinyinSuggestions: .sogouShuangpin
             ),
             context: SuggestionContextSettings(
                 isSurfaceContextEnabled: false,
@@ -84,7 +85,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
             "cotabbySelectedEngine", "cotabbyOpenAICompatibleBaseURL", "cotabbyOpenAICompatibleModelName",
             "cotabbyOpenAICompatibleAPIMode", "cotabbyFillInTheMiddleOffModels", "cotabbySuggestionTokenLimit",
             "cotabbyDebounceMilliseconds", "cotabbyFocusPollIntervalMilliseconds", "cotabbyMultiLineEnabled",
-            "cotabbySuggestWithinWords", "cotabbyNextWordOnlyWhileTyping", "cotabbySurfaceContextEnabled",
+            "cotabbySuggestWithinWords", "cotabbyNextWordOnlyWhileTyping", "cotabbyPinyinSuggestions", "cotabbySurfaceContextEnabled",
             "cotabbyFastModeEnabled", "cotabbyUserName", "cotabbyResponseLanguages", "cotabbyExtendedContext",
             "cotabbySuppressCompletionsOnTypo", "cotabbySelectedIndicatorMode", "cotabbyShowAcceptanceHint",
             "cotabbyCustomSuggestionTextColorHex", "cotabbyGhostTextOpacity", "cotabbyMenuBarIconVisible",
@@ -136,6 +137,7 @@ final class SuggestionSettingsStoreTests: XCTestCase {
             ("single line", !data.isMultiLineEnabled),
             ("within words", data.suggestWithinWords),
             ("next word while typing", data.showsNextWordOnlyWhileTyping),
+            ("pinyin suggestions off", data.pinyinSuggestions == .off),
             ("surface context on", data.isSurfaceContextEnabled),
             ("fast mode off", !data.isFastModeEnabled),
             ("no name", data.userName.isEmpty),

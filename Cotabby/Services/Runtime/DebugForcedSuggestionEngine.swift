@@ -81,4 +81,11 @@ extension DebugForcedSuggestionEngine {
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
         await wrapped.continueSuggestion(continuation, maxTokens: maxTokens)
     }
+
+    /// A forced answer replaces pinyin suggestions too; otherwise the wrapped engine answers.
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput? {
+        guard forcedText == nil else { return nil }
+        return try await wrapped.pinyinSuggestion(for: request, keys: keys, scheme: scheme)
+    }
 }

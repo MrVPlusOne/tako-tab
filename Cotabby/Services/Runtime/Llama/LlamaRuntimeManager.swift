@@ -213,6 +213,30 @@ final class LlamaRuntimeManager: ObservableObject {
         }
     }
 
+    /// Forwards a pinyin search to the runtime core (`LlamaRuntimeCore.pinyinSuggestion`), cancelled
+    /// like `generate` when the caller's task is.
+    func pinyinSuggestion(
+        prompt: String, keys: String, scheme: PinyinScheme, healsPromptEnd: Bool, options: LlamaGenerationOptions
+    ) async throws -> PinyinSuggestionOutput? {
+        _ = try await preparedRuntime()
+        let core = self.core
+        let operationID = UUID()
+        let task = Task.detached {
+            try core.pinyinSuggestion(
+                prompt: prompt, keys: keys, scheme: scheme, healsPromptEnd: healsPromptEnd, options: options,
+                operationID: operationID
+            )
+        }
+        return try await withTaskCancellationHandler {
+            let output = try await task.value
+            try Task.checkCancellation()
+            return output
+        } onCancel: {
+            task.cancel()
+            core.abortInFlightGeneration(operationID: operationID)
+        }
+    }
+
     /// Clears the native prompt KV cache without unloading the model.
     func resetPromptCache() {
         core.resetPromptCache()

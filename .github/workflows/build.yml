@@ -44,7 +44,7 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      - name: Prepare matching inference dependency
+      - name: Prepare workspace with pinned dependencies
         run: scripts/prepare_cotabby_workspace.sh
 
       - name: Toolchain info

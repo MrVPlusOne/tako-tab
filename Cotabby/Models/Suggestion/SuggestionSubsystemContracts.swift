@@ -121,6 +121,13 @@ protocol SuggestionGenerating: AnyObject {
     /// Nil when the engine cannot continue or the added text would not extend the suggestion.
     /// Deliberately without a default: a wrapper that forgot to forward it dropped every refill.
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult?
+    /// A suggestion consistent with the keys a Chinese input method is composing
+    /// (`LlamaRuntimeCore.pinyinSuggestion`), from the prompt `request` renders. Nil when no reading
+    /// is consistent, or the engine cannot constrain its output (the endpoint).
+    /// Without a default for the same reason as `continueSuggestion`: the history wrapper's missing
+    /// forward once answered nil for every composition.
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput?
 }
 
 extension SuggestionGenerating {
@@ -160,11 +167,17 @@ protocol LlamaRuntimeGenerating: AnyObject {
     /// Keeps decoding after a generation that ran to its budget (`LlamaRuntimeManager`).
     func continueGeneration(_ continuation: GenerationContinuation, options: LlamaGenerationOptions) async throws
         -> LlamaGenerationOutput?
+    func pinyinSuggestion(
+        prompt: String, keys: String, scheme: PinyinScheme, healsPromptEnd: Bool, options: LlamaGenerationOptions
+    ) async throws -> PinyinSuggestionOutput?
 }
 
 extension LlamaRuntimeGenerating {
     func continueGeneration(_ continuation: GenerationContinuation, options: LlamaGenerationOptions) async throws
         -> LlamaGenerationOutput? { nil }
+    func pinyinSuggestion(
+        prompt: String, keys: String, scheme: PinyinScheme, healsPromptEnd: Bool, options: LlamaGenerationOptions
+    ) async throws -> PinyinSuggestionOutput? { nil }
 }
 
 @MainActor
@@ -173,11 +186,35 @@ protocol SuggestionSettingsProviding: AnyObject {
     var snapshotPublisher: AnyPublisher<SuggestionSettingsSnapshot, Never> { get }
 }
 
+/// A short-lived range in the focused editor. Preparing it reads the spelling; only an actual
+/// acceptance selects it. Both closures check the original AX element and the live range again.
+@MainActor
+struct PinyinPreeditSelection {
+    let spelling: String
+    let select: () -> Bool
+    let isSelected: () -> Bool
+}
+
 @MainActor
 protocol SuggestionInserting: AnyObject {
     var lastErrorMessage: String? { get }
 
     func insert(_ suggestion: String) -> Bool
+    /// Whether this host exposes the Paste action needed after clearing a composition. A bare
+    /// synthetic Cmd-V can be ignored without any error and cannot justify sending Escape.
+    func supportsCompositionPaste(in processIdentifier: Int32) -> Bool
+    func preparePreeditSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinPreeditSelection?
+    /// Presses Escape once, tagged as Cotabby's own event, to make the input method drop the keys it
+    /// is composing (before a pinyin suggestion replaces them). False when no event could be made.
+    func cancelInputMethodComposition() -> Bool
+    /// Inserts `text` only through the paste path, never by a synthetic keystroke, which an input
+    /// method would take as more keys to compose.
+    func pasteOnly(_ text: String, into processIdentifier: Int32, while valid: () -> Bool) -> Bool
+}
+
+extension SuggestionInserting {
+    func cancelInputMethodComposition() -> Bool { false }
+    func pasteOnly(_ text: String, into processIdentifier: Int32, while valid: () -> Bool) -> Bool { false }
 }
 
 @MainActor

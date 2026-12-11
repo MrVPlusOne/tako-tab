@@ -168,6 +168,7 @@ enum FocusCapabilityRequirement: String, CaseIterable, Equatable {
 /// Unsupported means the host does not expose enough AX data.
 /// Blocked means Cotabby intentionally refuses to operate, for example in secure fields.
 enum FocusCapability: Equatable {
+    static let selectedTextReason = "Text is currently selected."
     case supported
     case blocked(String)
     case unsupported(String)
@@ -434,6 +435,9 @@ nonisolated struct FocusedInputSnapshot: Equatable {
     /// neither generate against it nor paint a ghost over it (see `HostMarkedTextPolicy`). Marked
     /// text after the caret is already excluded from `trailingText`.
     let hostMarkedTextRange: NSRange?
+    /// A native marked range ending at the document caret; synthesized host completions (such as
+    /// the address bar's selected suffix) never establish an input method composition.
+    let compositionEndsAtCaret: Bool
     let caretSource: String
     let caretQuality: CaretGeometryQuality
     /// Average character width in points observed from AX child frame measurements.
@@ -530,7 +534,8 @@ nonisolated struct FocusedInputSnapshot: Equatable {
         fieldPlaceholder: String? = nil,
         hostTextMetrics: HostTextMetrics? = nil,
         elementFrameRect: CGRect? = nil,
-        hostMarkedTextRange: NSRange? = nil
+        hostMarkedTextRange: NSRange? = nil,
+        compositionEndsAtCaret: Bool? = nil
     ) {
         self.applicationName = applicationName
         self.bundleIdentifier = bundleIdentifier
@@ -559,6 +564,8 @@ nonisolated struct FocusedInputSnapshot: Equatable {
         self.hostTextMetrics = hostTextMetrics
         self.elementFrameRect = elementFrameRect
         self.hostMarkedTextRange = hostMarkedTextRange
+        self.compositionEndsAtCaret = compositionEndsAtCaret
+            ?? (selection.length == 0 && HostMarkedTextPolicy.compositionEndsAtCaret(hostMarkedTextRange, caret: selection.location))
     }
 
     var identity: FocusedInputIdentity {

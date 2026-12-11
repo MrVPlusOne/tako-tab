@@ -178,6 +178,8 @@ struct GhostTypingReport: Encodable {
         let shownAfter: String?
     }
 
+    /// Independent host controls, when a keyboard scenario needs them to interpret an insertion.
+    var controls: [String]?
     var checkpoints: [Checkpoint] = []
     var steps: [Step] = []
     var failures: [String] = []
@@ -197,6 +199,7 @@ struct GhostTypingReport: Encodable {
         }
         let tabs = steps.filter { $0.kind == "tab" }.count
         lines.append("\(checkpoints.count) checks, \(steps.count - tabs) typed-through keys, \(tabs) Tabs")
+        lines += controls ?? []
         if let aborted { lines.append("ABORTED: \(aborted)") }
         lines += cutShort.map { "LIMIT: \($0)" }
         lines += failures.map { "FAIL: \($0)" }

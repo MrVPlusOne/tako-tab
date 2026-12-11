@@ -121,6 +121,13 @@ Configurations: `MC_en.cfg` (English, token limit 1), `MC_en_L2.cfg` (English, t
 `MC_ime`: Chinese text with English committed through an input method, the host reporting no
 marked text or reporting it).
 
+The separate pinyin suggestion card is checked with `./run.sh PinyinOffer`. It interleaves field changes, keyboard shortcuts and Paste-menu availability with showing and
+accepting the card. A native edit can paste once the host confirms that Escape cleared composition.
+A web edit never sends Escape: it pastes over the verified spelling or at the restored original
+caret. Screenshot shortcuts preserve the card and its ownership of Tab. The ordinary tail starts
+only after the host publishes the accepted text. The coordinator and live checks cover how the
+input method actually reports its spelling and candidate window.
+
 **Budget: at most about 1 CPU-hour per change, 10 in all.** Every counterexample so far appeared
 within a minute on 4 cores; the long runs that found nothing cost almost all of the 60-80 CPU-hours
 spent. Check a change with 1-2 minute local runs of the configurations it touches, with only the

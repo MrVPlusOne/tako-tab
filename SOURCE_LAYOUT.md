@@ -5,7 +5,8 @@ This document is the canonical placement map for production and test source file
 
 Swift folders do not create namespaces. Every Swift file discovered under `Cotabby/` still compiles
 into the application module, and every file under `CotabbyTests/` compiles into the test module.
-Folders exist so a maintainer can predict where a responsibility lives before searching.
+Folders group responsibilities within each module. The C++ runtime has its own package and tests under `Packages/CotabbyInference/`.
+Its public header is the native interface imported by the app.
 
 ## Placement Rules
 

@@ -119,6 +119,14 @@ final class SuggestionEngineRouter {
     }
 
     /// Only the llama engine produces continuations, whichever engine is selected now.
+    /// Local model only: the endpoint returns text, not the next-token distribution a constrained
+    /// search needs.
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput? {
+        guard suggestionSettings.selectedEngine == .llamaOpenSource else { return nil }
+        return try await llamaEngine.pinyinSuggestion(for: request, keys: keys, scheme: scheme)
+    }
+
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
         await llamaEngine.continueSuggestion(continuation, maxTokens: maxTokens)
     }
@@ -172,6 +180,11 @@ final class UnavailableSuggestionEngine: SuggestionGenerating {
 extension UnavailableSuggestionEngine {
     /// Nothing to continue.
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        nil
+    }
+
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput? {
         nil
     }
 }

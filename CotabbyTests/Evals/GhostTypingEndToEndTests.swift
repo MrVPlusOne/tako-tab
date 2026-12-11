@@ -130,6 +130,11 @@ private final class GenerationLog: SuggestionGenerating {
         return result
     }
 
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput? {
+        try await engine.pinyinSuggestion(for: request, keys: keys, scheme: scheme)
+    }
+
     private func note(_ kind: String, _ prefix: String, _ result: SuggestionResult, since start: Date) {
         lines.append(String(
             format: "%@ %4.0f ms …%@ -> raw %@ text %@ tokens %d open %@", kind, Date().timeIntervalSince(start) * 1000,

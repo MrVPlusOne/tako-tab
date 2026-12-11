@@ -80,7 +80,7 @@ Everything runs locally by default: no account, no analytics, no telemetry, and 
 
 <br />
 
-The Open Source engine runs local GGUF *base* models via [llama.cpp](https://github.com/ggerganov/llama.cpp) and [CotabbyInference](https://github.com/FuJacob/cotabbyinference) as pure text continuers conditioned on your screen context and writing style.
+The Open Source engine runs local GGUF *base* models via [llama.cpp](https://github.com/ggerganov/llama.cpp) and the [in-tree CotabbyInference package](Packages/CotabbyInference) as pure text continuers conditioned on your screen context and writing style.
 
 | Model | File | Download | Memory in use | Notes | Source |
 | --- | --- | --- | --- | --- | --- |
@@ -124,6 +124,7 @@ The [latest release notes](https://github.com/MrVPlusOne/tako-tab/releases/lates
 
 <br />
 
+- **Chinese input:** Under Settings → Suggestions → Chinese Input, select Full pinyin or Sogou Shuangpin to see a card above the caret. Tab takes the underlined words that cover the typed keys. Web editors replace the selected pinyin spelling directly so page shortcuts stay idle. If the editor cannot select that spelling or has no Paste command, the input method keeps its candidates.
 - **Screen context:** On-device Vision OCR (Chinese and English) captures the window during typing pauses, excludes the focused input field, groups columns so the text right above the cursor comes last, and passes raw text to the model (upstream's sanitizer and clipboard reader are removed).
 - **Stable window & refills:** Shows a fixed token window (8 tokens by default), streaming each finished word as it decodes (~28 ms median to the first word with Gemma 4 E4B on an M4 Max). Refills continue directly from the model's last token with the prompt frozen, while the KV cache survives retyped words and cancelled reads.
 - **Output hygiene & testing:** A seam guard catches typos and awkward mid-word joins while treating on-screen words as known. Debug recording logs exact prompts, token timings, and post-hoc kept/deleted outcomes into a local replay harness (`scripts/phrase_eval.py`), backed by real-keystroke end-to-end ghost tests and a TLA+ model of the suggestion state machine.

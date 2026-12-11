@@ -28,6 +28,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     // Appearance
     case suggestionDisplay
     case nextWordOnlyWhileTyping
+    case pinyinSuggestions
     case showFieldIndicator
     case showMenuBarIcon
     case showKeyHint
@@ -98,6 +99,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         #endif
         case .suggestionDisplay: return "Suggestion Display"
         case .nextWordOnlyWhileTyping: return "Only Show the Next Word While Typing Fast"
+        case .pinyinSuggestions: return "Suggestions While Typing Pinyin"
         case .showFieldIndicator: return "Show Model Status"
         case .showMenuBarIcon: return "Show Tako Tab in Menu Bar"
         case .showKeyHint: return "Show Accept-Key Hint"
@@ -160,6 +162,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         #endif
         case .suggestionDisplay: return "text.cursor"
         case .nextWordOnlyWhileTyping: return "hare"
+        case .pinyinSuggestions: return "character.textbox"
         case .showFieldIndicator: return "dot.viewfinder"
         case .showMenuBarIcon: return "menubar.rectangle"
         case .showKeyHint: return "keyboard"
@@ -213,7 +216,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         #endif
         case .enableGlobally, .openAtLogin, .showMenuBarIcon, .onboarding, .resetAllSettings:
             return .general
-        case .length, .nextWordOnlyWhileTyping, .suggestWithinWords, .allowMultiLine, .hideSuggestionsOnTypo, .languages:
+        case .length, .nextWordOnlyWhileTyping, .pinyinSuggestions, .suggestWithinWords, .allowMultiLine,
+             .hideSuggestionsOnTypo, .languages:
             return .suggestions
         case .suggestionDisplay, .showFieldIndicator, .showKeyHint, .ghostTextColor, .tabAcceptSparks,
              .ghostTextOpacity:
@@ -258,6 +262,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         #endif
         case .suggestionDisplay: return "Inline ghost text, popup card, or automatic per app."
         case .nextWordOnlyWhileTyping: return "Show just the next word while you type quickly; the rest appears when you pause."
+        case .pinyinSuggestions: return "While you type pinyin in a Chinese input method, suggest text that matches the keys."
         case .showFieldIndicator: return "Show whether Tako Tab is thinking or has nothing to suggest."
         case .showMenuBarIcon: return "Hide menu bar clutter while Tako Tab keeps running."
         case .showKeyHint: return "Show the accept-key badge beside the ghost text."
@@ -346,6 +351,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .nextWordOnlyWhileTyping:
             return ["next word", "one word", "typing fast", "fast", "pause", "debounce", "distracting",
                     "flicker", "calm", "while typing", "reveal", "rest of the suggestion"]
+        case .pinyinSuggestions:
+            return ["pinyin", "shuangpin", "sogou", "chinese", "input method", "ime", "composition",
+                    "zhongwen", "中文", "拼音", "双拼"]
         case .showFieldIndicator:
             return ["indicator", "icon", "field", "ready", "dot", "marker", "badge",
                     "show", "hide", "status", "thinking", "working", "busy", "no suggestion"]

@@ -164,6 +164,17 @@ final class RigInserter: SuggestionInserting {
     var lastErrorMessage: String?
     var insertedChunks: [String] = []
     var shouldInsert = true
+    var onCancelComposition: (() -> Bool)?
+    var supportsPaste = true
+    func supportsCompositionPaste(in processIdentifier: Int32) -> Bool { supportsPaste }
+
+    func cancelInputMethodComposition() -> Bool { onCancelComposition?() ?? false }
+
+    var preeditSelection: PinyinPreeditSelection?
+    func preparePreeditSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinPreeditSelection? {
+        preeditSelection?.spelling == spelling ? preeditSelection : nil
+    }
+    func pasteOnly(_ text: String, into processIdentifier: Int32, while valid: () -> Bool) -> Bool { valid() && insert(text) }
 
     func insert(_ suggestion: String) -> Bool {
         insertedChunks.append(suggestion)
@@ -217,6 +228,13 @@ final class RigSuggestionEngine: SuggestionGenerating {
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
         continuations.append(continuation)
         return await continuationProvider?(continuation, maxTokens)
+    }
+
+    var pinyinOutput: PinyinSuggestionOutput?
+
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput? {
+        pinyinOutput
     }
 }
 

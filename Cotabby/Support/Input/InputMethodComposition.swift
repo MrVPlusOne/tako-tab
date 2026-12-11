@@ -32,6 +32,9 @@ nonisolated struct InputMethodComposition {
     }
 
     private(set) var isComposing = false
+    /// Optional scheme punctuation is composing only inside an existing spelling: Sogou’s
+    /// semicolon is a final and Full Pinyin’s apostrophe separates syllables.
+    var pinyinScheme: PinyinScheme?
 
     /// The role of `event`, given whether a composing input source is selected, and the
     /// composition after it.
@@ -46,8 +49,13 @@ nonisolated struct InputMethodComposition {
             isComposing = true
             return .composes
         }
+        if isComposing, kind == .textMutation, characters.count == 1, let key = characters.first, pinyinScheme?.composes(key) == true {
+            return .composes
+        }
         guard isComposing else { return .ordinary }
         switch (kind, keyCode) {
+        case (.other, _):
+            return .ordinary
         case (.returnKey, _):
             isComposing = false
             return .commitsLetters

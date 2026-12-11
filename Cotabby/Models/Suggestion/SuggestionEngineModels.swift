@@ -123,4 +123,7 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     /// Models trained for fill-in-the-middle that the user switched its prompt off for
     /// (`SuggestionEngineSettings.fillInTheMiddleOffModels`).
     var fillInTheMiddleOffModels: [String] = []
+    /// Suggestions while the user composes pinyin in a Chinese input method, and the scheme they
+    /// type syllables in (`SuggestionCompletionSettings.pinyinSuggestions`).
+    var pinyinSuggestions: PinyinSuggestionMode = .off
 }

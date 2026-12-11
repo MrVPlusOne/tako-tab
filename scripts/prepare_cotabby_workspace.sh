@@ -1,31 +1,19 @@
 #!/bin/bash
-# Prepares the reproducible app/native boundary shared by local builds, CI, and releases.
-# Cotabby.xcodeproj already pins CotabbyInference to the same revision, so a plain project build
-# compiles against identical native code. This workspace additionally copies Config/Package.resolved,
-# which pins every other package exactly, and overrides the remote package with a local checkout
-# without committing a machine-specific path or modifying the upstream dependency repository.
+# Keep the workspace path shared by the app, CI and release scripts. The project already
+# references the in-tree engine; the workspace supplies the pins for the remote packages.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-workspace_root="${1:-$PWD/build/cotabby-dependencies}"
-mkdir -p "$workspace_root"
-workspace_root="$(cd "$workspace_root" && pwd)"
-native_dir="$workspace_root/CotabbyInference"
-# Keep in sync with the CotabbyInference revision in project.yml (and the generated project.pbxproj).
-revision=dc67ef298ef1ac32876876001f2ff4828b111685
-if [[ ! -d "$native_dir/.git" ]]; then
-    git clone https://github.com/FuJacob/cotabbyinference.git "$native_dir"
-    git -C "$native_dir" checkout --detach "$revision"
-fi
-stale_checkout() {
-    echo "error: $native_dir $1." >&2
-    echo "It is never reset automatically. Remove that directory (after saving any local work) and rerun $0." >&2
-    exit 1
-}
-[[ "$(git -C "$native_dir" rev-parse HEAD)" == "$revision" ]] || stale_checkout "is not at the pinned revision $revision"
-# Untracked files count as drift too: a leftover source file would still be compiled into the package.
-[[ -z "$(git -C "$native_dir" status --porcelain --untracked-files=all -- Package.swift README.md Sources Tests)" ]] \
-    || stale_checkout "has local modifications"
-workspace="$workspace_root/Cotabby.xcworkspace"
-python3 scripts/create-inference-workspace.py "$native_dir" --output "$workspace"
+workspace="${1:-$PWD/build/cotabby-dependencies}/Cotabby.xcworkspace"
 mkdir -p "$workspace/xcshareddata/swiftpm"
+python3 - "$PWD/Cotabby.xcodeproj" "$workspace" <<'PY'
+import os
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+project, workspace = map(Path, sys.argv[1:])
+root = ET.Element("Workspace", version="1.0")
+ET.SubElement(root, "FileRef", location="group:" + os.path.relpath(project, workspace.parent))
+ET.ElementTree(root).write(workspace / "contents.xcworkspacedata", encoding="UTF-8", xml_declaration=True)
+PY
 cp Config/Package.resolved "$workspace/xcshareddata/swiftpm/Package.resolved"

@@ -14,6 +14,12 @@ final class NextTabUnitTests: XCTestCase {
         XCTAssertNil(NextTabUnit.range(in: text, consumedUTF16: 21))
     }
 
+    func testPinyinUnderlineCoversTheMatchAndLeavesTrailingSpacesUnmarked() {
+        XCTAssertEqual(NextTabUnit.underlineRange(of: "试试，"), NSRange(location: 0, length: 3))
+        XCTAssertEqual(NextTabUnit.underlineRange(of: "two words "), NSRange(location: 0, length: 9))
+        XCTAssertNil(NextTabUnit.underlineRange(of: " "))
+    }
+
     /// A row's own offsets are mapped from the suggestion's, so a unit on a wrapped row, or one that
     /// continues onto the next row, is underlined where it is drawn.
     func test_theUnitIsFoundInTheRowItIsDrawnOn() {

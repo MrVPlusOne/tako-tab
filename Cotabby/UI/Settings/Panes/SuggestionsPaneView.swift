@@ -46,6 +46,24 @@ struct SuggestionsPaneView: View {
                 .settingsItem(.nextWordOnlyWhileTyping)
             }
 
+            Section("Chinese Input") {
+                Picker(selection: suggestionSettings.binding(\.completion.pinyinSuggestions)) {
+                    ForEach(PinyinSuggestionMode.allCases, id: \.self) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                } label: {
+                    SettingsRowLabel(
+                        title: "Suggestions While Typing Pinyin",
+                        description: "While you type pinyin in a Chinese input method, suggest text that matches " +
+                            "the keys you typed, in Chinese or English. Tab takes it in place of the input method's " +
+                            "letters. Experimental; uses the local model.",
+                        systemImage: "character.textbox"
+                    )
+                }
+                .pickerStyle(.menu)
+                .settingsItem(.pinyinSuggestions)
+            }
+
             Section("When to Suggest") {
                 Toggle(isOn: suggestionSettings.binding(\.completion.suggestWithinWords)) {
                     SettingsRowLabel(

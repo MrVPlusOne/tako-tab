@@ -248,6 +248,11 @@ private final class ExperienceRecordingEngine: SuggestionGenerating {
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
         await engine.continueSuggestion(continuation, maxTokens: maxTokens)
     }
+
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput? {
+        try await engine.pinyinSuggestion(for: request, keys: keys, scheme: scheme)
+    }
 }
 
 private struct TypingExperienceReport: Encodable {

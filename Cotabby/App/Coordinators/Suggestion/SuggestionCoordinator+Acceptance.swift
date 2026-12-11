@@ -482,7 +482,7 @@ extension SuggestionCoordinator {
     /// A token-keyed backstop guarantees the window can never trap Tab.
     func armPostExhaustionAcceptance() {
         let generation = postExhaustionAcceptanceState.arm()
-        inputMonitor.setAcceptInterceptionActive(true)
+        updateAcceptInterception()
         DispatchQueue.main.asyncAfter(
             deadline: .now() + Self.postExhaustionAcceptanceWindowSeconds
         ) { [weak self] in
@@ -508,10 +508,8 @@ extension SuggestionCoordinator {
     /// soon as any teardown hides the overlay.
     func releasePostExhaustionAcceptanceWindow() {
         guard postExhaustionAcceptanceState.isArmed else { return }
-        if !overlayState.isVisible {
-            inputMonitor.setAcceptInterceptionActive(false)
-        }
         clearPostExhaustionAcceptanceWindow()
+        updateAcceptInterception()
     }
 
     /// Once a regenerated continuation is on screen, accepts its first word if the user pressed Tab

@@ -1,6 +1,6 @@
-# Builds `tako-tab-replay`: the app's native inference engine (CotabbyInference, unmodified) and a
+# Builds `tako-tab-replay`: the app's native inference engine (CotabbyInference) and a
 # driver that decodes exported replay requests the way LlamaRuntimeCore does, on Linux with CUDA.
-# build.sh fetches both sources at the revisions the app pins and configures this project.
+# build.sh uses the in-tree engine and fetches the llama.cpp release the app links.
 cmake_minimum_required(VERSION 3.22)
 project(tako_tab_gpu_replay C CXX)
 
@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(LLAMA_SOURCE_DIR "" CACHE PATH "llama.cpp checkout at the tag CotabbyInference's Package.swift names")
-set(COTABBY_INFERENCE_SOURCE_DIR "" CACHE PATH "CotabbyInference checkout at the revision project.yml pins")
+set(COTABBY_INFERENCE_SOURCE_DIR "" CACHE PATH "CotabbyInference source package used by the app")
 if(NOT EXISTS "${LLAMA_SOURCE_DIR}/include/llama.h" OR
    NOT EXISTS "${COTABBY_INFERENCE_SOURCE_DIR}/Sources/CotabbyInferenceEngine/CotabbyInferenceEngine.cpp")
     message(FATAL_ERROR "Set LLAMA_SOURCE_DIR and COTABBY_INFERENCE_SOURCE_DIR (build.sh does)")

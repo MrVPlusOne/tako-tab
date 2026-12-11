@@ -22,6 +22,13 @@ enum HostMarkedTextPolicy {
     /// Accessibility attribute NSTextView-backed fields vend for their marked range.
     static let markedRangeAttribute = "AXTextInputMarkedRange"
 
+    /// Composing letters end at a collapsed caret. A host's own inline prediction starts there.
+    /// Both offsets must come from the same document coordinate system, before the AX window is cut.
+    nonisolated static func compositionEndsAtCaret(_ range: NSRange?, caret: Int?) -> Bool {
+        guard let range, let caret, range.location >= 0, range.length > 0, range.location < caret else { return false }
+        return caret - range.location == range.length
+    }
+
     /// The key hint Gmail shows on its own line after a Smart Compose suggestion.
     static let smartComposeHint = "tab"
     /// Longest Smart Compose suggestion taken for one: Gmail suggests a few words, never a paragraph.
