@@ -227,11 +227,18 @@ the helper in the background with `PINYIN_DRIVE_EMPTY_FIELD=1`, its `PINYIN_SCRA
 unit, the IME dialog closed, a fresh composition committed with Space, and the scratch was
 cleared. WeChat can keep its pinyin input-source ID in English mode. The driver probes a
 physical comma in the scratch field, erases it, and compares its translation across a standalone
-Shift switch if needed. If that is inconclusive, the configured system Control-Space shortcut
-can reselect the input source from the editor. The first two spelling keys must produce a
+Shift switch if needed. The driver restores the saved system input source through TIS even when the editor changes focus or
+the scratch cleanup fails, then checks the final source. The first two spelling keys must produce a
 visible native candidate window before the rest of the keys are posted. The report includes the
 probe results and any language-switch restoration. Run `python3 scripts/e2e/require_unlocked_console.py` before opening the tab. A locked
 Mac can have a large idle count while the login screen owns the keyboard.
+
+For a physical-key check, launch the observer with the same host, window, target and report
+variables plus the exact scratch URL, leaving `PINYIN_DRIVE_EMPTY_FIELD` unset. The observer
+does not type, set focus, or switch input sources. With `PINYIN_CHECK_CAPTURE=1` it watches
+whether the same card and candidate dialog stay visible during a physical region selection
+and after returning to the editor. Set `PINYIN_VERIFY_MANUAL_CLEAR=1` to wait for the person
+running the check to erase the scratch after the fresh composition.
 
 For the reported latency of each pinyin keystroke, the opt-in
 `PinyinRuntimeIntegrationTests/testReportPerKeystrokeLatency` takes a JSON case with

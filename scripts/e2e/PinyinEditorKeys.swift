@@ -12,21 +12,18 @@ final class PinyinEditorKeys {
     let field: AXUIElement
     private let page: AXUIElement
     private let url: URL
-    private let originalSource: TISInputSource
     private var selectedSourceID: String?
     private var startedTyping = false
     private var languageShiftOutstanding = false
     private(set) var languageSetup: String?
     private(set) var languageShiftRestored: Bool?
 
-    private init(app: NSRunningApplication, window: AXUIElement, field: AXUIElement, page: AXUIElement, url: URL,
-                 source: TISInputSource) {
+    private init(app: NSRunningApplication, window: AXUIElement, field: AXUIElement, page: AXUIElement, url: URL) {
         self.app = app
         self.window = window
         self.field = field
         self.page = page
         self.url = url
-        originalSource = source
     }
 
     /// The caller opens its scratch URL in an already running host. Search only the web area
@@ -69,10 +66,7 @@ final class PinyinEditorKeys {
             _ = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
             try await Task.sleep(nanoseconds: 120_000_000)
             if let bound = boundField(root: root, target: field, page: page, hint: hint) {
-                guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else {
-                    throw GhostE2EError.setup("Could not read the initial input source.")
-                }
-                return PinyinEditorKeys(app: app, window: window, field: bound, page: page, url: url, source: source)
+                return PinyinEditorKeys(app: app, window: window, field: bound, page: page, url: url)
             }
             guard isEmptyEditor(field) else {
                 let raw = PinyinEditorObservation.textAttribute(kAXValueAttribute, field)
@@ -102,9 +96,8 @@ final class PinyinEditorKeys {
                 CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
             }
             try await Task.sleep(nanoseconds: 180_000_000)
-            if let bound = boundField(root: root, target: field, page: page, hint: hint),
-               let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() {
-                return PinyinEditorKeys(app: app, window: window, field: bound, page: page, url: url, source: source)
+            if let bound = boundField(root: root, target: field, page: page, hint: hint) {
+                return PinyinEditorKeys(app: app, window: window, field: bound, page: page, url: url)
             }
         }
         throw GhostE2EError.setup("Scratch focus failed: " + stage + ". No keys posted.")
@@ -161,8 +154,7 @@ final class PinyinEditorKeys {
             toggle: {
                 try await self.tapLanguageShift()
                 try observe("Sent a standalone left Shift")
-            },
-            reselect: { try await self.reselectFromEditor(ime, layout: layout, seed: prefix, observe: observe) }
+            }
         )
         languageSetup = setup
         try observe(setup)
@@ -244,36 +236,6 @@ final class PinyinEditorKeys {
         try await Task.sleep(nanoseconds: 180_000_000)
     }
 
-    /// A background TIS selection and the foreground editor's input context can disagree.
-    /// Switch temporarily to the seed layout, then let the system's configured Previous Input
-    /// Source shortcut reactivate WeChat for Chrome. Check both the source ID and the document.
-    private func reselectFromEditor(_ ime: TISInputSource, layout: TISInputSource, seed: String,
-                                    observe: (String) throws -> Void) async throws -> Bool {
-        let bindings = UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys")
-        guard let binding = bindings?["60"] as? [String: Any], binding["enabled"] as? Bool == true,
-              let value = binding["value"] as? [String: Any], let params = value["parameters"] as? [NSNumber],
-              params.count == 3, params[1].intValue == kVK_Space, params[2].uint64Value == CGEventFlags.maskControl.rawValue,
-              let wanted = Self.identifier(ime) else { return false }
-        try await select(layout)
-        let control: CGEventFlags = [.maskControl, CGEventFlags(rawValue: UInt64(NX_DEVICELCTLKEYMASK))]
-        try await withModifier(CGKeyCode(kVK_Control), flags: control) {
-            try await self.key(CGKeyCode(kVK_Space), flags: control)
-        }
-        let deadline = Date().addingTimeInterval(0.8)
-        while Self.currentSourceID() != wanted && Date() < deadline { try await Task.sleep(nanoseconds: 30_000_000) }
-        let activated = Self.currentSourceID() == wanted
-        if activated { selectedSourceID = wanted } else { try await select(ime) }
-        if try self.value() == seed + " ", let end = selection(), end.length == 0, end.location == seed.utf16.count + 1 {
-            // Some hosts receive an ordinary Space when the system shortcut is unavailable.
-            // Remove exactly its observed insertion in our field before falling back.
-            try await key(CGKeyCode(kVK_Delete))
-            try await waitForValue(seed)
-        }
-        guard try self.value() == seed else { throw GhostE2EError.setup("The configured input-source shortcut changed the scratch text.") }
-        try observe(activated ? "Foreground shortcut selected WeChat" : "Foreground shortcut did not select WeChat")
-        return activated
-    }
-
     /// Reproduce the start of an actual macOS region capture, including the pointer-down that a
     /// rectangular selection uses. Cancel an empty selection so no pixels go to disk or clipboard.
     func checkScreenshotSelection(cardIsVisible: () -> Bool) async throws {
@@ -326,7 +288,7 @@ final class PinyinEditorKeys {
         return (params[1].uint16Value, CGEventFlags(rawValue: params[2].uint64Value))
     }
 
-    private static func screenshotWindows() -> Set<Int> {
+    static func screenshotWindows() -> Set<Int> {
         let owners = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui").map(\.processIdentifier))
         guard !owners.isEmpty, let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[String: Any]] else { return [] }
         return Set(list.compactMap { window in
@@ -350,7 +312,6 @@ final class PinyinEditorKeys {
     /// Backspace only in the same initially empty field. Wait for each edit to land before
     /// posting another, so a delayed AX read can never send an extra Backspace into an empty box.
     func cleanUp(card: String?, freshCommit: String?) async throws {
-        defer { restoreSourceIfOwned() }
         guard startedTyping else { return }
         var previous = try value()
         // The leased scratch started empty. If someone has since added unrelated words, leave
@@ -362,6 +323,11 @@ final class PinyinEditorKeys {
                 || (previous.hasPrefix(seed) && previous.allSatisfy(permitted.contains)) else {
             throw GhostE2EError.setup("Cleanup left unexpected text in the scratch intact.")
         }
+        // A system shortcut can settle on a different source after the spelling check stops.
+        // Backspace is allowed only in this bound field against the verified test text.
+        // The global source rollback is independent of every check in this function.
+        guard let cleanupSource = Self.currentSourceID() else { throw GhostE2EError.setup("Cannot read the cleanup input source.") }
+        selectedSourceID = cleanupSource
         var restoreError: Error?
         while !previous.isEmpty {
             // At the original seed the composition is gone and the punctuation A/B has
@@ -395,6 +361,9 @@ final class PinyinEditorKeys {
 
     private func restoreLanguage(after seed: String) async throws {
         languageShiftRestored = false
+        guard Self.currentSourceID() == "com.tencent.inputmethod.wetype.pinyin" else {
+            throw GhostE2EError.setup("WeChat is no longer selected; cannot verify its internal language mode.")
+        }
         try await tapLanguageShift()
         languageShiftRestored = false
         languageShiftRestored = try await comma(after: seed, observe: { _ in }) == ","
@@ -459,24 +428,25 @@ final class PinyinEditorKeys {
 
     private func select(_ source: TISInputSource) async throws {
         _ = try value()
-        guard let id = Self.identifier(source), TISSelectInputSource(source) == noErr else {
-            throw GhostE2EError.setup("Could not select the keyboard input source.")
-        }
-        selectedSourceID = id
-        let deadline = Date().addingTimeInterval(1)
-        while Date() < deadline {
-            if Self.currentSourceID() == id {
-                try await Task.sleep(nanoseconds: 200_000_000)
-                return
-            }
-            try await Task.sleep(nanoseconds: 25_000_000)
-        }
-        throw GhostE2EError.setup("The requested input source did not activate.")
+        selectedSourceID = try await Self.selectAndVerify(source)
     }
 
-    private func restoreSourceIfOwned() {
-        guard let selectedSourceID, selectedSourceID == Self.currentSourceID(), (try? value()) != nil else { return }
-        _ = TISSelectInputSource(originalSource)
+    /// Input source selection is a system setting and needs neither editor focus nor key events.
+    /// A shortcut can report the desired source for one poll then settle elsewhere. Verify the
+    /// final source over a continuous interval, including during unconditional cleanup.
+    @discardableResult
+    static func selectAndVerify(_ source: TISInputSource) async throws -> String {
+        guard let id = identifier(source) else { throw GhostE2EError.setup("Input source has no ID.") }
+        let status = TISSelectInputSource(source)
+        guard status == noErr else { throw GhostE2EError.setup("TISSelectInputSource failed for \(id) (\(status)).") }
+        var stable = PinyinKeyboardPreflight.SourceConfirmation(id: id)
+        let deadline = ProcessInfo.processInfo.systemUptime + 2
+        repeat {
+            let now = ProcessInfo.processInfo.systemUptime
+            if stable.observe(currentSourceID(), at: now) { return id }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        throw GhostE2EError.setup("Could not verify input source \(id); observed \(currentSourceID() ?? "unreadable").")
     }
 
     private static func currentSourceID() -> String? {
@@ -484,7 +454,7 @@ final class PinyinEditorKeys {
         return identifier(source)
     }
 
-    private static func identifier(_ source: TISInputSource) -> String? {
+    static func identifier(_ source: TISInputSource) -> String? {
         guard let raw = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return nil }
         return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
     }
@@ -519,6 +489,32 @@ final class PinyinEditorKeys {
             $0.name == "pinyin-check" && $0.value.flatMap(UUID.init(uuidString:)) != nil
         } == true
         return ownsDocument || actual.fragment == nil || actual.fragment == wanted.fragment
+    }
+
+    /// The passive observer never activates a window to discover its URL. Walk up from the
+    /// already focused field and compare only its own web area and window document.
+    static func field(_ field: AXUIElement, in window: AXUIElement, belongsTo wanted: URL) -> Bool {
+        guard let target = URLComponents(url: wanted, resolvingAgainstBaseURL: false) else { return false }
+        var ancestor: AXUIElement? = field
+        for _ in 0..<32 {
+            guard let element = ancestor else { return false }
+            if PinyinEditorObservation.attribute(kAXRoleAttribute, element) as? String == "AXWebArea" {
+                let page = webAddress(element, kAXURLAttribute)
+                let document = webAddress(window, kAXDocumentAttribute) ?? webAddress(window, kAXURLAttribute)
+                return passiveDocumentMatches(page: page, window: document, target: target)
+            }
+            ancestor = PinyinEditorObservation.element(PinyinEditorObservation.attribute(kAXParentAttribute, element))
+        }
+        return false
+    }
+
+    static func passiveDocumentMatches(page: URLComponents?, window: URLComponents?, target: URLComponents) -> Bool {
+        // Chrome may publish only the origin on one attribute. Require an exact route
+        // from the other and reject a positively identified competing document.
+        let addresses = [page, window].compactMap { $0 }
+        guard !addresses.isEmpty, addresses.allSatisfy({ sameLocation($0, target) }) else { return false }
+        let identified = addresses.filter { $0.fragment != nil || $0.query != nil }
+        return !identified.isEmpty && identified.allSatisfy { $0.query == target.query && $0.fragment == target.fragment }
     }
 
     private static func page(in element: AXUIElement, window: AXUIElement, matching url: URL,

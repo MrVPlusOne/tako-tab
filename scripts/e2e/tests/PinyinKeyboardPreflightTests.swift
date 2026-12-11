@@ -4,27 +4,31 @@ struct PinyinKeyboardPreflightTests {
     enum Failure: Error { case noWindow, unexpectedProbe }
 
     @MainActor static func main() async throws {
-        for (punctuation, reselected, shifts, sourceAttempts, reason) in [
-            ([true], false, 0, 0, "before a language switch"),
-            ([false, true], false, 1, 0, "Shift changed"),
-            ([false, false], false, 2, 1, "Both Shift states"),
-            ([false, false, true], true, 2, 1, "foreground input-source shortcut"),
-            ([false, false, false, true], true, 3, 1, "followed by Shift"),
-            ([false, false, false, false], true, 4, 1, "Both input-source routes")
+        for (punctuation, shifts, reason) in [
+            ([true], 0, "before a language switch"),
+            ([false, true], 1, "Shift changed"),
+            ([false, false], 2, "Both Shift states")
         ] {
             var answers = ArraySlice(punctuation)
             var shiftCount = 0
-            var selections = 0
             let detail = try await PinyinKeyboardPreflight.prepareLanguage(
                 chineseComma: {
                     guard let next = answers.popFirst() else { throw Failure.unexpectedProbe }
                     return next
                 },
-                toggle: { shiftCount += 1 },
-                reselect: { selections += 1; return reselected }
+                toggle: { shiftCount += 1 }
             )
-            precondition(answers.isEmpty && shiftCount == shifts && selections == sourceAttempts && detail.contains(reason))
+            precondition(answers.isEmpty && shiftCount == shifts && detail.contains(reason))
         }
+
+        var source = PinyinKeyboardPreflight.SourceConfirmation(id: "original")
+        precondition(!source.observe("original", at: 0))
+        precondition(!source.observe("other", at: 0.2))
+        precondition(!source.observe("original", at: 0.4))
+        precondition(!source.observe(nil, at: 0.6))
+        precondition(!source.observe("original", at: 0.9))
+        precondition(!source.observe("original", at: 1.1))
+        precondition(source.observe("original", at: 1.3))
 
         for opens in [true, false] {
             var posted = ""

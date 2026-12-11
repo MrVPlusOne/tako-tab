@@ -30,6 +30,9 @@ enum PinyinEditorObservation {
     private struct Result: Codable {
         var observations: [Sample] = []
         var frontmostAtExit: String?
+        var originalInputSource: String?
+        var inputSourceBeforeCleanup: String?
+        var inputSourceRestored: Bool?
         var inputSourceAtExit: String?
         var inputModeAtExit: String?
         var languageSetup: String?
@@ -47,6 +50,8 @@ enum PinyinEditorObservation {
         var afterFreshCommit: String?
         var scratchCleared: Bool?
         var survivedScreenshotSelection: Bool?
+        var sawScreenshotPicker: Bool?
+        var sawScreenshotSelectionPress: Bool?
         var expectedConversionMatched: Bool?
         var detail = "Waiting for the scratch composition."
     }
@@ -54,6 +59,7 @@ enum PinyinEditorObservation {
     static func record(host: String, window: String, target: String, output: String) async {
         var result = Result()
         var keys: PinyinEditorKeys?
+        var originalSource: TISInputSource?
         do {
             let env = ProcessInfo.processInfo.environment
             guard !samplePrefix.isEmpty, samplePrefix.rangeOfCharacter(from: .controlCharacters) == nil,
@@ -65,6 +71,10 @@ enum PinyinEditorObservation {
                       let hint = env["PINYIN_SCRATCH_HINT"], !hint.isEmpty else {
                     throw GhostE2EError.setup("A scratch URL and specific composer placeholder are required.")
                 }
+                guard let original = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+                      let id = PinyinEditorKeys.identifier(original) else { throw GhostE2EError.setup("Cannot save the original input source.") }
+                originalSource = original
+                result.originalInputSource = id
                 keys = try await PinyinEditorKeys.focus(host: host, url: url, hint: hint)
                 if let driver = keys {
                     try await driver.begin { stage in
@@ -74,12 +84,12 @@ enum PinyinEditorObservation {
             }
             try await observe(host: host, title: window, target: target, keys: keys, result: &result)
         } catch {
+            result.passed = false
             result.detail = String(describing: error)
         }
         // Preserve the pre-cleanup state; cleanup intentionally empties the field and restores the layout.
         result.frontmostAtExit = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        result.inputSourceAtExit = sourceProperty(kTISPropertyInputSourceID)
-        result.inputModeAtExit = sourceProperty(kTISPropertyInputModeID)
+        result.inputSourceBeforeCleanup = sourceProperty(kTISPropertyInputSourceID)
         if let keys {
             if !result.passed, let value = try? keys.value() {
                 let overlay = NSRunningApplication.runningApplications(withBundleIdentifier: target).first
@@ -98,6 +108,21 @@ enum PinyinEditorObservation {
             result.languageSetup = keys.languageSetup
             result.languageShiftRestored = keys.languageShiftRestored
         }
+        // A failed editor cleanup, a source change, or loss of focus must still restore the
+        // source saved before Chrome activation. No editor access is required for this step.
+        if let originalSource {
+            do {
+                // Even a cancelled observation must carry out the source rollback.
+                _ = try await Task { @MainActor in try await PinyinEditorKeys.selectAndVerify(originalSource) }.value
+                result.inputSourceRestored = true
+            } catch {
+                result.passed = false
+                result.inputSourceRestored = false
+                result.detail += " Source restoration: " + String(describing: error)
+            }
+        }
+        result.inputSourceAtExit = sourceProperty(kTISPropertyInputSourceID)
+        result.inputModeAtExit = sourceProperty(kTISPropertyInputModeID)
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -117,6 +142,12 @@ enum PinyinEditorObservation {
         var observed: AXUIElement?
         var expected: String?
         var settled: Date?
+        let env = ProcessInfo.processInfo.environment
+        let passiveURL = env["PINYIN_SCRATCH_URL"].flatMap(URL.init(string:))
+        let requiredSource = env["PINYIN_REQUIRED_SOURCE"]
+        let checkPhysicalScreenshot = keys == nil && env["PINYIN_CHECK_CAPTURE"] == "1"
+        let checkPhysicalClear = keys == nil && env["PINYIN_VERIFY_MANUAL_CLEAR"] == "1"
+        var capture = PassiveCapture()
         var sawFreshKeys = false
         var freshRequested = false
         var spacePosted = false
@@ -129,8 +160,30 @@ enum PinyinEditorObservation {
                 field = keys.field
                 value = try keys.value()
             } else {
+                if checkPhysicalScreenshot, let before = result.before, let card = result.card, settled == nil {
+                    let picker = !PinyinEditorKeys.screenshotWindows().isEmpty
+                    if picker {
+                        let same = PinyinCardCheck.visibleOffer(in: app, pid: overlay.processIdentifier)
+                        let intact = same.map { $0.chunk + $0.tail == card && $0.chunk == result.firstUnit } == true
+                            && candidateDialog(bundle: "com.tencent.inputmethod.wetype") == true
+                        capture.observePicker(intact: intact, pressed: CGEventSource.buttonState(.combinedSessionState, button: .left))
+                        result.sawScreenshotPicker = true
+                        result.sawScreenshotSelectionPress = capture.sawPress
+                        continue
+                    }
+                    if capture.awaitingEditor, let observed, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == host,
+                       let front = NSWorkspace.shared.frontmostApplication,
+                       let stillFocused = editableField(in: front.processIdentifier, window: title, url: passiveURL), CFEqual(stillFocused, observed) {
+                        let same = PinyinCardCheck.visibleOffer(in: app, pid: overlay.processIdentifier)
+                        let intact = editorText(stillFocused) == before && same.map { $0.chunk + $0.tail == card && $0.chunk == result.firstUnit } == true
+                            && candidateDialog() == true
+                        // AX and the picker publish independently. An intact return may
+                        // become readable on the following poll, before the physical Tab.
+                        result.survivedScreenshotSelection = intact ? capture.returnedToEditor(intact: true) : false
+                    }
+                }
                 guard let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == host,
-                      let focused = editableField(in: front.processIdentifier, window: title) else {
+                      let focused = editableField(in: front.processIdentifier, window: title, url: passiveURL) else {
                     if observed != nil { throw GhostE2EError.focusLost }
                     continue
                 }
@@ -138,6 +191,14 @@ enum PinyinEditorObservation {
                 if let observed, !CFEqual(observed, field) { throw GhostE2EError.focusLost }
                 guard let text = editorText(field) else { continue }
                 value = text
+            }
+            if checkPhysicalClear && result.freshCandidateCommitted {
+                if value.isEmpty {
+                    result.scratchCleared = true
+                    result.detail += " The scratch was cleared."
+                    return
+                }
+                continue
             }
             let offer = PinyinCardCheck.visibleOffer(in: app, pid: overlay.processIdentifier)
             let mark = markedRange(field)
@@ -171,7 +232,8 @@ enum PinyinEditorObservation {
                         try await keys.nextSpelling()
                     }
                 } else if let settled, Date().timeIntervalSince(settled) >= 0.3 {
-                    if value == expected + "ni", dialog == true {
+                    if value == expected + "ni", dialog == true,
+                       requiredSource == nil || requiredSource == sourceProperty(kTISPropertyInputSourceID) {
                         sawFreshKeys = true
                         if let keys, !spacePosted {
                             spacePosted = true
@@ -184,19 +246,28 @@ enum PinyinEditorObservation {
                             result.afterFreshCommit = value
                             result.freshCandidateCommitted = true
                             result.passed = result.expectedConversionMatched != false
-                            result.detail = result.passed
-                                ? "Exact first unit once. A fresh ni composition committed one Chinese character with Space."
-                                : "Insertion and fresh composition passed, but the card differed from the expected conversion."
+                                && (!checkPhysicalScreenshot || result.survivedScreenshotSelection == true)
+                            result.detail = "Exact first unit once. A fresh ni composition committed one Chinese character with Space."
+                            if result.expectedConversionMatched == false { result.detail += " The card differed from the expected conversion." }
+                            if checkPhysicalScreenshot, result.survivedScreenshotSelection != true {
+                                result.detail += " The physical screenshot selection was not verified."
+                            }
+                            if checkPhysicalClear { result.scratchCleared = false; continue }
                             return
                         }
                     }
                 }
             } else if value.hasPrefix(prefix), value.dropFirst(prefix.count).filter({ $0 != "'" && $0 != "’" }) == sampleKeys {
-                guard dialog == true, let offer,
+                guard requiredSource == nil || requiredSource == sourceProperty(kTISPropertyInputSourceID),
+                      dialog == true, let offer,
                       let underline = offer.underline, underline == String(offer.chunk.reversed().drop(while: \.isWhitespace).reversed()) else { continue }
                 observed = field
                 expected = prefix + offer.chunk
                 result.before = value
+                if checkPhysicalScreenshot {
+                    result.sawScreenshotPicker = false
+                    result.sawScreenshotSelectionPress = false
+                }
                 result.card = offer.chunk + offer.tail
                 result.firstUnit = offer.chunk
                 if let wanted = ProcessInfo.processInfo.environment["PINYIN_EXPECTED_READING"], !wanted.isEmpty {
@@ -221,6 +292,23 @@ enum PinyinEditorObservation {
             result.detail = waitingReason(last, prefix: prefix, keys: sampleKeys)
         }
         throw GhostE2EError.setup("Timed out. " + result.detail)
+    }
+
+    struct PassiveCapture {
+        private(set) var awaitingEditor = false
+        private(set) var sawPress = false
+        private var cardAndCandidatesStayedVisible = true
+
+        mutating func observePicker(intact: Bool, pressed: Bool) {
+            awaitingEditor = true
+            sawPress = sawPress || pressed
+            cardAndCandidatesStayedVisible = cardAndCandidatesStayedVisible && intact
+        }
+
+        mutating func returnedToEditor(intact: Bool) -> Bool {
+            awaitingEditor = false
+            return sawPress && cardAndCandidatesStayedVisible && intact
+        }
     }
 
     static func waitingReason(_ last: Sample, prefix: String, keys: String) -> String {
@@ -271,13 +359,14 @@ enum PinyinEditorObservation {
 
     /// Check the approved window and role before reading a value. Never traverse another tab or
     /// the editor's siblings. After acquiring the scratch field its AX identity is pinned.
-    private static func editableField(in pid: pid_t, window title: String) -> AXUIElement? {
+    private static func editableField(in pid: pid_t, window title: String, url: URL?) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
         guard let win = element(attribute(kAXFocusedWindowAttribute, app)),
               let actual = attribute(kAXTitleAttribute, win) as? String, actual.localizedCaseInsensitiveContains(title),
               let field = element(attribute(kAXFocusedUIElementAttribute, app)),
               let role = attribute(kAXRoleAttribute, field) as? String, role == kAXTextAreaRole as String,
               attribute(kAXSubroleAttribute, field) as? String != kAXSecureTextFieldSubrole as String else { return nil }
+        if let url, !PinyinEditorKeys.field(field, in: win, belongsTo: url) { return nil }
         return field
     }
 
@@ -349,8 +438,8 @@ enum PinyinEditorObservation {
         return "unreported"
     }
 
-    static func candidateDialog() -> Bool? {
-        guard let bundle = sourceProperty(kTISPropertyBundleID) else { return nil }
+    static func candidateDialog(bundle supplied: String? = nil) -> Bool? {
+        guard let bundle = supplied ?? sourceProperty(kTISPropertyBundleID) else { return nil }
         let processes = NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
         guard !processes.isEmpty else { return nil }
         let states = processes.map { ime -> Bool? in
