@@ -53,7 +53,8 @@ nonisolated struct PinyinKeyMatcher: Sendable {
         guard limit > 0 else { return nil }
         for length in 1...limit {
             let prefix = live.dropLast(length)
-            let matchesAnchor = prefix == original || (live.utf16.count == FocusedInputSnapshot.textWindowUTF16 && original.hasSuffix(prefix))
+            let shifted = live.utf16.count == FocusedInputSnapshot.textWindowUTF16 && original.hasSuffix(prefix)
+            let matchesAnchor = prefix == original || shifted
             guard matchesAnchor else { continue }
             let candidate = String(live.suffix(length))
             if explainedPrefixLength(of: candidate) == length { return candidate }

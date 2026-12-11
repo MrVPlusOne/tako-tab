@@ -211,7 +211,7 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
         return ["AXTextArea", "AXTextField", "AXComboBox"].contains(role ?? "")
     }
 
-    private static func findField(under element: AXUIElement, hint: String, depth: Int) -> AXUIElement? {
+    static func findField(under element: AXUIElement, hint: String, depth: Int) -> AXUIElement? {
         if isEditable(element) {
             let texts = [kAXPlaceholderValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute]
                 .compactMap { (name: String) -> String? in attribute(element, name) }
@@ -297,6 +297,12 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
     /// Posts one key down and up at the HID level, where Cotabby's taps see it before the app does.
     private func post(keyCode: CGKeyCode, text: String, flags: CGEventFlags = []) async throws {
         guard let target, NSWorkspace.shared.frontmostApplication == target else { throw GhostE2EError.focusLost }
+        try await Self.postKey(keyCode: keyCode, text: text, flags: flags)
+    }
+
+    /// Shared native key path. Callers verify the app and editable field immediately before
+    /// dispatch; an empty Unicode payload leaves the physical key for the input method to read.
+    static func postKey(keyCode: CGKeyCode, text: String = "", flags: CGEventFlags = []) async throws {
         let source = CGEventSource(stateID: .hidSystemState)
         let units = Array(text.utf16)
         for isDown in [true, false] {
