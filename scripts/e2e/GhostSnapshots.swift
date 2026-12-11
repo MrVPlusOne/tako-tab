@@ -11,8 +11,9 @@ import ApplicationServices
 /// trace, `COTABBY_GHOST_TRACE`), and asks Cotabby to capture it (`GhostSnapshotRecorder`, a
 /// distributed notification). Then it presses Tab once and captures again, so the ghost is seen
 /// both before and after the first word is taken. The field is cleared with
-/// Command-A and Delete before each phrase and at the end; Return is never pressed, so nothing is
-/// sent unless a system shortcut below asks for it. Every keystroke first checks that the target
+/// Command-A and Delete before each phrase and at the end, or, for a field that must start empty
+/// (`GHOST_SNAPSHOT_EMPTY_FIELD`), with Backspace until it is empty again; Return is never pressed,
+/// so nothing is sent unless a system shortcut below asks for it. Every keystroke first checks that the target
 /// app is still in front, so a click elsewhere stops the run instead of typing into another app.
 ///
 /// With system shortcuts (`GHOST_SNAPSHOT_SYSTEM_KEYS`, such as a screenshot key), they are pressed
@@ -37,6 +38,10 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
         /// Shortcuts pressed in turn once each phrase's ghost settles, such as `ctrl-cmd-shift-3`
         /// (the screen to the clipboard) or `ctrl-opt-cmd-shift-p,return`; comma-separated.
         let systemKeys: [String]
+        /// The field must be empty when the run starts, and it is cleared with Backspace only, until
+        /// it is empty again (`GHOST_SNAPSHOT_EMPTY_FIELD=1`). For a field inside someone's document,
+        /// such as a comment box in a shared canvas: Command-A there could select the document.
+        let requiresEmptyField: Bool
 
         init?(environment: [String: String]) {
             guard let target = environment["GHOST_SNAPSHOT_TARGET"], let phrases = environment["GHOST_SNAPSHOT_PHRASES"],
@@ -51,6 +56,7 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
             closeTitle = environment["GHOST_SNAPSHOT_CLOSE_TITLE"]
             trailing = environment["GHOST_SNAPSHOT_TRAILING"].flatMap { $0.isEmpty ? nil : $0 }
             systemKeys = (environment["GHOST_SNAPSHOT_SYSTEM_KEYS"] ?? "").split(separator: ",").map(String.init)
+            requiresEmptyField = environment["GHOST_SNAPSHOT_EMPTY_FIELD"] == "1"
         }
     }
 
@@ -65,6 +71,8 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
     /// Every ghost the trace reported, in order (nil for hidden), for what a shortcut did to it.
     private var ghostHistory: [String?] = []
     private var log: [String] = []
+    /// The field the run types into, when it must stay the same empty field (`requiresEmptyField`).
+    private var field: AXUIElement?
 
     init(configuration: Configuration) {
         self.configuration = configuration
@@ -101,6 +109,15 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
         guard NSWorkspace.shared.frontmostApplication == app else { throw GhostE2EError.focusLost }
         try await focusEditableField(in: app)
         try? await Task.sleep(nanoseconds: 500_000_000)
+        if configuration.requiresEmptyField {
+            let root = AXUIElementCreateApplication(app.processIdentifier)
+            guard let focused: AXUIElement = Self.attribute(root, kAXFocusedUIElementAttribute),
+                  Self.text(of: focused).isEmpty
+            else {
+                throw GhostE2EError.setup("the focused field is not empty")
+            }
+            field = focused
+        }
         for (index, phrase) in configuration.phrases.enumerated() {
             try await clearField()
             try await waitForGhost(toSettle: 0.8, timeout: 2)
@@ -284,8 +301,29 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
     }
 
     private func clearField() async throws {
-        try await post(keyCode: 0, text: "a", flags: .maskCommand)
-        try await post(keyCode: 51, text: "\u{8}")
+        guard let field, let target else {
+            try await post(keyCode: 0, text: "a", flags: .maskCommand)
+            try await post(keyCode: 51, text: "\u{8}")
+            return
+        }
+        // Only what the run typed is in the field, so deleting back to empty deletes nothing else;
+        // stop at once if focus moved to another element.
+        let root = AXUIElementCreateApplication(target.processIdentifier)
+        for _ in 0..<400 {
+            guard let focused: AXUIElement = Self.attribute(root, kAXFocusedUIElementAttribute), CFEqual(focused, field) else {
+                throw GhostE2EError.focusLost
+            }
+            if Self.text(of: field).isEmpty { return }
+            try await post(keyCode: 51, text: "\u{8}")
+            try? await Task.sleep(nanoseconds: 15_000_000)
+        }
+        throw GhostE2EError.setup("the field did not empty")
+    }
+
+    /// The field's text without surrounding whitespace (an empty contenteditable may hold a newline).
+    private static func text(of element: AXUIElement) -> String {
+        let value: String? = attribute(element, kAXValueAttribute)
+        return (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func type(_ character: Character) async throws {

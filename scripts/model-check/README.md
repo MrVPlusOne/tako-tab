@@ -181,3 +181,9 @@ skipped while keys were in transit (the shipped rule for the in-between text) le
 an input method's hold hidden, and an armed Tab window accepted it unseen; and `NoShrink` compared a
 new suggestion with a ghost whose session and work were already gone (the floor now resets when no
 session is left). With those, 1-2-minute runs of every configuration found no violation.
+
+Since Dec 10 a Tab types its unit's text in one key press and the spaces that end it on the space
+bar (`InsertEdit`, as `SuggestionInserter.keystrokes`), because a host can drop the trailing space
+of inserted text (Slack's canvas editor kept "new" of a pasted "new "). The host may then publish
+the text before its spaces as a version of its own. 2.5-minute runs of every configuration found no
+violation.

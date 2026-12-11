@@ -836,12 +836,20 @@ EditM(f, marked, comp) ==
     /\ pend' = Append(pend, f)
     /\ ime' = [comp |-> comp, axm |-> ime.axm, pendm |-> Append(ime.pendm, marked)]
 Edit(f) == EditM(f, FALSE, ime.comp)
+\* An accepted unit: SuggestionInserter types its text in one press and the spaces that end it on
+\* the space bar, so the host may publish the text before its spaces as a version of its own.
+InsertEdit(ins) ==
+    LET body == Pre(ins, VisibleLen(ins)) IN
+    IF body = <<>> \/ body = ins THEN Edit(field \o ins)
+    ELSE /\ field' = field \o ins
+         /\ pend' = pend \o <<field \o body, field \o ins>>
+         /\ ime' = [comp |-> ime.comp, axm |-> ime.axm, pendm |-> ime.pendm \o <<FALSE, FALSE>>]
 
 Finish(k) ==
     IF k.flush
     THEN LET r == AcceptWord([k EXCEPT !.flush = FALSE], ax)
          IN /\ c' = r.k
-            /\ IF r.ins = <<>> THEN UNCHANGED <<field, pend, ime>> ELSE Edit(field \o r.ins)
+            /\ IF r.ins = <<>> THEN UNCHANGED <<field, pend, ime>> ELSE InsertEdit(r.ins)
             /\ hist' = [Note(hist, r.viol) EXCEPT !.notes = @ \cup (IF r.consumed THEN {} ELSE {"QueuedTabDropped"})]
     ELSE /\ c' = k
          /\ UNCHANGED <<field, pend, ime, hist>>
@@ -1039,7 +1047,7 @@ Tab ==
        ELSE LET r == AcceptWord(Opened, ax)
             IN /\ Len(field) + Len(r.ins) <= MaxAbs
                /\ c' = r.k
-               /\ IF r.ins = <<>> THEN UNCHANGED <<field, pend, ime>> ELSE Edit(field \o r.ins)
+               /\ IF r.ins = <<>> THEN UNCHANGED <<field, pend, ime>> ELSE InsertEdit(r.ins)
                /\ hist' = [Note(hist, r.viol) EXCEPT !.tabs = @ + 1, !.last = "tab",
                                                     !.hostTabs = @ + (IF r.consumed THEN 0 ELSE 1)]
 

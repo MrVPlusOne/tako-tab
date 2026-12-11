@@ -7,7 +7,8 @@ import Logging
 /// Commits accepted suggestions back into the host app by synthesizing Unicode keyboard events.
 /// This keeps acceptance simple and app-agnostic, while pairing with suppression to avoid loops.
 ///
-/// `insert(_:)` types a continuation.
+/// `insert(_:)` commits a continuation: its text in one key press (or a paste while an input
+/// method is active), and any spaces that end it as presses of the space bar (see `keystrokes(for:)`).
 @MainActor
 final class SuggestionInserter {
     private let suppressionController: InputSuppressionController
@@ -59,7 +60,9 @@ final class SuggestionInserter {
         self.suppressionController = suppressionController
     }
 
-    /// Posts a Unicode keydown/keyup pair for the accepted suggestion and reports any insertion failure.
+    /// Commits the accepted suggestion and reports any insertion failure: its text through a paste
+    /// or one Unicode key press, then any spaces that end it as presses of the space bar (see
+    /// `keystrokes(for:)`).
     func insert(_ suggestion: String) -> Bool {
         let normalized = suggestion.replacingOccurrences(of: "\r", with: "")
         guard !normalized.isEmpty else {
@@ -67,7 +70,20 @@ final class SuggestionInserter {
             CotabbyLogger.suggestion.warning("Insertion skipped: suggestion was empty after normalization")
             return false
         }
+        let keystrokes = Self.keystrokes(for: normalized)
+        var pressed = keystrokes[...]
+        if let text = keystrokes.first, text.virtualKey != Self.spaceKeyCode, pasteIfPreferred(text.text) {
+            pressed = pressed.dropFirst()
+        }
+        guard press(pressed) else { return false }
+        lastErrorMessage = nil
+        CotabbyLogger.suggestion.debug("Inserted \(normalized.count) characters (\(pressed.count) key presses)")
+        return true
+    }
 
+    /// Pastes `text` when a key press would not land as literal text, or when the opt-in paste
+    /// strategy asks for it. False when the text is still to be typed.
+    private func pasteIfPreferred(_ text: String) -> Bool {
         // A composing IME (Japanese kana, Chinese pinyin, Korean hangul, ...) is active. A synthetic
         // Unicode keystroke would be re-absorbed into composition by the input method (the placeholder
         // keycode-0 event re-enters the IME) instead of landing as literal text, so the accepted
@@ -77,52 +93,86 @@ final class SuggestionInserter {
         // (An Accessibility `AXSelectedText` write was tried first and rejected: Chromium contenteditable
         // accepts the set, reports `.success`, then silently no-ops, so the text never lands and the
         // session desyncs exactly as before. Paste actually inserts there.) The clipboard is snapshotted
-        // and restored around the paste; only the last-resort keystroke below can still be swallowed.
+        // and restored around the paste; only the last-resort keystroke can still be swallowed. The
+        // space bar presses that follow are passed through by an input method with nothing composed.
         if isComposingIMEActiveProvider() {
-            if insertViaPaste(normalized) {
-                lastErrorMessage = nil
-                CotabbyLogger.suggestion.debug("Inserted \(normalized.count) characters via paste (IME active)")
+            if insertViaPaste(text) {
+                CotabbyLogger.suggestion.debug("Pasted \(text.count) characters (IME active)")
                 return true
             }
-            let fallbackMessage = "IME-safe paste failed for \(normalized.count) characters; "
+            let fallbackMessage = "IME-safe paste failed for \(text.count) characters; "
                 + "falling back to a synthetic keystroke the input method may swallow"
             CotabbyLogger.suggestion.warning("\(fallbackMessage)")
         }
 
         // Paste path (opt-in): a long or multi-line completion is steadier as a clipboard paste in
         // apps that mishandle a big synthetic Unicode string. On any failure we fall through to the
-        // reliable keystroke path below, so paste is never worse than the default keystroke insert.
-        if InsertionStrategySelector.strategy(
-            forChunk: normalized,
-            pasteEnabled: Self.isPasteInsertionEnabled
-        ) == .paste, insertViaPaste(normalized) {
-            lastErrorMessage = nil
-            CotabbyLogger.suggestion.debug("Inserted \(normalized.count) characters via clipboard paste")
-            return true
-        }
-
-        guard let keyDownEvent = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
-              let keyUpEvent = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else {
-            lastErrorMessage = "Unable to create a synthetic keyboard event."
-            CotabbyLogger.suggestion.error("Failed to create synthetic keyboard events for insertion")
+        // reliable keystroke path, so paste is never worse than the default keystroke insert.
+        guard InsertionStrategySelector.strategy(forChunk: text, pasteEnabled: Self.isPasteInsertionEnabled) == .paste,
+              insertViaPaste(text) else {
             return false
         }
-
-        let utf16CodeUnits = Array(normalized.utf16)
-        suppressionController.registerSyntheticInsertion(expectedKeyDownCount: 1)
-        // Tag the synthetic events so both taps ignore them by identity. The observer also has a
-        // countdown, but the consuming accept tap relies on this marker because these events arrive
-        // with the placeholder `virtualKey: 0`, which would otherwise match an accept key bound to
-        // keyCode 0.
-        suppressionController.markSynthetic(keyDownEvent)
-        suppressionController.markSynthetic(keyUpEvent)
-        keyDownEvent.keyboardSetUnicodeString(stringLength: utf16CodeUnits.count, unicodeString: utf16CodeUnits)
-        keyUpEvent.keyboardSetUnicodeString(stringLength: utf16CodeUnits.count, unicodeString: utf16CodeUnits)
-        keyDownEvent.post(tap: .cghidEventTap)
-        keyUpEvent.post(tap: .cghidEventTap)
-        lastErrorMessage = nil
-        CotabbyLogger.suggestion.debug("Inserted \(normalized.count) characters via synthetic keystroke")
+        CotabbyLogger.suggestion.debug("Pasted \(text.count) characters via clipboard paste")
         return true
+    }
+
+    /// Posts `keystrokes` in order, each as a key down and up carrying its text.
+    private func press(_ keystrokes: ArraySlice<Keystroke>) -> Bool {
+        var events: [(down: CGEvent, up: CGEvent)] = []
+        for keystroke in keystrokes {
+            guard let down = CGEvent(keyboardEventSource: nil, virtualKey: keystroke.virtualKey, keyDown: true),
+                  let up = CGEvent(keyboardEventSource: nil, virtualKey: keystroke.virtualKey, keyDown: false) else {
+                lastErrorMessage = "Unable to create a synthetic keyboard event."
+                CotabbyLogger.suggestion.error("Failed to create synthetic keyboard events for insertion")
+                return false
+            }
+            let utf16CodeUnits = Array(keystroke.text.utf16)
+            down.keyboardSetUnicodeString(stringLength: utf16CodeUnits.count, unicodeString: utf16CodeUnits)
+            up.keyboardSetUnicodeString(stringLength: utf16CodeUnits.count, unicodeString: utf16CodeUnits)
+            // Tag the synthetic events so both taps ignore them by identity. The observer also has a
+            // countdown, but the consuming accept tap relies on this marker because these events
+            // arrive with the placeholder `virtualKey: 0`, which would otherwise match an accept key
+            // bound to keyCode 0.
+            suppressionController.markSynthetic(down)
+            suppressionController.markSynthetic(up)
+            events.append((down, up))
+        }
+        suppressionController.registerSyntheticInsertion(expectedKeyDownCount: events.count)
+        for event in events {
+            event.down.post(tap: .cghidEventTap)
+            event.up.post(tap: .cghidEventTap)
+        }
+        return true
+    }
+
+    /// One synthetic key press: the text it carries and the key it claims to be.
+    struct Keystroke: Equatable {
+        let text: String
+        let virtualKey: CGKeyCode
+    }
+
+    /// Virtual key code of the space bar.
+    private static let spaceKeyCode: CGKeyCode = 49
+
+    /// The key presses that type `text`: the text up to its trailing spaces as one press, then one
+    /// space-bar press per trailing space.
+    ///
+    /// A Tab unit ends with the space after its word ("report, "). Slack's canvas editor drops the
+    /// trailing space of inserted text (measured Dec 10, 2026: a pasted "new " left "new" in a
+    /// canvas comment, and the next Backspace removed the "w"), while a space typed on its own is
+    /// kept, as in every editor. The ghost and the next Tab then disagreed with the field by that
+    /// space: the rest of a suggestion was drawn against the word, and a space the user typed after
+    /// it showed the ghost a space too far right. Pressing the space bar for those spaces is what
+    /// the user's own typing does, so every host keeps them.
+    static func keystrokes(for text: String) -> [Keystroke] {
+        let body = text.reversed().drop(while: { $0 == " " })
+        let trailingSpaces = text.count - body.count
+        var keystrokes: [Keystroke] = []
+        if !body.isEmpty {
+            keystrokes.append(Keystroke(text: String(body.reversed()), virtualKey: 0))
+        }
+        keystrokes += Array(repeating: Keystroke(text: " ", virtualKey: spaceKeyCode), count: trailingSpaces)
+        return keystrokes
     }
 
     /// Commits `text` by placing it on the pasteboard and synthesizing Cmd-V, then restoring the
