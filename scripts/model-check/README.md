@@ -125,7 +125,7 @@ The separate pinyin suggestion card is checked with `./run.sh PinyinOffer`. It i
 accepting the card. A native edit can paste once the host confirms that Escape cleared composition.
 A web edit commits the highlighted candidate with Space. The model varies the candidate dialog
 independently of the field text, including failed AX reads. Replacing a committed homophone,
-appending punctuation and releasing the tail all require positive evidence that the dialog closed. Screenshot shortcuts preserve the card and its ownership of Tab. The ordinary tail starts
+appending punctuation and releasing the tail all require positive evidence that the dialog closed. Screenshot shortcuts and the initial pointer-down for a region capture preserve the card. A subsequent field change can retire it. The ordinary tail starts
 only after the host publishes the accepted text. The coordinator and live checks cover how the
 input method actually reports its spelling and candidate window.
 

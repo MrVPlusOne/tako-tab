@@ -69,24 +69,39 @@ final class CompletionReplayer {
         )
         options.recordsTrace = true
         let started = Date()
-        let output = try await runtime.generate(prompt: prompt, options: options, onPartialRawText: nil)
-        // What the ghost would show of it: the same cut and window a live suggestion gets.
-        var text = output.text.trimmingCharacters(in: .newlines)
-        if isFillInTheMiddle {
-            text = FillInTheMiddlePrompt.trimmedBeforeSuffix(text, trailingText: record.inputs.textAfterCaret)
+        let raw: String
+        let shown: String
+        let trace: GenerationTrace?
+        if let search = record.pinyin {
+            let output = try await runtime.pinyinSuggestion(
+                prompt: prompt, keys: search.keys, scheme: search.scheme,
+                healsPromptEnd: LlamaSuggestionEngine.pinyinHealsPromptEnd(precedingText: record.inputs.typedText), options: options
+            )
+            raw = output?.text ?? ""
+            shown = output.map(SuggestionCoordinator.pinyinDisplayText) ?? ""
+            trace = nil
+        } else {
+            let output = try await runtime.generate(prompt: prompt, options: options, onPartialRawText: nil)
+            // What the ghost would show of it: the same cut and window a live suggestion gets.
+            var text = output.text.trimmingCharacters(in: .newlines)
+            if isFillInTheMiddle {
+                text = FillInTheMiddlePrompt.trimmedBeforeSuffix(text, trailingText: record.inputs.textAfterCaret)
+            }
+            shown = SuggestionWindow.visibleText(
+                in: text, from: 0, tokens: SuggestionToken.spans(for: text, from: output.tokens),
+                length: SuggestionLength(tokenLimit: request.tokenLimit),
+                isOpen: output.reachedTokenLimit
+            )
+            raw = output.text
+            trace = output.trace
         }
-        let shown = SuggestionWindow.visibleText(
-            in: text, from: 0, tokens: SuggestionToken.spans(for: text, from: output.tokens),
-            length: SuggestionLength(tokenLimit: request.tokenLimit),
-            isOpen: output.reachedTokenLimit
-        )
         let replay = CompletionRecord.Replay(
             createdAt: Date(), model: runtime.currentModelFilename,
             tokenLimit: request.tokenLimit,
             maxTokens: request.maxTokens, editedPrompt: request.editedPrompt,
             fillInTheMiddle: isFillInTheMiddle,
-            raw: output.text, shown: shown,
-            latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1000), trace: output.trace
+            raw: raw, shown: shown,
+            latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1000), trace: trace
         )
         store.update(recordID) { $0.replays.append(replay) }
     }

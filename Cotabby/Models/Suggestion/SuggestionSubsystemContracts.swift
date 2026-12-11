@@ -304,6 +304,10 @@ protocol SuggestionCompletionLogging: AnyObject {
     /// `shown` is the session the result put on screen (nil when nothing was shown); it may start a
     /// few typed letters past the request's caret.
     func record(_ request: SuggestionRequest, result: SuggestionResult, shown: ActiveSuggestionSession?, hiddenReason: String?)
+    func recordPinyin(
+        _ request: SuggestionRequest, result: SuggestionResult, search: CompletionRecord.Pinyin, hiddenReason: String?
+    ) -> String?
+    func endPinyinRecord(_ id: String, context: FocusedInputContext, accepted: String?, reason: String)
     func noteAccepted(_ text: String, from session: ActiveSuggestionSession)
     func noteHidden(_ reason: String)
     /// A refill of the latest suggestion's buffer: what it added (nil when it could not continue

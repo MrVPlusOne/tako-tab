@@ -123,6 +123,27 @@ final class CompletionLogTests: XCTestCase {
                        .complete(" day. Thanks a lot"))
     }
 
+    func testPinyinCardRecordsItsKeysReadingAndConfirmedOutcomeByIdentity() throws {
+        let store = CompletionLogStore(directory: directory)
+        let recorder = CompletionLogRecorder(store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: Self.recordingDefaults())
+        let raw = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "正文")
+        let context = FocusedInputContext(snapshot: raw, generation: 1)
+        let request = SuggestionRequestFactory.buildRequest(context: context, settings: CotabbyTestFixtures.settingsSnapshot(),
+                                                            configuration: .standard).request
+        let result = SuggestionResult(generation: 1, rawText: "检查一下。", text: "检查一下。", latency: 0.1)
+        let details = CompletionRecord.Pinyin(keys: "jmiayixw", scheme: .sogouShuangpin, reading: .chinese, matched: "检查一下", nextTab: "检查一下。")
+        let first = try XCTUnwrap(recorder.recordPinyin(request, result: result, search: details, hiddenReason: nil))
+        let second = try XCTUnwrap(recorder.recordPinyin(request, result: result, search: details, hiddenReason: nil))
+        recorder.endPinyinRecord(first, context: context, accepted: nil, reason: "Composition ended")
+        recorder.endPinyinRecord(second, context: context, accepted: "检查一下。", reason: "Inserted")
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(store.record(withID: first)?.outcome.hiddenBy, "Composition ended")
+        XCTAssertEqual(store.record(withID: second)?.outcome.acceptedText, "检查一下。")
+        XCTAssertEqual(store.record(withID: second)?.output.shown, result.text)
+        XCTAssertEqual(store.record(withID: second)?.pinyin, details)
+        XCTAssertEqual(store.record(withID: second)?.prompt, request.prompt)
+    }
+
     func test_recorderStoresTheRequestAndWhatTheUserTypedNext() async throws {
         let store = CompletionLogStore(directory: directory)
         let defaults = Self.recordingDefaults()

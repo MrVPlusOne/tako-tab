@@ -87,6 +87,9 @@ final class SuggestionCoordinator: ObservableObject {
     /// Whether a Chinese pinyin input method is the selected input source; set by the app from
     /// `KeyboardInputSourceMonitor`. Pinyin suggestions run only there.
     var pinyinInputSourceProvider: () -> Bool = { false }
+    /// During an interactive screenshot the picker can receive a drag, Space, Escape or Return
+    /// while the editor remains the frontmost app.
+    var pinyinScreenCaptureIsActive: () -> Bool = { false }
     /// Some hosts echo the keys verbatim. The selected input method’s candidate window then
     /// distinguishes a composition from its pass-through English mode.
     var pinyinCandidateWindowVisible: () -> Bool? = { nil }

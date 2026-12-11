@@ -88,6 +88,10 @@ private struct CompletionRowView: View {
                 Spacer()
                 LatencyLabel(output: record.output)
             }
+            if let search = record.pinyin {
+                Text("Pinyin · \(search.keys) · \(search.reading?.rawValue ?? "no match")")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             SuggestionPartsText(record: record, typedSuffix: 40)
                 .font(.system(.callout, design: .monospaced))
                 .lineLimit(2)
@@ -285,6 +289,12 @@ private struct CompletionDetailView: View {
             SuggestionPartsText(record: record, typedSuffix: 240, emphasized: true)
                 .font(.system(.body, design: .monospaced))
                 .textSelection(.enabled)
+            if let search = record.pinyin {
+                let scheme = search.scheme == .fullPinyin ? "Full pinyin" : "Sogou Shuangpin"
+                Text("\(scheme) · \(search.keys) · \(search.reading?.rawValue ?? "no match")")
+                if let matched = search.matched { Text("Matched: " + matched).font(.caption) }
+                if let unit = search.nextTab { Text("Next Tab: " + unit).font(.caption) }
+            }
             if record.output.shown == nil {
                 Text("Nothing shown: \(record.output.hiddenReason ?? "no reason recorded")").foregroundStyle(.red)
             } else {

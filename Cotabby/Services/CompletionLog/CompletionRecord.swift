@@ -15,6 +15,15 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var lengthPreset: String?
     }
 
+    /// The input-method request that produced a card. Ordinary and older records omit it.
+    nonisolated struct Pinyin: Codable, Equatable, Sendable {
+        let keys: String
+        let scheme: PinyinScheme
+        let reading: PinyinReadingConstraint.Reading?
+        let matched: String?
+        let nextTab: String?
+    }
+
     nonisolated struct Settings: Codable, Equatable, Sendable {
         var model: String?
         var temperature: Double
@@ -129,6 +138,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
     /// What the prompt was rendered from, so a replay can render it for another model (in the
     /// format that model reads). Nil in records before Dec 8, 2026, which replay `prompt` as is.
     var promptSource: SuggestionPromptSource?
+    var pinyin: Pinyin?
     var inputs: Inputs
     var settings: Settings
     var output: Output

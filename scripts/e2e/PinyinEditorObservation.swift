@@ -6,6 +6,9 @@ import Carbon.HIToolbox
 /// run for a person typing and for the optional native driver bound to a designated empty field.
 @MainActor
 enum PinyinEditorObservation {
+    static let samplePrefix = ProcessInfo.processInfo.environment["PINYIN_PROBE_PREFIX"] ?? PinyinCardCheck.prefill
+    static let sampleKeys = ProcessInfo.processInfo.environment["PINYIN_PROBE_KEYS"] ?? "uiui"
+
     private struct Result: Codable {
         var passed = false
         var before: String?
@@ -19,6 +22,8 @@ enum PinyinEditorObservation {
         var freshCandidateCommitted = false
         var afterFreshCommit: String?
         var scratchCleared: Bool?
+        var survivedScreenshotSelection: Bool?
+        var expectedConversionMatched: Bool?
         var detail = "Waiting for the scratch composition."
     }
 
@@ -27,6 +32,10 @@ enum PinyinEditorObservation {
         var keys: PinyinEditorKeys?
         do {
             let env = ProcessInfo.processInfo.environment
+            guard !samplePrefix.isEmpty, samplePrefix.rangeOfCharacter(from: .controlCharacters) == nil,
+                  !sampleKeys.isEmpty, sampleKeys.allSatisfy({ $0.isASCII && $0.isLowercase || $0 == ";" }) else {
+                throw GhostE2EError.setup("The fixture needs single-line seed text and physical Shuangpin keys.")
+            }
             if env["PINYIN_DRIVE_EMPTY_FIELD"] == "1" {
                 guard let address = env["PINYIN_SCRATCH_URL"], let url = URL(string: address),
                       let hint = env["PINYIN_SCRATCH_HINT"], !hint.isEmpty else {
@@ -64,7 +73,7 @@ enum PinyinEditorObservation {
             throw GhostE2EError.setup("The observer needs Accessibility and a running autocomplete app.")
         }
         let app = AXUIElementCreateApplication(overlay.processIdentifier)
-        let prefix = PinyinCardCheck.prefill
+        let prefix = samplePrefix
         var observed: AXUIElement?
         var expected: String?
         var settled: Date?
@@ -127,13 +136,15 @@ enum PinyinEditorObservation {
                         if added.count == 1, added.unicodeScalars.contains(where: { $0.properties.isIdeographic }) {
                             result.afterFreshCommit = value
                             result.freshCandidateCommitted = true
-                            result.passed = true
-                            result.detail = "Exact first unit once. A fresh ni composition committed one Chinese character with Space."
+                            result.passed = result.expectedConversionMatched != false
+                            result.detail = result.passed
+                                ? "Exact first unit once. A fresh ni composition committed one Chinese character with Space."
+                                : "Insertion and fresh composition passed, but the card differed from the expected conversion."
                             return
                         }
                     }
                 }
-            } else if value == prefix + "ui'ui" || value == prefix + "ui’ui" || value == prefix + "uiui" {
+            } else if value.hasPrefix(prefix), value.dropFirst(prefix.count).filter({ $0 != "'" && $0 != "’" }) == sampleKeys {
                 guard dialog == true, let offer = PinyinCardCheck.visibleOffer(in: app, pid: overlay.processIdentifier),
                       let underline = offer.underline, underline == String(offer.chunk.reversed().drop(while: \.isWhitespace).reversed()) else { continue }
                 observed = field
@@ -141,8 +152,19 @@ enum PinyinEditorObservation {
                 result.before = value
                 result.card = offer.chunk + offer.tail
                 result.firstUnit = offer.chunk
+                if let wanted = ProcessInfo.processInfo.environment["PINYIN_EXPECTED_READING"], !wanted.isEmpty {
+                    result.expectedConversionMatched = offer.chunk.hasPrefix(wanted)
+                }
                 result.markedBefore = mark
                 result.detail = "Read the visible underlined unit. Waiting for the first Tab and a closed candidate dialog."
+                if let keys, ProcessInfo.processInfo.environment["PINYIN_CHECK_CAPTURE"] == "1" {
+                    result.survivedScreenshotSelection = false
+                    try await keys.checkScreenshotSelection {
+                        let same = PinyinCardCheck.visibleOffer(in: app, pid: overlay.processIdentifier)
+                        return same?.chunk == offer.chunk && same?.tail == offer.tail && candidateDialog() == true
+                    }
+                    result.survivedScreenshotSelection = true
+                }
                 // Never send a bare Tab to an editor without a live, independently read card.
                 try await keys?.tab()
             }

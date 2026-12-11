@@ -143,7 +143,7 @@ final class PinyinEditorKeys {
         }
         try await select(layout)
         var prefix = ""
-        for character in PinyinCardCheck.prefill {
+        for character in PinyinEditorObservation.samplePrefix {
             guard try value() == prefix else { throw GhostE2EError.setup("The seed field changed.") }
             startedTyping = true
             try await key(0, text: String(character))
@@ -151,10 +151,71 @@ final class PinyinEditorKeys {
             try await waitForValue(prefix)
         }
         try await select(ime)
-        for letter in "uiui" {
+        for letter in PinyinEditorObservation.sampleKeys {
             try await key(usKeys[letter]!.code)
             try await Task.sleep(nanoseconds: 80_000_000)
         }
+    }
+
+    /// Reproduce the start of an actual macOS region capture, including the pointer-down that a
+    /// rectangular selection uses. Cancel an empty selection so no pixels go to disk or clipboard.
+    func checkScreenshotSelection(cardIsVisible: () -> Bool) async throws {
+        let before = try value()
+        guard let frame = GhostSnapshotDriver.frame(of: field), !frame.isEmpty else { throw GhostE2EError.focusLost }
+        let originalWindows = Self.screenshotWindows()
+        let binding = try Self.regionScreenshotBinding()
+        try await key(binding.code, flags: binding.flags)
+        let deadline = Date().addingTimeInterval(2)
+        while Self.screenshotWindows().subtracting(originalWindows).isEmpty, Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let picker = Self.screenshotWindows().subtracting(originalWindows)
+        guard !picker.isEmpty else { throw GhostE2EError.setup("The configured region shortcut did not open a verifiable screenshot picker.") }
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left)
+        let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)
+        let openedWithCard = cardIsVisible()
+        var keptCard = false
+        var pressed = false
+        defer { if pressed { up?.post(tap: .cghidEventTap) } }
+        if openedWithCard, let down, up != nil, !picker.isDisjoint(with: Self.screenshotWindows()) {
+            down.post(tap: .cghidEventTap)
+            pressed = true
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            keptCard = cardIsVisible()
+        }
+        // Escape is only for the verified picker we just opened, never a fallback for the host.
+        if !picker.isDisjoint(with: Self.screenshotWindows()) {
+            try await GhostSnapshotDriver.postKey(keyCode: 53)
+        }
+        if pressed, let up {
+            up.post(tap: .cghidEventTap)
+            pressed = false
+        }
+        let end = Date().addingTimeInterval(2)
+        while !picker.isDisjoint(with: Self.screenshotWindows()), Date() < end { try await Task.sleep(nanoseconds: 30_000_000) }
+        guard picker.isDisjoint(with: Self.screenshotWindows()), openedWithCard, keptCard, try value() == before, cardIsVisible() else {
+            throw GhostE2EError.setup("Screenshot check failed: card on opening=\(openedWithCard), during selection=\(keptCard).")
+        }
+    }
+
+    private static func regionScreenshotBinding() throws -> (code: CGKeyCode, flags: CGEventFlags) {
+        let shortcuts = UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys")
+        guard let setting = shortcuts?["31"] as? [String: Any] else { return (21, [.maskCommand, .maskShift, .maskControl]) }
+        guard setting["enabled"] as? Bool == true, let value = setting["value"] as? [String: Any],
+              let params = value["parameters"] as? [NSNumber], params.count == 3 else {
+            throw GhostE2EError.setup("The system region-to-clipboard shortcut is disabled or unreadable.")
+        }
+        return (params[1].uint16Value, CGEventFlags(rawValue: params[2].uint64Value))
+    }
+
+    private static func screenshotWindows() -> Set<Int> {
+        let owners = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui").map(\.processIdentifier))
+        guard !owners.isEmpty, let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[String: Any]] else { return [] }
+        return Set(list.compactMap { window in
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, owners.contains(pid) else { return nil }
+            return window[kCGWindowNumber as String] as? Int
+        })
     }
 
     func tab() async throws { try await key(48) }
@@ -175,8 +236,8 @@ final class PinyinEditorKeys {
         var previous = try value()
         // The leased scratch started empty. If someone has since added unrelated words, leave
         // them intact. Repeated copies or stale pinyin from a failed accept are ours to clear.
-        let seed = PinyinCardCheck.prefill
-        let permitted = Set(seed + (card ?? "") + "ui'’ni")
+        let seed = PinyinEditorObservation.samplePrefix
+        let permitted = Set(seed + (card ?? "") + PinyinEditorObservation.sampleKeys + "'’ni")
         guard previous.isEmpty || previous == freshCommit || seed.hasPrefix(previous)
                 || (previous.hasPrefix(seed) && previous.allSatisfy(permitted.contains)) else {
             throw GhostE2EError.setup("Cleanup left unexpected text in the scratch intact.")
@@ -227,13 +288,13 @@ final class PinyinEditorKeys {
         }
     }
 
-    private func key(_ code: CGKeyCode, text: String = "") async throws {
+    private func key(_ code: CGKeyCode, text: String = "", flags: CGEventFlags = []) async throws {
         try Self.requireUnlockedDesktop()
         _ = try value()
         guard selectedSourceID == nil || selectedSourceID == Self.currentSourceID() else {
             throw GhostE2EError.setup("The input source changed during the keyboard run.")
         }
-        try await GhostSnapshotDriver.postKey(keyCode: code, text: text)
+        try await GhostSnapshotDriver.postKey(keyCode: code, text: text, flags: flags)
     }
 
     private func waitForValue(_ text: String) async throws {

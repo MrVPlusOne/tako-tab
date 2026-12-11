@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 @testable import Cotabby
@@ -389,6 +390,52 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         XCTAssertTrue(rig.coordinator.inputMethodComposition.isComposing)
     }
 
+    func testVisiblePinyinCardAndConfirmedFirstTabReachRecentCompletions() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = CompletionLogStore(directory: directory)
+        let defaults = IsolatedUserDefaults.make()
+        defaults.set(true, forKey: CotabbyDebugOptions.recordingDefaultsKey)
+        let log = CompletionLogRecorder(store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: defaults)
+        let (rig, panel) = makePinyinRig(log: log)
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        typeWithoutMarking("haha", after: "请", in: rig)
+        await waitUntil { panel.text != nil }
+        let offered = try XCTUnwrap(store.records.first { $0.pinyin?.keys == "haha" })
+        XCTAssertEqual(offered.pinyin?.reading, .chinese)
+        XCTAssertEqual(offered.output.shown, panel.text)
+        XCTAssertEqual(offered.pinyin?.nextTab, "哈哈。")
+        rig.inserter.onCancelComposition = {
+            rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请"))
+            return true
+        }
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
+        await waitUntil { !rig.inserter.insertedChunks.isEmpty }
+        XCTAssertEqual(store.record(withID: offered.id)?.outcome.acceptedText, "")
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请哈哈。"))
+        await waitUntil { store.record(withID: offered.id)?.outcome.acceptedText == "哈哈。" }
+        await store.flush()
+    }
+
+    func testScreenshotRegionDragAndToolbarKeysLeaveThePinyinCardVisible() async {
+        let (rig, panel) = makePinyinRig()
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        typeWithoutMarking("haha", after: "请", in: rig)
+        await waitUntil { panel.text != nil }
+        let shown = panel.text
+        _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .other, keyCode: 21, flags: [.maskCommand, .maskShift]))
+        rig.coordinator.notePointerDown()
+        XCTAssertEqual(panel.text, shown)
+        rig.coordinator.pinyinScreenCaptureIsActive = { true }
+        for kind in [CapturedInputEvent.Kind.returnKey, .dismissal, .acceptance] {
+            XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: kind)), false)
+            XCTAssertEqual(panel.text, shown)
+        }
+        rig.coordinator.pinyinScreenCaptureIsActive = { false }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请另"))
+        XCTAssertNil(panel.text, "A genuine caret change after a click must still withdraw the card.")
+    }
+
     func testNotesTitleFollowsThePreeditWithoutStartingAnotherSearchSession() async {
         let (rig, panel) = makePinyinRig()
         func note(_ text: String, sequence: UInt64) -> FocusedInputSnapshot {
@@ -407,11 +454,11 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         XCTAssertTrue(rig.coordinator.isHoldingForHostMarkedText)
     }
 
-    private func makePinyinRig(web: Bool = false) -> (CoordinatorRig, RecordingPinyinPanel) {
+    private func makePinyinRig(web: Bool = false, log: CompletionLogRecorder? = nil) -> (CoordinatorRig, RecordingPinyinPanel) {
         var settings = CotabbyTestFixtures.settingsSnapshot()
         settings.pinyinSuggestions = .sogouShuangpin
         let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请", isWebContentField: web)
-        let rig = retained(makeCoordinatorRig(snapshot: snapshot, settingsSnapshot: settings))
+        let rig = retained(makeCoordinatorRig(snapshot: snapshot, settingsSnapshot: settings, completionLog: log))
         rig.coordinator.composingInputSourceProvider = { true }
         rig.coordinator.pinyinInputSourceProvider = { true }
         let panel = RecordingPinyinPanel()

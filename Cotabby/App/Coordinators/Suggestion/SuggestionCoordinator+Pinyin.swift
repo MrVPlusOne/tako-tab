@@ -37,6 +37,9 @@ nonisolated struct PinyinSuggestionState {
     /// Navigation hands this composition to the native candidate list until it commits or ends.
     var isNavigatingCandidates = false
     var offer: PinyinOffer?
+    var logRecordID: String?
+    /// Following a pointer press, let the next field publication say whether it moved the caret.
+    var verifyPointerLocation = false
     var isAccepting = false
     /// The one nonempty selection owned by a pending web replacement, at the frozen insertion point.
     var selectingCandidate: String?
@@ -130,11 +133,19 @@ extension SuggestionCoordinator {
             }
             guard !Task.isCancelled, generation == self.pinyinState.generation, !self.pinyinState.isAccepting else { return }
             let latencyMs = Int(Date().timeIntervalSince(started) * 1000)
+            @MainActor func log(_ output: PinyinSuggestionOutput?, unit: String?, hidden: String?) -> String? {
+                let result = SuggestionResult(generation: request.generation, rawText: output?.text ?? "",
+                                              text: output.map(Self.pinyinDisplayText) ?? "", latency: Double(latencyMs) / 1000)
+                let search = CompletionRecord.Pinyin(keys: keys, scheme: scheme, reading: output?.reading,
+                                                     matched: output?.matched, nextTab: unit)
+                return self.completionLog?.recordPinyin(request, result: result, search: search, hiddenReason: hidden)
+            }
             guard let output, !Self.pinyinDisplayText(output).isEmpty else {
                 CotabbyLogger.suggestion.info(
                     "Pinyin: no consistent suggestion: key_count=\(keys.count) latency_ms=\(latencyMs)"
                 )
-                self.withdrawPinyinOffer()
+                self.withdrawPinyinOffer(reason: "No consistent reading for the updated keys")
+                _ = log(output, unit: nil, hidden: "No consistent reading")
                 return
             }
             let snapshot = self.focusModel.snapshot
@@ -152,9 +163,13 @@ extension SuggestionCoordinator {
                 """
             )
             guard target != nil, let chunk, let presenter = self.pinyinOfferPresenter else {
-                self.withdrawPinyinOffer()
+                let reason = target == nil ? "No verified composition target" : "No acceptable unit"
+                self.withdrawPinyinOffer(reason: reason)
+                _ = log(output, unit: nil, hidden: reason)
                 return
             }
+            self.closePinyinRecord(reason: "Replaced by a newer pinyin suggestion")
+            self.pinyinState.logRecordID = log(output, unit: chunk, hidden: nil)
             self.pinyinState.offer = offer
             presenter.show(Self.pinyinDisplayText(output), accepting: chunk, above: frozen.caretRect)
             self.updateAcceptInterception()
@@ -181,6 +196,28 @@ extension SuggestionCoordinator {
         case echoedPreedit
         /// A different field, an edit outside the composition, or literal English pass-through.
         case unrelated
+    }
+
+    func holdsPinyinForScreenCapture(_ snapshot: FocusSnapshot) -> Bool {
+        guard pinyinState.offer != nil, snapshot.context == nil, let frozen = pinyinState.frozenContext else { return false }
+        let host = snapshot.bundleIdentifier ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        guard host == frozen.bundleIdentifier || host == "com.apple.screencaptureui" else { return false }
+        return pinyinScreenCaptureIsActive()
+    }
+
+    /// The area picker takes a mouse-down without relocating the writer's caret. A real click
+    /// that moves focus or changes the host's spelling still retires the pinyin session.
+    func reconcilePinyinFocus(_ snapshot: FocusSnapshot) {
+        if let frozen = pinyinState.frozenContext, !isPinyinField(snapshot.context, frozen: frozen) {
+            endPinyinComposition(reason: "focus changed")
+        }
+        if pinyinState.verifyPointerLocation, let frozen = pinyinState.frozenContext {
+            let evidence = pinyinCompositionEvidence(frozen: frozen, in: snapshot)
+            if evidence == .unrelated || (evidence == .heldByInputMethod && pinyinCandidateWindowVisible() != true) {
+                endPinyinComposition(reason: "Pointer moved away from the composition")
+            }
+            pinyinState.verifyPointerLocation = false
+        }
     }
 
     /// Notes’ detached note window takes its title from the first line, including an active
@@ -318,6 +355,7 @@ extension SuggestionCoordinator {
         guard let inserted else { return finishPinyinAccept(result: "paste-unconfirmed") }
 
         let tail = String(Self.pinyinDisplayText(offer.output).dropFirst(chunk.count))
+        closePinyinRecord(reason: "Inserted", accepted: chunk)
         finishPinyinAccept(result: "inserted", count: chunk.count, requestPrediction: tail.isEmpty)
         guard !tail.isEmpty else { return }
         cancelPredictionWork()
@@ -407,12 +445,21 @@ extension SuggestionCoordinator {
             CotabbyLogger.suggestion.debug("Pinyin offer withdrawn: \(reason)")
         }
         pinyinState.search?.cancel()
+        closePinyinRecord(reason: reason)
         withdrawPinyinOffer()
         // Never recycle a generation while an older search or Escape confirmation can still wake.
         pinyinState = PinyinSuggestionState(generation: pinyinState.generation &+ 1)
     }
 
-    private func withdrawPinyinOffer() {
+    private func closePinyinRecord(reason: String, accepted: String? = nil) {
+        if let id = pinyinState.logRecordID, let context = pinyinState.frozenContext {
+            completionLog?.endPinyinRecord(id, context: context, accepted: accepted, reason: reason)
+        }
+        pinyinState.logRecordID = nil
+    }
+
+    private func withdrawPinyinOffer(reason: String = "Composition changed") {
+        if !pinyinState.isAccepting { closePinyinRecord(reason: reason) }
         guard pinyinState.offer != nil else { return }
         pinyinState.offer = nil
         pinyinOfferPresenter?.hide()

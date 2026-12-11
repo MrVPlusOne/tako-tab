@@ -25,6 +25,9 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     /// field costs nothing per focus poll.
     private var checkedText: [String: String] = [:]
     private var latestID: String?
+    /// Flagging follows the latest result of either kind. Ordinary overlay callbacks remain
+    /// bound to the ordinary record while a pinyin card has its own presentation lifetime.
+    private var latestFlaggableID: String?
     /// When the latest record's suggestion appeared, while it is still on screen.
     private var latestShownAt: Date?
     private var cancellables = Set<AnyCancellable>()
@@ -89,7 +92,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         let now = clock()
         let shownText = shown?.remainingText
         dropExpiredPending(now: now)
-        let id = isEnabled ? storeRecord(request, result: result, shownText: shownText, hiddenReason: hiddenReason, now: now) : nil
+        let id = isEnabled ? storeRecord(request, result: result, shownText: shownText, hiddenReason: hiddenReason) : nil
         // The full field text, not the prompt's window of it: in a long field the window starts
         // mid-document, and the live text would never start with it.
         let anchor = shown?.baseContext.precedingText ?? context.precedingText
@@ -104,8 +107,10 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
 
     /// Stores the record of a finished request and returns its id.
     private func storeRecord(
-        _ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?, now: Date
+        _ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?,
+        pinyin: CompletionRecord.Pinyin? = nil
     ) -> String {
+        let now = clock()
         let context = request.context
         let fieldKey = Self.fieldKey(context.elementIdentifier, context.focusChangeSequence)
         let settings = CompletionRecord.Settings(
@@ -117,10 +122,13 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
             request.prompt, settings.model ?? "", "\(settings.maxTokens)", "\(settings.temperature)",
             "\(request.suggestionTokenLimit ?? 0)"
         ].joined(separator: "\u{1}"))
+        let id = UUID().uuidString
+        // Every key of a composition uses one frozen prompt, and a second attempt can have a
+        // different outcome. A card has its own ID from presentation through confirmed insertion.
         var record = CompletionRecord(
-            id: UUID().uuidString, dedupeKey: dedupeKey, createdAt: now, lastSeenAt: now,
+            id: id, dedupeKey: pinyin == nil ? dedupeKey : id, createdAt: now, lastSeenAt: now,
             applicationName: context.applicationName, bundleIdentifier: context.bundleIdentifier,
-            windowTitle: context.windowTitle, prompt: request.prompt, promptSource: request.promptSource,
+            windowTitle: context.windowTitle, prompt: request.prompt, promptSource: request.promptSource, pinyin: pinyin,
             inputs: .init(
                 typedText: request.prefixText,
                 textAfterCaret: String(context.trailingText.prefix(request.maxSuffixCharacters)),
@@ -140,10 +148,48 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
             ScreenCaptureMemory.shared.capture(for: fieldKey, screenText: $0)
         }
         record.screenGeometry = capture?.geometry
-        let id = store.add(record, screenshot: capture?.image)
+        let stored = store.add(record, screenshot: capture?.image)
+        latestFlaggableID = stored
+        if pinyin == nil {
+            latestID = stored
+            latestShownAt = shownText == nil ? nil : now
+        }
+        return stored
+    }
+
+    func recordPinyin(
+        _ request: SuggestionRequest, result: SuggestionResult, search: CompletionRecord.Pinyin, hiddenReason: String?
+    ) -> String? {
+        guard isEnabled, !request.context.isSecure else { return nil }
+        return storeRecord(request, result: result, shownText: hiddenReason == nil ? result.text : nil,
+                           hiddenReason: hiddenReason, pinyin: search)
+    }
+
+    /// The first Tab is not accepted until the host publishes it. A remaining ordinary tail
+    /// then uses the committed caret as its anchor and can update this same record on later Tabs.
+    func endPinyinRecord(_ id: String, context: FocusedInputContext, accepted: String?, reason: String) {
+        guard let record = store.record(withID: id), let shown = record.output.shown else { return }
+        let now = clock()
+        store.update(id) { value in
+            value.outcome.visibleMilliseconds = Int(now.timeIntervalSince(record.createdAt) * 1000)
+            value.outcome.displayedText = shown
+            value.outcome.hiddenBy = accepted == nil ? reason : nil
+            if let accepted {
+                value.outcome.acceptedText = accepted
+                value.outcome.takenCharacters = accepted.count
+                value.outcome.tabbedSpans = [.init(start: 0, end: accepted.count)]
+            }
+        }
+        guard let accepted else { return }
+        let key = Self.fieldKey(context.elementIdentifier, context.focusChangeSequence)
+        dropExpiredPending(now: now)
+        pending[key, default: []].append(Pending(
+            recordID: id, app: UsageApp(bundleIdentifier: context.bundleIdentifier, name: context.applicationName),
+            model: record.settings.model, precedingText: context.precedingText, anchor: context.precedingText + accepted,
+            lead: accepted, createdAt: now, displayed: shown, takenCount: accepted.count, tabbed: [0..<accepted.count]
+        ))
         latestID = id
-        latestShownAt = shownText == nil ? nil : now
-        return id
+        latestShownAt = nil
     }
 
     /// `text` was accepted with Tab from `session`, before it advanced past it. It goes to the
@@ -227,7 +273,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
 
     /// Marks the most recent completion as saved, from the keyboard while typing.
     func flagLatest() {
-        guard let latestID else {
+        guard let latestID = latestFlaggableID else {
             NSSound.beep()
             return
         }

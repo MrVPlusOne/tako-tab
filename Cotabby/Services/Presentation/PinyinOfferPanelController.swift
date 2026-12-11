@@ -23,6 +23,26 @@ final class PinyinOfferPanelController: PinyinOfferPresenting {
     private let hint = NSTextField(labelWithString: "Tab")
     private let background = NSVisualEffectView()
 
+    /// The selection crosshair and dimming surface cover a display. The screenshot app can
+    /// linger with only a floating thumbnail after capture, which no longer owns the keyboard.
+    /// WindowServer metadata suffices; no screen pixels or window titles are read.
+    static var isInteractiveScreenCaptureVisible: Bool {
+        let processes = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui")
+        guard !processes.isEmpty, let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                                          .zero) as? [[String: Any]] else { return false }
+        let owners = Set(processes.map(\.processIdentifier))
+        let displays = NSScreen.screens.compactMap { screen -> CGRect? in
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+            return CGDisplayBounds(number.uint32Value)
+        }
+        return windows.contains { window in
+            guard let owner = window[kCGWindowOwnerPID as String] as? pid_t, owners.contains(owner),
+                  let bounds = window[kCGWindowBounds as String] as? [String: CGFloat],
+                  let width = bounds["Width"], let height = bounds["Height"] else { return false }
+            return displays.contains { width >= $0.width - 1 && height >= $0.height - 1 }
+        }
+    }
+
     init() {
         background.material = .popover
         background.state = .active
