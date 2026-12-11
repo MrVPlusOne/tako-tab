@@ -2,9 +2,8 @@ import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 
-/// Independent readback for a person testing a real editor. It never activates an app, creates a
-/// browser, posts input, changes focus or clears a field. Only a matching scratch composition,
-/// the visible suggestion, and the outcome of that same field are recorded.
+/// Independent readback of the actual editor and native candidate dialog. The same assertions
+/// run for a person typing and for the optional native driver bound to a designated empty field.
 @MainActor
 enum PinyinEditorObservation {
     private struct Result: Codable {
@@ -18,15 +17,37 @@ enum PinyinEditorObservation {
         var after: String?
         var underlinedAfter: Bool?
         var freshCandidateCommitted = false
+        var afterFreshCommit: String?
+        var scratchCleared: Bool?
         var detail = "Waiting for the scratch composition."
     }
 
     static func record(host: String, window: String, target: String, output: String) async {
         var result = Result()
+        var keys: PinyinEditorKeys?
         do {
-            try await observe(host: host, title: window, target: target, result: &result)
+            let env = ProcessInfo.processInfo.environment
+            if env["PINYIN_DRIVE_EMPTY_FIELD"] == "1" {
+                guard let address = env["PINYIN_SCRATCH_URL"], let url = URL(string: address),
+                      let hint = env["PINYIN_SCRATCH_HINT"], !hint.isEmpty else {
+                    throw GhostE2EError.setup("A scratch URL and specific composer placeholder are required.")
+                }
+                keys = try await PinyinEditorKeys.focus(host: host, url: url, hint: hint)
+                try await keys?.begin()
+            }
+            try await observe(host: host, title: window, target: target, keys: keys, result: &result)
         } catch {
             result.detail = String(describing: error)
+        }
+        if let keys {
+            do {
+                try await keys.cleanUp(card: result.card, freshCommit: result.afterFreshCommit)
+                result.scratchCleared = true
+            } catch {
+                result.passed = false
+                result.scratchCleared = false
+                result.detail += " Cleanup: " + String(describing: error)
+            }
         }
         do {
             let encoder = JSONEncoder()
@@ -37,7 +58,7 @@ enum PinyinEditorObservation {
         }
     }
 
-    private static func observe(host: String, title: String, target: String, result: inout Result) async throws {
+    private static func observe(host: String, title: String, target: String, keys: PinyinEditorKeys?, result: inout Result) async throws {
         guard !title.isEmpty, AXIsProcessTrusted(),
               let overlay = NSRunningApplication.runningApplications(withBundleIdentifier: target).first else {
             throw GhostE2EError.setup("The observer needs Accessibility and a running autocomplete app.")
@@ -48,16 +69,27 @@ enum PinyinEditorObservation {
         var expected: String?
         var settled: Date?
         var sawFreshKeys = false
-        let deadline = Date().addingTimeInterval(90)
+        var freshRequested = false
+        var spacePosted = false
+        let deadline = Date().addingTimeInterval(keys == nil ? 90 : 15)
         while Date() < deadline {
             try await Task.sleep(nanoseconds: 50_000_000)
-            guard let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == host,
-                  let field = editableField(in: front.processIdentifier, window: title) else {
-                if observed != nil { throw GhostE2EError.focusLost }
-                continue
+            let field: AXUIElement
+            let value: String
+            if let keys {
+                field = keys.field
+                value = try keys.value()
+            } else {
+                guard let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == host,
+                      let focused = editableField(in: front.processIdentifier, window: title) else {
+                    if observed != nil { throw GhostE2EError.focusLost }
+                    continue
+                }
+                field = focused
+                if let observed, !CFEqual(observed, field) { throw GhostE2EError.focusLost }
+                guard let text = attribute(kAXValueAttribute, field) as? String else { continue }
+                value = text
             }
-            if let observed, !CFEqual(observed, field) { throw GhostE2EError.focusLost }
-            guard let value = attribute(kAXValueAttribute, field) as? String else { continue }
             let mark = markedRange(field)
             let dialog = candidateDialog()
             if let expected {
@@ -77,12 +109,23 @@ enum PinyinEditorObservation {
                         }
                     }
                     if settled == nil { settled = Date() }
-                    result.detail = "The exact unit appeared once and the candidate dialog closed. Type ni, pause, then Space."
+                    result.detail = "The exact unit appeared once and the candidate dialog closed. Waiting for fresh ni + Space."
+                    if let keys, let settled, !freshRequested, Date().timeIntervalSince(settled) >= 0.35 {
+                        freshRequested = true
+                        try await keys.nextSpelling()
+                    }
                 } else if let settled, Date().timeIntervalSince(settled) >= 0.3 {
-                    if value == expected + "ni", dialog == true { sawFreshKeys = true }
+                    if value == expected + "ni", dialog == true {
+                        sawFreshKeys = true
+                        if let keys, !spacePosted {
+                            spacePosted = true
+                            try await keys.space()
+                        }
+                    }
                     if sawFreshKeys, value.hasPrefix(expected), dialog == false, !mark.hasPrefix("nonempty") {
                         let added = value.dropFirst(expected.count)
                         if added.count == 1, added.unicodeScalars.contains(where: { $0.properties.isIdeographic }) {
+                            result.afterFreshCommit = value
                             result.freshCandidateCommitted = true
                             result.passed = true
                             result.detail = "Exact first unit once. A fresh ni composition committed one Chinese character with Space."
@@ -100,6 +143,8 @@ enum PinyinEditorObservation {
                 result.firstUnit = offer.chunk
                 result.markedBefore = mark
                 result.detail = "Read the visible underlined unit. Waiting for the first Tab and a closed candidate dialog."
+                // Never send a bare Tab to an editor without a live, independently read card.
+                try await keys?.tab()
             }
         }
         throw GhostE2EError.setup("Timed out. " + result.detail)
@@ -117,12 +162,12 @@ enum PinyinEditorObservation {
         return field
     }
 
-    private static func element(_ value: CFTypeRef?) -> AXUIElement? {
+    static func element(_ value: CFTypeRef?) -> AXUIElement? {
         guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return (value as! AXUIElement)
     }
 
-    private static func attribute(_ name: String, _ element: AXUIElement) -> CFTypeRef? {
+    static func attribute(_ name: String, _ element: AXUIElement) -> CFTypeRef? {
         var result: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &result) == .success ? result : nil
     }

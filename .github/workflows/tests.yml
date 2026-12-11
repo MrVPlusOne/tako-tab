@@ -70,7 +70,7 @@ jobs:
             -o "$RUNNER_TEMP/cotabby-token-healing-tests"
           "$RUNNER_TEMP/cotabby-token-healing-tests"
 
-      - name: Compile the keyboard check and read-only editor observer
+      - name: Compile the native keyboard check and editor observer
         env:
           COTABBY_SIGNING_IDENTITY: "-"
         run: scripts/e2e/build_e2e_app.sh

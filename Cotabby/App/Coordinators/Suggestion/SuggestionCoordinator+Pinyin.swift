@@ -140,7 +140,7 @@ extension SuggestionCoordinator {
             let snapshot = self.focusModel.snapshot
             let evidence = self.pinyinCompositionEvidence(frozen: frozen, in: snapshot)
             let offer = PinyinOffer(keys: keys, output: output, caretRect: frozen.caretRect)
-            let target = self.pinyinTarget(frozen: frozen, evidence: evidence, raw: snapshot.context)
+            let target = self.pinyinTarget(frozen: frozen, evidence: evidence, raw: snapshot.context, scheme: scheme)
             let chunk = Self.pinyinAcceptancePrefix(offer, keys: keys, scheme: scheme)
             // Identify which boundary declined a real model result without recording what the writer typed.
             let surface = frozen.isWebContentField || snapshot.context?.isWebContentField == true ? "web" : "native"
@@ -215,18 +215,18 @@ extension SuggestionCoordinator {
     /// Space, and an editor capable of replacing the candidate if it differs from the card.
     private enum PinyinTarget {
         case native(PinyinCompositionEvidence)
-        case web
+        case web(PinyinScheme)
     }
 
     private func pinyinTarget(
-        frozen: FocusedInputContext, evidence: PinyinCompositionEvidence, raw: FocusedInputSnapshot?
+        frozen: FocusedInputContext, evidence: PinyinCompositionEvidence, raw: FocusedInputSnapshot?, scheme: PinyinScheme
     ) -> PinyinTarget? {
         guard evidence != .unrelated, let raw else { return nil }
         guard raw.isWebContentField || frozen.isWebContentField else { return .native(evidence) }
         guard let spelling = pinyinState.composition.visibleSpelling(
             in: raw.precedingText, after: frozen.precedingText, candidateVisible: true
         ), pinyinCandidateWindowVisible() == true, suggestionInserter.preparePinyinSelection(spelling, in: raw) != nil else { return nil }
-        return .web
+        return .web(scheme)
     }
 
     /// The ordinary pipeline blocks selected text. During the web transaction only the exact
@@ -256,7 +256,8 @@ extension SuggestionCoordinator {
         focusModel.refreshNow()
         let snapshot = focusModel.snapshot
         let before = pinyinCompositionEvidence(frozen: frozen, in: snapshot)
-        guard pinyinState.offer == offer, let target = pinyinTarget(frozen: frozen, evidence: before, raw: snapshot.context),
+        guard pinyinState.offer == offer,
+              let target = pinyinTarget(frozen: frozen, evidence: before, raw: snapshot.context, scheme: scheme),
               suggestionInserter.supportsCompositionPaste(in: frozen.processIdentifier) else {
             endPinyinComposition(reason: "offer no longer applies")
             return false
@@ -276,7 +277,7 @@ extension SuggestionCoordinator {
             return false
         }
         Task { @MainActor [weak self] in
-            await self?.commitPinyinOffer(offer, chunk: chunk, frozen: frozen, target: target, scheme: scheme, generation: generation)
+            await self?.commitPinyinOffer(offer, chunk: chunk, frozen: frozen, target: target, generation: generation)
         }
         return true
     }
@@ -284,7 +285,7 @@ extension SuggestionCoordinator {
     /// A native host rolls back to its original caret. A web host must first publish its own
     /// committed candidate and close its input-method dialog. Only then can we edit ordinary text.
     private func commitPinyinOffer(
-        _ offer: PinyinOffer, chunk: String, frozen: FocusedInputContext, target: PinyinTarget, scheme: PinyinScheme, generation: UInt64
+        _ offer: PinyinOffer, chunk: String, frozen: FocusedInputContext, target: PinyinTarget, generation: UInt64
     ) async {
         let ready: Bool
         switch target {
@@ -300,7 +301,7 @@ extension SuggestionCoordinator {
                 return self.pinyinState.generation == generation
                     && self.pinyinCompositionEvidence(frozen: frozen, in: self.focusModel.snapshot) == .heldByInputMethod
             }
-        case .web:
+        case let .web(scheme):
             ready = await replaceCommittedCandidate(chunk, frozen: frozen, scheme: scheme, generation: generation)
         }
         guard generation == pinyinState.generation else { return }
