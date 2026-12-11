@@ -210,6 +210,18 @@ enum AXHelper {
         return values?.compactMap { axElement(from: $0) } ?? []
     }
 
+    /// Unlike window enumeration for display, a caller waiting for the IME to close must be
+    /// able to distinguish an empty list from an error reading the list or its window roles.
+    static func hasSystemDialog(forApplicationPID pid: pid_t) -> Bool? {
+        let app = applicationElement(forPID: pid)
+        guard let entries = copyAttributeValue(kAXWindowsAttribute as CFString, on: app) as? [AnyObject] else { return nil }
+        let roles = entries.map { entry in
+            axElement(from: entry).flatMap { stringValue(for: kAXSubroleAttribute as CFString, on: $0) }
+        }
+        if roles.contains(kAXSystemDialogSubrole as String) { return true }
+        return roles.contains(nil) ? nil : false
+    }
+
     /// Reads an `AXValue`-backed range attribute such as the current selection.
     static func rangeValue(for attribute: CFString, on element: AXUIElement) -> NSRange? {
         cfRange(from: copyAttributeValue(attribute, on: element))
@@ -792,7 +804,7 @@ enum AXHelper {
     /// system. An AX snapshot's selection can be window-relative, so never use that offset as a
     /// document edit range. Chromium exposes numeric ranges on textareas and opaque markers on
     /// contenteditables. Both paths read the exact proposed text before selecting or pasting.
-    static func preeditSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinPreeditSelection? {
+    static func pinyinTextSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinTextSelection? {
         guard !spelling.isEmpty, !field.isSecure, field.selection.length == 0,
               let element = focusedElement(), processIdentifier(of: element) == field.processIdentifier,
               elementIdentifier(for: element, bundleIdentifier: field.bundleIdentifier) == field.elementIdentifier
@@ -806,7 +818,7 @@ enum AXHelper {
             let readsSpelling = { parameterizedStringValue(for: kAXStringForRangeParameterizedAttribute as CFString,
                                                            range: span, on: element) == spelling }
             if readsSpelling(), let value = rangeParameter(span) {
-                return PinyinPreeditSelection(spelling: spelling, select: {
+                return PinyinTextSelection(spelling: spelling, select: {
                     focused() && rangeValue(for: numeric, on: element) == caret && readsSpelling()
                         && AXUIElementSetAttributeValue(element, numeric, value) == .success
                 }, isSelected: {
@@ -838,7 +850,7 @@ enum AXHelper {
             return samePosition(actual.start, wanted.start) && samePosition(actual.end, wanted.end)
                 && stringForMarkerRange(live, on: element) == text
         }
-        return PinyinPreeditSelection(spelling: spelling, select: {
+        return PinyinTextSelection(spelling: spelling, select: {
             selectionMatches(original, text: "") && stringForMarkerRange(span, on: element) == spelling
                 && AXUIElementSetAttributeValue(element, markers, span) == .success
         }, isSelected: { selectionMatches(span, text: spelling) })

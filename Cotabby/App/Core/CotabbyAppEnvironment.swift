@@ -301,7 +301,7 @@ final class CotabbyAppEnvironment {
             suggestionCoordinator?.endPinyinComposition(reason: "input source changed")
         }
         suggestionCoordinator.pinyinCandidateWindowVisible = { [weak keyboardInputSourceMonitor] in
-            keyboardInputSourceMonitor?.hasCandidateDialog ?? false
+            keyboardInputSourceMonitor?.hasCandidateDialog
         }
         suggestionCoordinator.pinyinOfferPresenter = PinyinOfferPanelController()
         // A click may place the caret, so no suggestion starts there until the user types.

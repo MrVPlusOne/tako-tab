@@ -211,7 +211,7 @@ enum PinyinCardCheck {
         }
     }
 
-    private static func visibleOffer(in app: AXUIElement, pid: pid_t) -> (chunk: String, tail: String, underline: String?)? {
+    static func visibleOffer(in app: AXUIElement, pid: pid_t) -> (chunk: String, tail: String, underline: String?)? {
         let frames = overlayFrames(pid: pid)
         guard !frames.isEmpty else { return nil }
         for window in attribute(kAXWindowsAttribute, on: app) as? [AXUIElement] ?? [] {

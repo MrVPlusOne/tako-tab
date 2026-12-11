@@ -89,7 +89,7 @@ final class SuggestionCoordinator: ObservableObject {
     var pinyinInputSourceProvider: () -> Bool = { false }
     /// Some hosts echo the keys verbatim. The selected input method’s candidate window then
     /// distinguishes a composition from its pass-through English mode.
-    var pinyinCandidateWindowVisible: () -> Bool = { false }
+    var pinyinCandidateWindowVisible: () -> Bool? = { nil }
     /// The card a pinyin suggestion is shown in; set by the app (nil in tests that do not need it).
     var pinyinOfferPresenter: (any PinyinOfferPresenting)?
     /// Pinyin suggestions' own state (`SuggestionCoordinator+Pinyin`).

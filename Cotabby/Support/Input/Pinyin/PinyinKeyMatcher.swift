@@ -46,6 +46,21 @@ nonisolated struct PinyinKeyMatcher: Sendable {
         return reached.isEmpty ? nil : reached
     }
 
+    /// Text the IME actually committed at the original caret. A different edit, raw spelling,
+    /// or extra committed characters must never become the range we replace.
+    func committedCandidate(in live: String, after original: String) -> String? {
+        let limit = min(keys.count, live.count)
+        guard limit > 0 else { return nil }
+        for length in 1...limit {
+            let prefix = live.dropLast(length)
+            let matchesAnchor = prefix == original || (live.utf16.count == FocusedInputSnapshot.textWindowUTF16 && original.hasSuffix(prefix))
+            guard matchesAnchor else { continue }
+            let candidate = String(live.suffix(length))
+            if explainedPrefixLength(of: candidate) == length { return candidate }
+        }
+        return nil
+    }
+
     /// How many leading characters of `text` explain every key, or nil when `text` does not. With
     /// Shuangpin keys `nih`, `你好吗` gives 2: 你 takes `ni` and 好 (`hk`) starts with the last `h`.
     func explainedPrefixLength(of text: String) -> Int? {

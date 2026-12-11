@@ -23,7 +23,7 @@ import Logging
 /// 3. An offer is shown only with evidence that the keys are held by the input method, not typed
 ///    into the field: explicit marking, keys held off-field, or the IME’s spelling at the original caret.
 /// 4. On Tab a native input method can clear its keys with Escape. Web editors can also handle
-///    Escape as a page shortcut, so they select the verified spelling and replace it with Paste.
+///    Escape as a page shortcut. There Space commits the IME candidate before any replacement.
 ///    Both routes confirm the host's actual edit before publishing the rest of the suggestion.
 nonisolated struct PinyinSuggestionState {
     var composition = PinyinComposition()
@@ -39,7 +39,7 @@ nonisolated struct PinyinSuggestionState {
     var offer: PinyinOffer?
     var isAccepting = false
     /// The one nonempty selection owned by a pending web replacement, at the frozen insertion point.
-    var selectingSpelling: String?
+    var selectingCandidate: String?
     /// The search for the latest keys; a newer key cancels it.
     var search: Task<Void, Never>?
     /// Bumped by every key and accept, so a search or accept that is overtaken stops.
@@ -206,44 +206,35 @@ extension SuggestionCoordinator {
         if raw.hasHostMarkedText { return raw.compositionEndsAtCaret ? .marked : .unrelated }
         if raw.precedingText == frozen.precedingText && raw.selection == frozen.selection { return .heldByInputMethod }
         return pinyinState.composition.matchesEcho(
-            in: raw.precedingText, after: frozen.precedingText, candidateVisible: pinyinCandidateWindowVisible()
+            in: raw.precedingText, after: frozen.precedingText, candidateVisible: pinyinCandidateWindowVisible() == true
         ) ? .echoedPreedit : .unrelated
     }
 
-    /// Web editors receive their own DOM key events, even during composition. They require a
-    /// range which AX can both select and read back. An off-field or ambiguous spelling belongs
-    /// to the input method; it never falls through to the native Escape route.
-    private struct PinyinTarget {
-        let evidence: PinyinCompositionEvidence
-        let selection: PinyinPreeditSelection?
+    /// Replacing the spelling while WeChat still holds it can leave a second, invisible input
+    /// buffer in Chrome. A web acceptance needs a candidate dialog that we can see close after
+    /// Space, and an editor capable of replacing the candidate if it differs from the card.
+    private enum PinyinTarget {
+        case native(PinyinCompositionEvidence)
+        case web
     }
 
     private func pinyinTarget(
         frozen: FocusedInputContext, evidence: PinyinCompositionEvidence, raw: FocusedInputSnapshot?
     ) -> PinyinTarget? {
         guard evidence != .unrelated, let raw else { return nil }
-        guard raw.isWebContentField || frozen.isWebContentField else {
-            return PinyinTarget(evidence: evidence, selection: nil)
-        }
+        guard raw.isWebContentField || frozen.isWebContentField else { return .native(evidence) }
         guard let spelling = pinyinState.composition.visibleSpelling(
-            in: raw.precedingText, after: frozen.precedingText, candidateVisible: evidence == .marked || evidence == .echoedPreedit
-        ) else {
-            CotabbyLogger.suggestion.info("Pinyin web offer: the reported spelling does not match the original caret")
-            return nil
-        }
-        guard let selection = suggestionInserter.preparePreeditSelection(spelling, in: raw) else {
-            CotabbyLogger.suggestion.info("Pinyin web offer: the focused editor cannot select the verified spelling")
-            return nil
-        }
-        return PinyinTarget(evidence: evidence, selection: selection)
+            in: raw.precedingText, after: frozen.precedingText, candidateVisible: true
+        ), pinyinCandidateWindowVisible() == true, suggestionInserter.preparePinyinSelection(spelling, in: raw) != nil else { return nil }
+        return .web
     }
 
     /// The ordinary pipeline blocks selected text. During the web transaction only the exact
     /// original anchor, suffix, field, and requested selection length may cross that gate. The
     /// AX range then independently checks the selected characters just before Paste.
     func isExpectedPinyinSelection(_ snapshot: FocusSnapshot) -> Bool {
-        guard let spelling = pinyinState.selectingSpelling, let frozen = pinyinState.frozenContext,
-              let raw = snapshot.context, !raw.isSecure, raw.isWebContentField,
+        guard let spelling = pinyinState.selectingCandidate, let frozen = pinyinState.frozenContext,
+              let raw = snapshot.context, !raw.isSecure, !raw.hasHostMarkedText, raw.isWebContentField,
               raw.selection.location == frozen.selection.location, raw.selection.length == spelling.utf16.count,
               raw.precedingText == frozen.precedingText, raw.trailingText == frozen.trailingText,
               SuggestionContinuationPlan.sameFocusedField(raw, context: frozen),
@@ -274,49 +265,53 @@ extension SuggestionCoordinator {
         pinyinState.search?.cancel()
         pinyinState.generation &+= 1
         let generation = pinyinState.generation
-        pinyinState.selectingSpelling = target.selection?.spelling
         withdrawPinyinOffer()
-        // A failed web selection returns false. Never escalate it to a key sent to the page.
-        let prepared = target.selection?.select() ?? suggestionInserter.cancelInputMethodComposition()
+        let prepared: Bool
+        switch target {
+        case .native: prepared = suggestionInserter.cancelInputMethodComposition()
+        case .web: prepared = suggestionInserter.commitInputMethodCandidate()
+        }
         guard prepared else {
             finishPinyinAccept(result: "prepare-failed")
             return false
         }
         Task { @MainActor [weak self] in
-            await self?.commitPinyinOffer(offer, chunk: chunk, frozen: frozen, target: target, generation: generation)
+            await self?.commitPinyinOffer(offer, chunk: chunk, frozen: frozen, target: target, scheme: scheme, generation: generation)
         }
         return true
     }
 
-    /// The host publishes the rollback and insertion separately. Only the matching generation
-    /// may send the paste or transfer its remaining text to an ordinary suggestion session.
+    /// A native host rolls back to its original caret. A web host must first publish its own
+    /// committed candidate and close its input-method dialog. Only then can we edit ordinary text.
     private func commitPinyinOffer(
-        _ offer: PinyinOffer, chunk: String, frozen: FocusedInputContext, target: PinyinTarget, generation: UInt64
+        _ offer: PinyinOffer, chunk: String, frozen: FocusedInputContext, target: PinyinTarget, scheme: PinyinScheme, generation: UInt64
     ) async {
-        var reads = 0
-        let insertionPoint = await waitForPinyinField(frozen: frozen, generation: generation) { raw in
-            reads += 1
-            if raw.selection.length > 0 { return target.selection?.isSelected() == true }
-            // Some editors discard the preedit as soon as AX changes the selection. Only paste
-            // there if the original caret and text actually returned.
-            return raw.precedingText == frozen.precedingText && raw.selection == frozen.selection
-                && (target.evidence != .heldByInputMethod || reads >= 3)
+        let ready: Bool
+        switch target {
+        case let .native(evidence):
+            var reads = 0
+            let restored = await waitForPinyinField(frozen: frozen, generation: generation) { raw in
+                reads += 1
+                return raw.precedingText == frozen.precedingText && raw.selection == frozen.selection
+                    && (evidence != .heldByInputMethod || reads >= 3)
+            }
+            ready = restored != nil && suggestionInserter.pasteOnly(chunk, into: frozen.processIdentifier) {
+                self.focusModel.refreshNow()
+                return self.pinyinState.generation == generation
+                    && self.pinyinCompositionEvidence(frozen: frozen, in: self.focusModel.snapshot) == .heldByInputMethod
+            }
+        case .web:
+            ready = await replaceCommittedCandidate(chunk, frozen: frozen, scheme: scheme, generation: generation)
         }
         guard generation == pinyinState.generation else { return }
-        guard let insertionPoint else { return finishPinyinAccept(result: "unconfirmed") }
-        let sent = suggestionInserter.pasteOnly(chunk, into: frozen.processIdentifier) {
-            self.pinyinPasteStillFits(insertionPoint, frozen: frozen, target: target, generation: generation)
-        }
-        guard sent else { return finishPinyinAccept(result: "paste-failed") }
+        guard ready else { return finishPinyinAccept(result: "unconfirmed") }
 
-        // Posting Cmd-V or pressing Edit > Paste only dispatches the command. A host without
-        // that action can ignore it. Wait for the text itself before claiming success or
-        // attaching a tail. Never send a second paste: the first may simply be late.
-        let expected = SpeculativeAcceptanceContext.optimisticSnapshot(after: insertionPoint, inserting: chunk)
+        let expected = frozen.precedingText + chunk
         let inserted = await waitForPinyinField(frozen: frozen, generation: generation) { raw in
+            if case .web = target, self.pinyinCandidateWindowVisible() != false { return false }
             guard raw.selection.length == 0, !raw.hasHostMarkedText else { return false }
-            if raw.precedingText == expected.precedingText { return raw.selection == expected.selection }
-            return raw.precedingTextMayBeTruncated && expected.precedingText.hasSuffix(raw.precedingText)
+            if raw.precedingText == expected { return raw.selection.location == frozen.selection.location + chunk.utf16.count }
+            return raw.precedingTextMayBeTruncated && expected.hasSuffix(raw.precedingText)
         }
         guard generation == pinyinState.generation else { return }
         guard let inserted else { return finishPinyinAccept(result: "paste-unconfirmed") }
@@ -333,17 +328,43 @@ extension SuggestionCoordinator {
         presentFreshSession(session, liveContext: context)
     }
 
-    /// Recheck after writing the pasteboard and immediately before invoking the focused app's menu.
-    private func pinyinPasteStillFits(
-        _ insertionPoint: FocusedInputSnapshot, frozen: FocusedInputContext, target: PinyinTarget, generation: UInt64
-    ) -> Bool {
-        focusModel.refreshNow()
-        guard generation == pinyinState.generation, pinyinInputSourceProvider() else { return false }
-        let snapshot = focusModel.snapshot
-        if insertionPoint.selection.length > 0 {
-            return isExpectedPinyinSelection(snapshot) && target.selection?.isSelected() == true
+    private func replaceCommittedCandidate(
+        _ chunk: String, frozen: FocusedInputContext, scheme: PinyinScheme, generation: UInt64
+    ) async -> Bool {
+        let matcher = PinyinKeyMatcher(keys: pinyinState.composition.keys, scheme: scheme)
+        var candidate: String?
+        guard let committed = await waitForPinyinField(frozen: frozen, generation: generation, matching: { raw in
+            guard self.pinyinCandidateWindowVisible() == false, raw.selection.length == 0 else { return false }
+            candidate = matcher.committedCandidate(in: raw.precedingText, after: frozen.precedingText)
+            return candidate != nil
+        }), let candidate, generation == pinyinState.generation else { return false }
+        CotabbyLogger.suggestion.info("Pinyin web candidate committed: candidate_chars=\(candidate.count) marked=false dialog=false")
+        if candidate == chunk { return true }
+
+        // Usually the IME already inserted the right word. Append only the pending punctuation
+        // or remaining words, leaving the host's own committed text untouched.
+        if chunk.hasPrefix(candidate) {
+            return suggestionInserter.pasteOnly(String(chunk.dropFirst(candidate.count)), into: frozen.processIdentifier) {
+                self.focusModel.refreshNow()
+                let snapshot = self.focusModel.snapshot
+                return self.pinyinState.generation == generation && self.pinyinInputSourceProvider()
+                    && self.pinyinCandidateWindowVisible() == false
+                    && self.currentDisabledReason(focusSnapshot: snapshot) == nil && self.isPinyinField(snapshot.context, frozen: frozen)
+                    && snapshot.context?.contentSignature == committed.contentSignature && snapshot.context?.hasHostMarkedText == false
+            }
         }
-        return pinyinCompositionEvidence(frozen: frozen, in: snapshot) == .heldByInputMethod
+
+        guard let selection = suggestionInserter.preparePinyinSelection(candidate, in: committed) else { return false }
+        pinyinState.selectingCandidate = candidate
+        guard selection.select(), await waitForPinyinField(frozen: frozen, generation: generation, matching: { raw in
+            raw.selection.length > 0 && !raw.hasHostMarkedText && self.pinyinCandidateWindowVisible() == false && selection.isSelected()
+        }) != nil, generation == pinyinState.generation else { return false }
+        return suggestionInserter.pasteOnly(chunk, into: frozen.processIdentifier) {
+            self.focusModel.refreshNow()
+            return self.pinyinState.generation == generation && self.pinyinInputSourceProvider()
+                && self.pinyinCandidateWindowVisible() == false && self.isExpectedPinyinSelection(self.focusModel.snapshot)
+                && selection.isSelected()
+        }
     }
 
     /// Both Escape and Paste are asynchronous host commands. Each confirmation checks the same

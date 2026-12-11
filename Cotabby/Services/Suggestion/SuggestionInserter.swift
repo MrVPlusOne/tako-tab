@@ -126,13 +126,23 @@ final class SuggestionInserter {
     }
 
     func cancelInputMethodComposition() -> Bool {
-        guard let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: Self.escapeKeyCode, keyDown: true),
-              let keyUp = CGEvent(keyboardEventSource: nil, virtualKey: Self.escapeKeyCode, keyDown: false) else {
-            lastErrorMessage = "Unable to create an Escape key event."
+        postCompositionKey(Self.escapeKeyCode)
+    }
+
+    func commitInputMethodCandidate() -> Bool {
+        postCompositionKey(49) // kVK_Space
+    }
+
+    private func postCompositionKey(_ keyCode: CGKeyCode) -> Bool {
+        guard let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),
+              let keyUp = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else {
+            lastErrorMessage = "Unable to create an input-method key event."
             return false
         }
-        // Tagged so Cotabby's own taps do not read it as the user dismissing a suggestion; posted at
-        // the HID tap so it reaches the focused app's input method like a real key.
+        keyDown.flags = []
+        keyUp.flags = []
+        // The input method needs the ordinary key route. Tag it so our tap does not treat it
+        // as new user input and interrupt the acceptance it belongs to.
         suppressionController.registerSyntheticInsertion(expectedKeyDownCount: 1)
         suppressionController.markSynthetic(keyDown)
         suppressionController.markSynthetic(keyUp)
@@ -153,8 +163,8 @@ final class SuggestionInserter {
         return item != nil
     }
 
-    func preparePreeditSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinPreeditSelection? {
-        AXHelper.preeditSelection(spelling, in: field)
+    func preparePinyinSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinTextSelection? {
+        AXHelper.pinyinTextSelection(spelling, in: field)
     }
 
     func pasteOnly(_ text: String, into processIdentifier: Int32, while valid: () -> Bool) -> Bool {

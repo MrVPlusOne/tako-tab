@@ -29,16 +29,15 @@ final class KeyboardInputSourceMonitor {
     var onInputSourceChanged: (() -> Void)?
     private var inputMethodBundleID: String?
 
-    /// WeChat exposes its open candidate list as an AX system dialog. Query only the selected
-    /// input method and only when literal echoed letters are otherwise ambiguous. No candidate
-    /// strings or other applications’ window contents are needed.
-    var hasCandidateDialog: Bool {
-        guard isPinyinInputSourceActive, let inputMethodBundleID else { return false }
-        return NSRunningApplication.runningApplications(withBundleIdentifier: inputMethodBundleID).contains { app in
-            AXHelper.windows(forApplicationPID: app.processIdentifier).contains { window in
-                AXHelper.stringValue(for: kAXSubroleAttribute as CFString, on: window) == kAXSystemDialogSubrole as String
-            }
-        }
+    /// WeChat publishes its candidate window as an AX system dialog. A failed AX read is
+    /// unknown: a web edit must never treat an unavailable input method as a closed dialog.
+    var hasCandidateDialog: Bool? {
+        guard isPinyinInputSourceActive, let inputMethodBundleID else { return nil }
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: inputMethodBundleID)
+        guard !apps.isEmpty else { return nil }
+        let states = apps.map { AXHelper.hasSystemDialog(forApplicationPID: $0.processIdentifier) }
+        if states.contains(true) { return true }
+        return states.contains(nil) ? nil : false
     }
 
     private var observer: NSObjectProtocol?
