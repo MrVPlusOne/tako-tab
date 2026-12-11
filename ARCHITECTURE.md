@@ -51,10 +51,9 @@ These rules explain most of the structure:
   reconciliation, layout, and low-level bridging helpers.
 - [CotabbyTests](CotabbyTests): unit tests and microbenchmarks, with emphasis on pure Support and
   Models behavior.
-- CotabbyInference: the llama.cpp Swift wrapper consumed from an external SwiftPM package; native
-  code is not vendored here. The mid-word anchoring needs a required-prefix constraint that is not in
-  `FuJacob/cotabbyinference` main yet, so the package resolves from the `feat/required-prefix` branch
-  of the `Mason363/cotabbyinference` fork that adds it; the pin returns to main once it lands there.
+- [Packages/CotabbyInference](Packages/CotabbyInference) owns the C++ boundary around llama.cpp.
+  SwiftPM builds it from this repository and verifies the separately downloaded llama.cpp XCFramework
+  against the checksum in its package manifest. The same engine sources drive GPU replay.
 
 [SOURCE_LAYOUT.md](SOURCE_LAYOUT.md) expands this map into the canonical nested source and test
 layout. Child folders name stable responsibilities inside a subsystem; they do not create Swift

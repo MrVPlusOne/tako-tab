@@ -321,6 +321,25 @@ final class LlamaSuggestionEngine {
             .hasSuffix(normalized.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput? {
+        cancelInflightPrewarm()
+        return try await runtimeManager.pinyinSuggestion(
+            prompt: request.prompt, keys: keys, scheme: scheme,
+            healsPromptEnd: Self.pinyinHealsPromptEnd(precedingText: request.context.precedingText),
+            options: Self.makeGenerationOptions(for: request)
+        )
+    }
+
+    /// Whether a pinyin search regenerates the prompt's last token: only when the caret ends a Latin
+    /// word or number the keys may continue ("upd" + `ate`). After Chinese the healed word token is
+    /// rarely among the candidates again, and after a space, punctuation, a line break or an empty
+    /// field the healed bytes would have to come first, which no reading of the keys starts with.
+    nonisolated static func pinyinHealsPromptEnd(precedingText: String) -> Bool {
+        guard let last = precedingText.unicodeScalars.last else { return false }
+        return last.isASCII && (last.properties.isAlphabetic || ("0"..."9").contains(last))
+    }
+
     /// One shared mapping from a request to engine options so prewarm prefills decode under the
     /// exact sampling fingerprint the following generation will validate its KV reuse against.
     private static func makeGenerationOptions(

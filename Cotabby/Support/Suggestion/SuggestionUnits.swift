@@ -54,6 +54,21 @@ nonisolated enum SuggestionUnits {
         return String(remainingText[..<index])
     }
 
+    /// The shortest prefix of whole Tab units covering a match. Pinyin can explain more than one
+    /// segmented word, and a partial English spelling can end in the middle of its first word.
+    static func prefix(in text: String, covering minimumCharacters: Int) -> String? {
+        guard minimumCharacters > 0, minimumCharacters <= text.count else { return nil }
+        var end = text.startIndex
+        var count = 0
+        while count < minimumCharacters {
+            let unit = next(in: String(text[end...]))
+            guard !unit.isEmpty else { return nil }
+            count += unit.count
+            end = text.index(end, offsetBy: unit.count)
+        }
+        return String(text[..<end])
+    }
+
     /// Where the unit's word ends inside the whitespace-delimited `token`, the punctuation that ends
     /// the word included: the whole token in space-delimited text; the first ICU word in a run
     /// without spaces. A token with no word in it (". I'll", ", and") runs on to the word after it.

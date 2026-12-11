@@ -65,9 +65,8 @@ Omit `--model` to use the app runtime's model selection. Nothing is downloaded a
 This currently evaluates the local llama backend, with a fixed sampling seed of 42 and otherwise
 product generation defaults. It requires macOS, Xcode, and the project's usual dependencies.
 By default the CLI builds `build/cotabby-dependencies/Cotabby.xcworkspace`, which
-`scripts/prepare_cotabby_workspace.sh` creates. To test a different local CotabbyInference
-checkout, pass `--workspace build/CotabbyDevelopment.xcworkspace` after creating that workspace
-through the repository's existing setup tooling.
+`scripts/prepare_cotabby_workspace.sh` creates. The app builds the native engine from
+`Packages/CotabbyInference`. Changes to that package invalidate cached evaluation builds.
 
 The CLI builds Release with testability and `RUN_LLAMA_EVAL`, then supplies configuration through
 an `.xctestrun` file. Ordinary tests do not run inference: both the compile flag and the explicit

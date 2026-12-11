@@ -64,6 +64,10 @@ extension SuggestionCoordinator {
             return
         }
 
+        if isExpectedPinyinSelection(snapshot) { return }
+        if let frozen = pinyinState.frozenContext, !isPinyinField(snapshot.context, frozen: frozen) {
+            endPinyinComposition(reason: "focus changed")
+        }
         let changedDetail = snapshot.capability.summary
         CotabbyLogger.suggestion.trace(
             "Focus snapshot changed: app=\(snapshot.applicationName) capability=\(snapshot.capability.shortLabel) detail=\(changedDetail)"
@@ -89,9 +93,11 @@ extension SuggestionCoordinator {
             return
         }
 
+        // Escape and Paste each produce their own intermediate AX updates. The pinyin transaction
+        // checks them directly; starting ordinary prediction here would compete with its saved tail.
         // The host is showing its own inline prediction or composing text: keep any live session,
         // but neither reconcile against, generate from, nor paint over the host-owned span.
-        if updateHostMarkedTextHold(for: snapshot) {
+        if pinyinState.isAccepting || updateHostMarkedTextHold(for: snapshot) {
             return
         }
 
@@ -247,6 +253,13 @@ extension SuggestionCoordinator {
             return false
         }
 
+        // Pinyin suggestions follow an input method's keys on their own path; only Tab taking an offer
+        // stops here (`SuggestionCoordinator+Pinyin`).
+        if let handled = handlePinyinKey(event) {
+            return handled
+        }
+        inputMethodComposition.pinyinScheme = settingsSnapshot.pinyinSuggestions.scheme
+
         // Before the input method's keys are told apart: composing letters and the key that picks
         // a candidate are typing too. Held only after them, Chinese typed fast through an input
         // method showed every suggestion whole.
@@ -353,6 +366,7 @@ extension SuggestionCoordinator {
     /// suggestion already on screen stays while the caret it was made for is where it was; if the
     /// click moved it, the next focus read drops the suggestion and asks for nothing.
     func notePointerDown() {
+        endPinyinComposition(reason: "pointer down")
         caretTypingGate.caretPlaced()
     }
 

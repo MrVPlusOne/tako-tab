@@ -74,7 +74,26 @@ final class SuggestionCoordinator: ObservableObject {
     /// with infill tokens), else nil; set by the app from `LlamaRuntimeManager`. Requests use the
     /// prompt for it unless the user switched it off for that model (`usesFillInTheMiddle`).
     var fillInTheMiddleModel: () -> String? = { nil }
+    /// All presentations share one consuming key tap. Hiding one leaves Tab armed for the others.
+    var ownsSuggestionAcceptKey: Bool {
+        overlayState.isVisible || pinyinState.offer != nil || postExhaustionAcceptanceState.isArmed
+    }
+
+    func updateAcceptInterception() {
+        inputMonitor.setAcceptInterceptionActive(ownsSuggestionAcceptKey)
+    }
+
     var inputMethodComposition = InputMethodComposition()
+    /// Whether a Chinese pinyin input method is the selected input source; set by the app from
+    /// `KeyboardInputSourceMonitor`. Pinyin suggestions run only there.
+    var pinyinInputSourceProvider: () -> Bool = { false }
+    /// Some hosts echo the keys verbatim. The selected input method’s candidate window then
+    /// distinguishes a composition from its pass-through English mode.
+    var pinyinCandidateWindowVisible: () -> Bool = { false }
+    /// The card a pinyin suggestion is shown in; set by the app (nil in tests that do not need it).
+    var pinyinOfferPresenter: (any PinyinOfferPresenting)?
+    /// Pinyin suggestions' own state (`SuggestionCoordinator+Pinyin`).
+    var pinyinState = PinyinSuggestionState()
 
     // Mutable coordinator state from here down. The session and the debounce/generation tasks
     // live in `interactionState` and `workController`; what remains is grouped by concern:
@@ -321,13 +340,7 @@ final class SuggestionCoordinator: ObservableObject {
         // session has gone stale the coordinator still needs one chance to hide the stale overlay
         // before the tap passes the original key through.
         inputMonitor.shouldConsumeAcceptKeyProvider = { [weak self] in
-            guard let self else { return false }
-            // Keep owning the accept key through the brief post-acceptance regeneration window too,
-            // even though the overlay is hidden then. Otherwise a fast follow-up Tab in that gap
-            // falls through to the host app as a real Tab and focus jumps out of the field — the
-            // "rapid Tab breaks, slow Tab is fine" report. See `armPostExhaustionAcceptance`.
-            guard self.overlayState.isVisible || self.postExhaustionAcceptanceState.isArmed else { return false }
-            return true
+            self?.ownsSuggestionAcceptKey ?? false
         }
 
         overlayController.onStateChange = { [weak self] state in
@@ -339,11 +352,7 @@ final class SuggestionCoordinator: ObservableObject {
             // Only sit in the synchronous keystroke critical path while a suggestion is actually
             // visible. With the overlay hidden, Cotabby observes via a listen-only tap that does
             // not gate event delivery to other apps (issue #328).
-            switch state {
-            case .visible:
-                self.inputMonitor.setAcceptInterceptionActive(true)
-            case .hidden:
-                self.inputMonitor.setAcceptInterceptionActive(false)
+            if !state.isVisible {
                 // A hidden overlay ends any post-exhaustion Tab-ownership window. Every teardown and
                 // abort path hides the overlay, so ending the window here is the single catch-all
                 // that returns the accept key to the host (and cancels the backstop timer) once the
@@ -351,6 +360,7 @@ final class SuggestionCoordinator: ObservableObject {
                 // `hideOverlay` call, so this never cancels a window that was just opened.
                 self.clearPostExhaustionAcceptanceWindow()
             }
+            self.updateAcceptInterception()
         }
 
         // Screen text is extra context for the next request. When it expires or is lost, a

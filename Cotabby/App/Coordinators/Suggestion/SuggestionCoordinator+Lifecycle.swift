@@ -16,6 +16,7 @@ extension SuggestionCoordinator {
     /// Cancels any pending work and detaches long-lived callbacks during shutdown.
     func stop() {
         CotabbyLogger.suggestion.info("Suggestion coordinator stopping")
+        endPinyinComposition(reason: "stopped")
         suggestionPresentationTiming.clear()
         // A deferred screen-context retirement would otherwise wake after stop and schedule work.
         settleDeferredScreenContextChange()
@@ -37,6 +38,7 @@ extension SuggestionCoordinator {
     /// This prevents stale completions from the previous model from surviving the switch.
     func prepareForRuntimeModelSwitch() {
         CotabbyLogger.suggestion.info("Preparing for runtime model switch, clearing active state")
+        endPinyinComposition(reason: "model changed")
         suggestionPresentationTiming.clear()
         // The visual-context reset below makes a deferred screen-context change moot; left pending,
         // it would wake after the switch and retire whatever the new model shows.
@@ -58,6 +60,7 @@ extension SuggestionCoordinator {
         }
 
         CotabbyLogger.suggestion.info("Settings changed, resetting suggestion state")
+        endPinyinComposition(reason: "settings changed")
         settingsSnapshot = snapshot
         // Same as a model switch: the reset below restarts visual context and schedules its own
         // prediction, which a deferred screen-context change would otherwise retire on waking.

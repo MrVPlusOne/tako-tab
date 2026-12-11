@@ -86,7 +86,7 @@ struct AcknowledgementsView: View {
         ),
         AcknowledgementEntry(
             name: "CotabbyInference",
-            summary: "Swift wrapper around llama.cpp that exposes the inference API Tako Tab links against.",
+            summary: "MIT-licensed C++ wrapper around llama.cpp, adapted and built with Tako Tab.",
             url: "https://github.com/FuJacob/cotabbyinference"
         )
     ]

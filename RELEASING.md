@@ -36,5 +36,5 @@ users update by downloading the next release. The landing page is served by GitH
 from `docs/` on `main`; publishing it needs no workflow.
 
 `scripts/build_release.sh` runs `scripts/prepare_cotabby_workspace.sh` first, so a release compiles
-against exactly the packages pinned for local builds and CI tests. See
+the in-tree inference engine with the same remote dependency pins as local builds and CI. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for local builds and evaluations.

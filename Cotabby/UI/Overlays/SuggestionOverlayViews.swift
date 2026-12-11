@@ -88,7 +88,7 @@ struct MirrorOverlayView: View {
             let characters = suggestion.characters
             let end = characters.index(characters.startIndex, offsetBy: prefix.count)
             suggestion[characters.startIndex..<end].underlineStyle = Text.LineStyle(
-                pattern: .solid, color: ghostColor.opacity(0.55)
+                pattern: .solid, color: ghostColor.opacity(NextTabUnit.underlineOpacity)
             )
         }
         return context + suggestion

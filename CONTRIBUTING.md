@@ -44,8 +44,8 @@ Clone the repo and open the project. If your Apple ID is not on Cotabby's develo
 one-time signing setup first:
 
 ```sh
-git clone https://github.com/FuJacob/Cotabby.git
-cd Cotabby
+git clone https://github.com/MrVPlusOne/tako-tab.git
+cd tako-tab
 scripts/dev-setup.sh
 scripts/prepare_cotabby_workspace.sh
 open build/cotabby-dependencies/Cotabby.xcworkspace
@@ -190,6 +190,7 @@ xcodebuild build-for-testing \
 xcodebuild test-without-building \
   -workspace build/cotabby-dependencies/Cotabby.xcworkspace -scheme Cotabby \
   -destination 'platform=macOS' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO \
+  -only-testing:CotabbyTests/SuggestionEngineRouterRoutingTests \
   -only-testing:CotabbyTests/SuggestionSessionReconciliationTests \
   -only-testing:CotabbyTests/SuggestionCoordinatorAcceptanceTests
 ```
@@ -291,23 +292,20 @@ instrumentation stores no prompts or typed text. Eval reports contain their synt
 generated suggestions; the existing `-cotabby-debug` LLM I/O log still records prompts/completions
 as documented in [AGENTS.md](AGENTS.md). No new background writing-history collection is enabled.
 
-### Paired CotabbyInference Changes
+### Changes to the native inference engine
 
-`project.yml` pins CotabbyInference to an exact upstream revision, so `Cotabby.xcodeproj` builds on
-its own. The build commands above use the prepared workspace instead because it also copies
-`Config/Package.resolved`, which pins every other package to the versions CI and releases use:
+Both app targets use the local Swift package in [Packages/CotabbyInference](Packages/CotabbyInference).
+Change its C++ API, its tests and the app callers together. SwiftPM downloads the llama.cpp
+XCFramework from the release URL in the package manifest and verifies its SHA-256 checksum.
+When updating llama.cpp, change the URL and checksum together.
 
 ```sh
-scripts/prepare_cotabby_workspace.sh
+swift test --package-path Packages/CotabbyInference
 ```
 
-`scripts/build_and_run.sh` does this preparation automatically. The helper checks out the same
-revision as `project.yml` and fails on drift (a different revision or local edits) instead of
-overwriting your work. To move to a newer CotabbyInference, land the change upstream first, then
-update the revision in `project.yml` and `scripts/prepare_cotabby_workspace.sh` together and
-regenerate the project. For intentional native development, use
-`python3 scripts/create-inference-workspace.py /absolute/path/to/CotabbyInference` to create a
-separate local workspace. Keep generated workspaces and machine-specific paths out of commits.
+The prepared Xcode workspace uses the app project and copies `Config/Package.resolved`
+for the remote Swift dependencies. Run `scripts/prepare_cotabby_workspace.sh` before using
+the workspace. `scripts/build_and_run.sh` and the release script run it automatically.
 
 After validation, remove `build/DerivedData` when its build artifacts are no longer needed. Keep
 any evaluation reports or model downloads you still need separately under `build/`.

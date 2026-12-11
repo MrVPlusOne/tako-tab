@@ -175,12 +175,59 @@ final class SuggestionInserter {
         return keystrokes
     }
 
+    func cancelInputMethodComposition() -> Bool {
+        guard let keyDown = CGEvent(keyboardEventSource: nil, virtualKey: Self.escapeKeyCode, keyDown: true),
+              let keyUp = CGEvent(keyboardEventSource: nil, virtualKey: Self.escapeKeyCode, keyDown: false) else {
+            lastErrorMessage = "Unable to create an Escape key event."
+            return false
+        }
+        // Tagged so Cotabby's own taps do not read it as the user dismissing a suggestion; posted at
+        // the HID tap so it reaches the focused app's input method like a real key.
+        suppressionController.registerSyntheticInsertion(expectedKeyDownCount: 1)
+        suppressionController.markSynthetic(keyDown)
+        suppressionController.markSynthetic(keyUp)
+        keyDown.post(tap: .cghidEventTap)
+        keyUp.post(tap: .cghidEventTap)
+        return true
+    }
+
+    func supportsCompositionPaste(in processIdentifier: Int32) -> Bool {
+        // A disabled menu item can become enabled once the suggestion is on the clipboard, so
+        // look for the command itself. Check again on the next composition if the host lacks it.
+        if let item = cachedPasteMenuItems[processIdentifier],
+           AXHelper.isCommandVMenuItem(item) {
+            return true
+        }
+        let item = AXHelper.pasteMenuItem(forApplicationPID: processIdentifier)
+        cachedPasteMenuItems[processIdentifier] = item
+        return item != nil
+    }
+
+    func preparePreeditSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinPreeditSelection? {
+        AXHelper.preeditSelection(spelling, in: field)
+    }
+
+    func pasteOnly(_ text: String, into processIdentifier: Int32, while valid: () -> Bool) -> Bool {
+        let normalized = text.replacingOccurrences(of: "\r", with: "")
+        guard !normalized.isEmpty, insertViaPaste(normalized, requiringMenuIn: processIdentifier, while: valid) else {
+            lastErrorMessage = "Paste failed for \(normalized.count) characters."
+            return false
+        }
+        lastErrorMessage = nil
+        return true
+    }
+
+    /// Virtual key code for Escape.
+    private static let escapeKeyCode: CGKeyCode = 53
+
     /// Commits `text` by placing it on the pasteboard and synthesizing Cmd-V, then restoring the
     /// user's clipboard shortly after. Returns false (having already restored the clipboard) if any
     /// synthetic event could not be created, so the caller falls back to keystroke insertion. The
     /// Cmd-V is tagged synthetic the same way `insert(_:)` tags its keydown so the consuming tap
     /// ignores it.
-    private func insertViaPaste(_ text: String) -> Bool {
+    private func insertViaPaste(
+        _ text: String, requiringMenuIn processIdentifier: Int32? = nil, while valid: () -> Bool = { true }
+    ) -> Bool {
         let pasteboard = NSPasteboard.general
         // Snapshot the user's clipboard only when no restore is already pending. If one is (an
         // overlapping paste), the pasteboard currently holds our previous completion, so re-snapshotting
@@ -206,8 +253,15 @@ final class SuggestionInserter {
         // physically down during an accept), and re-posting at the annotated session tap with a
         // session source still never pasted in Chrome. The menu press drives the same paste command
         // those key events would have reached, one IPC hop earlier.
-        if pressPasteMenuItem() {
+        if pressPasteMenuItem(requiring: processIdentifier, while: valid) {
             CotabbyLogger.suggestion.debug("Paste committed via Edit > Paste menu press")
+        } else if processIdentifier != nil {
+            // The input method has already been cleared. A disappearing host action or changed
+            // focus must never turn this into a best-guess Cmd-V sent to a different target.
+            pendingPasteboardRestore?.cancel()
+            if pasteboard.changeCount == expectedChangeCount { Self.restorePasteboard(saved, to: pasteboard) }
+            clearPendingPasteboardRestore()
+            return false
         } else {
             // Fallback synthetic Cmd-V: session source + annotated session tap so the event's own
             // `.maskCommand` flag survives (the HID tap merges flags with live hardware state). The
@@ -254,19 +308,21 @@ final class SuggestionInserter {
     /// from the focused element (not the frontmost app) so accessory panels that hold focus without
     /// frontmost status still target the right process. The located item is cached per pid; a cached
     /// press that fails (menu rebuilt, app relaunched into the same pid) evicts and re-walks once.
-    private func pressPasteMenuItem() -> Bool {
+    private func pressPasteMenuItem(requiring expectedPID: Int32?, while valid: () -> Bool) -> Bool {
         guard let focusedElement = AXHelper.focusedElement(),
               let application = AXHelper.owningApplication(of: focusedElement) else {
             return false
         }
         let pid = application.processIdentifier
+        guard expectedPID == nil || pid == expectedPID else { return false }
         if let cached = cachedPasteMenuItems[pid] {
+            guard valid() else { return false }
             if AXUIElementPerformAction(cached, kAXPressAction as CFString) == .success {
                 return true
             }
             cachedPasteMenuItems[pid] = nil
         }
-        guard let item = AXHelper.pasteMenuItem(forApplicationPID: pid),
+        guard let item = AXHelper.pasteMenuItem(forApplicationPID: pid), valid(),
               AXUIElementPerformAction(item, kAXPressAction as CFString) == .success else {
             return false
         }

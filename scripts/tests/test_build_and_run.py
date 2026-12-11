@@ -10,8 +10,24 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class WorkspacePreparationTests(unittest.TestCase):
+    def test_prepared_workspace_uses_the_project_and_canonical_remote_pins(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "workspace & packages"
+            subprocess.run([ROOT / "scripts/prepare_cotabby_workspace.sh", output], check=True)
+            workspace = output / "Cotabby.xcworkspace"
+            refs = ET.parse(workspace / "contents.xcworkspacedata").findall("FileRef")
+            self.assertEqual(len(refs), 1)
+            kind, path = refs[0].attrib["location"].split(":", 1)
+            self.assertEqual(kind, "group")
+            self.assertEqual((output / path).resolve(), ROOT / "Cotabby.xcodeproj")
+            self.assertEqual((workspace / "xcshareddata/swiftpm/Package.resolved").read_bytes(),
+                             (ROOT / "Config/Package.resolved").read_bytes())
 
 
 @unittest.skipUnless(sys.platform == "darwin", "uses macOS PlistBuddy")

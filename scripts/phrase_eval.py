@@ -338,7 +338,9 @@ def build_input_snapshot(workspace=None):
     Only canonical package lock paths may change during explicit dependency resolution. A file
     merely named Package.resolved inside app/test fixtures is still an ordinary protected input.
     """
-    roots = [(ROOT, ["Cotabby", "CotabbyTests", "Cotabby.xcodeproj", "project.yml", "CotabbyInfo.plist", "Config"])]
+    app_inputs = ["Cotabby", "CotabbyTests", "Packages/CotabbyInference", "Cotabby.xcodeproj", "project.yml",
+                  "CotabbyInfo.plist", "Config"]
+    roots = [(ROOT, app_inputs)]
     inputs = set((ROOT / "Config").glob("*.xcconfig"))
     package_locks = {ROOT / "Cotabby.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"}
     if workspace:
@@ -876,10 +878,10 @@ def main():
             command.add_argument("--recorded-outputs", type=pathlib.Path,
                                  help="A scripts/gpu-replay run directory: score its outputs instead of running a model")
             # Default to the prepared workspace so evals build against the same exactly pinned
-            # packages as CI and releases; pass another workspace to test a local native checkout.
+            # packages as CI and releases; another workspace can be supplied explicitly.
             command.add_argument("--workspace", type=pathlib.Path,
                                  default=ROOT / "build/cotabby-dependencies/Cotabby.xcworkspace",
-                                 help="Workspace with the matching CotabbyInference checkout "
+                                 help="Workspace with pinned package dependencies "
                                       "(default: the one scripts/prepare_cotabby_workspace.sh creates)")
             command.add_argument("--output", type=pathlib.Path, help="New results directory; never overwrites a previous run")
             command.add_argument("--label", default="baseline")

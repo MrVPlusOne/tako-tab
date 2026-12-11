@@ -76,4 +76,10 @@ extension TypingHistoryPhraseEngine {
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
         await base.continueSuggestion(continuation, maxTokens: maxTokens)
     }
+
+    /// History phrases never follow pinyin keys; the engine below does.
+    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
+        -> PinyinSuggestionOutput? {
+        try await base.pinyinSuggestion(for: request, keys: keys, scheme: scheme)
+    }
 }

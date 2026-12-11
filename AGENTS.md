@@ -55,10 +55,9 @@ When adding a `struct`, `class`, `enum`, actor, or protocol, explain:
   sanitization, logging, and low-level bridging helpers grouped by subsystem.
 - `CotabbyTests/`: unit and microbench tests that mirror the production subsystem map. Prefer
   testing pure `Support/` and `Models/` logic when possible.
-- `CotabbyInference`: the llama.cpp wrapper, consumed as a SwiftPM package
-  (`github.com/FuJacob/cotabbyinference`) pinned to an exact upstream revision in `project.yml`.
-  `scripts/prepare_cotabby_workspace.sh` checks out that same revision and must be bumped with it.
-  Native API changes land upstream first; Cotabby carries no local patch.
+- `Packages/CotabbyInference/`: the in-tree Swift package that wraps llama.cpp. Change the
+  native C++ API and its Swift callers in the same commit, and run the package's tests when changing
+  the native boundary. Its `Package.swift` pins the external llama.cpp XCFramework by release and checksum.
 
 Within a subsystem, child folders describe stable responsibilities rather than Swift namespaces.
 Examples include `Services/Runtime/{Llama,OpenAICompatible}` and
@@ -342,9 +341,9 @@ symptom → category map. Do not ask the user to re-explain symptoms before chec
 
 Build, run, and test with Xcode as documented in
 [`CONTRIBUTING.md`](CONTRIBUTING.md). Prepare the pinned dependency workspace with
-`scripts/prepare_cotabby_workspace.sh` first; it pins every package exactly, as CI and releases do.
-A plain `-project Cotabby.xcodeproj` build also compiles, but resolves non-native packages from a
-local, unpinned `Package.resolved`. Local launches use the developer's own signing
+`scripts/prepare_cotabby_workspace.sh` first. It installs the remote dependency lock used by CI and releases.
+A plain `-project Cotabby.xcodeproj` build also compiles, and uses the same in-tree engine, but resolves remote packages
+using its own local `Package.resolved`. Local launches use the developer's own signing
 team configured through `scripts/dev-setup.sh` and the `Tako Tab` scheme (this fork's app, bundle
 identifier `com.mrvplusone.takotab`, Sparkle compiled out); the `Cotabby` target keeps upstream's
 bundle identity and is only the unit-test host and CI compile target. Shared CI uses unsigned

@@ -19,6 +19,13 @@ extension SuggestionCoordinator {
     /// Enters or leaves the hold according to `snapshot`. Returns true when the snapshot carries
     /// marked text, in which case the caller must not reconcile, generate, or present from it.
     func updateHostMarkedTextHold(for snapshot: FocusSnapshot) -> Bool {
+        // A composition can change a Notes window's title on every key. Hold the ordinary path
+        // before its focus-change handling resets the model cache underneath the pinyin search.
+        if let frozen = pinyinState.frozenContext,
+           pinyinCompositionEvidence(frozen: frozen, in: snapshot) == .echoedPreedit {
+            holdForHostMarkedText()
+            return true
+        }
         guard snapshot.context?.hasHostMarkedText == true else {
             if isHoldingForHostMarkedText {
                 isHoldingForHostMarkedText = false

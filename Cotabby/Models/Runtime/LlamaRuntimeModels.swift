@@ -314,6 +314,20 @@ struct LlamaGenerationOptions: Equatable, Sendable {
     var stopAtArgmaxEOG: Bool = true
 }
 
+/// What `LlamaRuntimeCore.pinyinSuggestion` found for the keys a Chinese input method is collecting.
+nonisolated struct PinyinSuggestionOutput: Equatable, Sendable {
+    /// Which reading of the keys won: Chinese characters, or the letters as the start of an English word.
+    let reading: PinyinReadingConstraint.Reading
+    /// The text that explains the keys (the converted characters, or the English letters).
+    let matched: String
+    /// The whole suggestion: `matched` (after an optional leading space) and the continuation after it.
+    let text: String
+    /// The winning reading's log-probability, summed over its tokens.
+    let logprob: Float
+    /// Tokens decoded for the search and continuation, for cost logging.
+    let decodedTokens: Int
+}
+
 /// One generation's text plus the confidence signals the caller needs for suppression accounting.
 /// Returned instead of a bare string so a confidence-suppressed completion is attributed to the
 /// real reason rather than reading as "the model produced nothing".
