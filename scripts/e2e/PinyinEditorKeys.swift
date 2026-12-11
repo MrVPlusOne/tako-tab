@@ -133,7 +133,7 @@ final class PinyinEditorKeys {
         return focused
     }
 
-    func begin() async throws {
+    func begin(observe: (String) throws -> Void) async throws {
         guard try value() == "", let layout = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue() else {
             throw GhostE2EError.setup("An empty field and ASCII layout are required for the seed text.")
         }
@@ -151,9 +151,11 @@ final class PinyinEditorKeys {
             try await waitForValue(prefix)
         }
         try await select(ime)
-        for letter in PinyinEditorObservation.sampleKeys {
+        try observe("Input source selected")
+        for (index, letter) in PinyinEditorObservation.sampleKeys.enumerated() {
             try await key(usKeys[letter]!.code)
             try await Task.sleep(nanoseconds: 80_000_000)
+            try observe("Spelling key \(index + 1)")
         }
     }
 

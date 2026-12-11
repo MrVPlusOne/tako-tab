@@ -21,7 +21,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         let scheme: PinyinScheme
         let reading: PinyinReadingConstraint.Reading?
         let matched: String?
-        let nextTab: String?
+        var nextTab: String?
     }
 
     nonisolated struct Settings: Codable, Equatable, Sendable {

@@ -307,6 +307,7 @@ protocol SuggestionCompletionLogging: AnyObject {
     func recordPinyin(
         _ request: SuggestionRequest, result: SuggestionResult, search: CompletionRecord.Pinyin, hiddenReason: String?
     ) -> String?
+    func showPinyinRecord(_ id: String, text: String, nextTab: String)
     func endPinyinRecord(_ id: String, context: FocusedInputContext, accepted: String?, reason: String)
     func noteAccepted(_ text: String, from session: ActiveSuggestionSession)
     func noteHidden(_ reason: String)

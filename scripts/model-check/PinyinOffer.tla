@@ -16,9 +16,14 @@ Publish == /\ phase # "done"
            /\ dialog' \in {"open", "closed", "unavailable"}
            /\ UNCHANGED <<phase, ghost, tap, pastedOver, tailWitness, menu, web, pointer, shortcut>>
 SearchLands == /\ phase = "search"
-               /\ phase' = IF menu /\ Evidence THEN "offer" ELSE "done"
+               /\ phase' = IF menu /\ Evidence THEN "offer" ELSE IF web /\ menu THEN "awaitingHost" ELSE "done"
                /\ tap' = Owns(phase', ghost)
                /\ UNCHANGED <<field, dialog, ghost, pastedOver, tailWitness, menu, web, pointer, shortcut>>
+\* A decoded answer can arrive before Chrome's spelling or the candidate window. Late
+\* verification only reveals it while the same composition is alive and all gates hold.
+LateEvidence == /\ phase = "awaitingHost" /\ menu /\ Evidence
+                /\ phase' = "offer" /\ tap' = TRUE
+                /\ UNCHANGED <<field, dialog, ghost, pastedOver, tailWitness, menu, web, pointer, shortcut>>
 OrdinaryOverlayChanges == /\ ghost' = ~ghost /\ tap' = Owns(phase, ghost')
                           /\ UNCHANGED <<phase, field, dialog, ghost, pastedOver, tailWitness, menu, web, pointer, shortcut>>
 Accept == /\ phase = "offer" /\ tap
@@ -45,11 +50,12 @@ SystemShortcut == /\ shortcut' = ~shortcut
 \* A physical pointer-down also starts a screenshot rectangle. Only a subsequent field
 \* change proves the caret has moved. Pending writes still abort immediately on a click.
 PointerDown == /\ pointer' = ~pointer
-               /\ phase' = IF phase \in {"waiting", "committing", "selecting", "pasting", "search"} THEN "done" ELSE phase
+               /\ phase' = IF phase \in {"waiting", "committing", "selecting", "pasting", "search", "awaitingHost"} THEN "done" ELSE phase
                /\ tap' = Owns(phase', ghost)
                /\ UNCHANGED <<field, dialog, ghost, pastedOver, tailWitness, menu, web, shortcut>>
-Next == PointerDown \/ MenuChanges \/ SystemShortcut \/ Publish \/ SearchLands \/ OrdinaryOverlayChanges \/ Accept \/ NewKeyOrFocus \/ SelectCandidate \/ ConfirmTarget \/ ConfirmInsert
-MenuForOfferAndAccept == [][((phase = "search" /\ phase' = "offer") \/ (phase = "offer" /\ phase' \in {"waiting", "committing"})) => menu]_vars
+Next == PointerDown \/ MenuChanges \/ SystemShortcut \/ Publish \/ SearchLands \/ LateEvidence \/ OrdinaryOverlayChanges \/ Accept \/ NewKeyOrFocus \/ SelectCandidate \/ ConfirmTarget \/ ConfirmInsert
+MenuForOfferAndAccept == [][((phase \in {"search", "awaitingHost"} /\ phase' = "offer") \/ (phase = "offer" /\ phase' \in {"waiting", "committing"})) => menu]_vars
+LateOfferRequiresEvidence == [][(phase = "awaitingHost" /\ phase' = "offer") => Evidence]_vars
 NoAcceptForHostPrediction == [][(phase = "offer" /\ phase' \in {"waiting", "committing"}) => field # "hostPrediction"]_vars
 ScreenshotKeepsCard == [][(shortcut' # shortcut \/ (pointer' # pointer /\ phase = "offer")) => (phase' = phase /\ tap' = tap)]_vars
 WebEditsOnlyAfterIMEClosed == [][(web /\ (pastedOver' # pastedOver \/ tailWitness' # tailWitness \/ (phase' = "selecting" /\ phase # "selecting"))) => dialog = "closed"]_vars

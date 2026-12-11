@@ -165,13 +165,25 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
                            hiddenReason: hiddenReason, pinyin: search)
     }
 
+    /// A late AX publication can verify a result that was already recorded as hidden.
+    /// Keep a single record and measure visible time from the actual presentation.
+    func showPinyinRecord(_ id: String, text: String, nextTab: String) {
+        let now = clock()
+        store.update(id) { value in
+            value.output.shown = text
+            value.output.hiddenReason = nil
+            value.pinyin?.nextTab = nextTab
+            value.lastSeenAt = now
+        }
+    }
+
     /// The first Tab is not accepted until the host publishes it. A remaining ordinary tail
     /// then uses the committed caret as its anchor and can update this same record on later Tabs.
     func endPinyinRecord(_ id: String, context: FocusedInputContext, accepted: String?, reason: String) {
         guard let record = store.record(withID: id), let shown = record.output.shown else { return }
         let now = clock()
         store.update(id) { value in
-            value.outcome.visibleMilliseconds = Int(now.timeIntervalSince(record.createdAt) * 1000)
+            value.outcome.visibleMilliseconds = Int(now.timeIntervalSince(record.lastSeenAt) * 1000)
             value.outcome.displayedText = shown
             value.outcome.hiddenBy = accepted == nil ? reason : nil
             if let accepted {

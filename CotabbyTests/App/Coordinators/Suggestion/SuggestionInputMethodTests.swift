@@ -366,6 +366,69 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
     }
 
+    func testFinishedWebSearchWaitsForTheLastKeysToReachAccessibility() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = CompletionLogStore(directory: directory)
+        let defaults = IsolatedUserDefaults.make()
+        defaults.set(true, forKey: CotabbyDebugOptions.recordingDefaultsKey)
+        let log = CompletionLogRecorder(store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: defaults)
+        let (rig, panel) = makePinyinRig(web: true, log: log)
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        rig.inserter.pinyinTextSelection = PinyinTextSelection(spelling: "ha'ha", select: { false }, isSelected: { false })
+        for key in "haha" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
+        }
+        // The engine has all four keys while the last AX poll only saw three. Even after the
+        // short dialog observation window, the later editor publication should reveal this result.
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'h", isWebContentField: true))
+        await rig.coordinator.pinyinState.search?.value
+        XCTAssertNil(panel.text)
+        let waiting = try XCTUnwrap(store.records.first { $0.pinyin?.keys == "haha" })
+        XCTAssertNil(waiting.output.shown)
+        XCTAssertFalse(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
+
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha", isWebContentField: true))
+        await waitUntil { panel.text == "哈哈。还有呢" }
+        let records = store.records.filter { $0.pinyin?.keys == "haha" }
+        XCTAssertEqual(records.map(\.id), [waiting.id])
+        XCTAssertEqual(records.first?.pinyin?.nextTab, "哈哈。")
+        XCTAssertEqual(records.first?.output.shown, panel.text)
+        XCTAssertNil(records.first?.output.hiddenReason)
+        XCTAssertTrue(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
+        await store.flush()
+    }
+
+    func testWebCandidateWindowCanOpenAfterTheSpellingWithoutAnotherEditorUpdate() async {
+        let (rig, panel) = makePinyinRig(web: true)
+        var dialog = false
+        rig.coordinator.pinyinCandidateWindowVisible = { dialog }
+        rig.inserter.pinyinTextSelection = PinyinTextSelection(spelling: "haha", select: { false }, isSelected: { false })
+        for key in "haha" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
+        }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请haha", isWebContentField: true))
+        await waitUntil { rig.coordinator.pinyinState.pending != nil }
+        XCTAssertNil(panel.text)
+        dialog = true
+        await waitUntil { panel.text != nil }
+    }
+
+    func testEarlierWebResultCannotAppearAfterCompositionEnds() async {
+        let (rig, panel) = makePinyinRig(web: true)
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        rig.inserter.pinyinTextSelection = PinyinTextSelection(spelling: "ha'ha", select: { false }, isSelected: { false })
+        for key in "haha" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(key)))
+        }
+        await waitUntil { rig.coordinator.pinyinState.pending != nil }
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), false)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha", isWebContentField: true))
+        XCTAssertNil(rig.coordinator.pinyinState.pending)
+        XCTAssertNil(panel.text)
+        XCTAssertFalse(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
+    }
+
     private func showWebOffer(_ rig: CoordinatorRig, _ panel: RecordingPinyinPanel) async {
         rig.inserter.onCancelComposition = { XCTFail("Escape would reach the page"); return false }
         for key in "haha" {

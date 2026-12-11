@@ -123,6 +123,8 @@ marked text or reporting it).
 
 The separate pinyin suggestion card is checked with `./run.sh PinyinOffer`. It interleaves field changes, keyboard shortcuts and Paste-menu availability with showing and
 accepting the card. A native edit can paste once the host confirms that Escape cleared composition.
+A search that finishes before the web editor publishes the spelling stays pending for the same
+composition. It may show a card on a later publication only with verified evidence and a Paste command.
 A web edit commits the highlighted candidate with Space. The model varies the candidate dialog
 independently of the field text, including failed AX reads. Replacing a committed homophone,
 appending punctuation and releasing the tail all require positive evidence that the dialog closed. Screenshot shortcuts and the initial pointer-down for a region capture preserve the card. A subsequent field change can retire it. The ordinary tail starts
