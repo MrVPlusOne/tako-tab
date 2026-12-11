@@ -28,29 +28,109 @@ final class PinyinEditorKeys {
     /// The caller opens its scratch URL in an already running host. Search only the web area
     /// for that URL and the named composer, never the address bar or another text field.
     static func focus(host: String, url: URL, hint: String) async throws -> PinyinEditorKeys {
+        try requireUnlockedDesktop()
+        guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else {
+            throw GhostE2EError.setup("The signed keyboard driver needs Accessibility permission.")
+        }
         guard !hint.isEmpty, let app = NSRunningApplication.runningApplications(withBundleIdentifier: host).first else {
             throw GhostE2EError.setup("The designated host must already be running.")
         }
         app.activate()
         let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.15)
+        // Chromium can leave a newly opened tab's renderer AX tree dormant until an assistive
+        // client requests it, as in the app's ChromiumAccessibilityEnabler.
+        let manualAX = "AXManualAccessibility" as CFString
+        var settable = DarwinBoolean(false)
+        if AXUIElementIsAttributeSettable(root, manualAX, &settable) == .success, settable.boolValue {
+            _ = AXUIElementSetAttributeValue(root, manualAX, kCFBooleanTrue)
+        }
+        var stage = "waiting for the front window"
         let deadline = Date().addingTimeInterval(10)
         while Date() < deadline {
-            try await Task.sleep(nanoseconds: 80_000_000)
+            try await Task.sleep(nanoseconds: 120_000_000)
             guard NSWorkspace.shared.frontmostApplication == app,
-                  let window = PinyinEditorObservation.element(PinyinEditorObservation.attribute(kAXFocusedWindowAttribute, root)),
-                  let page = page(in: window, matching: url),
-                  let field = GhostSnapshotDriver.findField(under: page, hint: hint, depth: 0) else { continue }
-            guard PinyinEditorObservation.attribute(kAXRoleAttribute, field) as? String == kAXTextAreaRole as String,
-                  PinyinEditorObservation.attribute(kAXValueAttribute, field) as? String == "" else {
-                throw GhostE2EError.setup("The designated scratch field is not empty and editable.")
+                  let window = PinyinEditorObservation.element(PinyinEditorObservation.attribute(kAXFocusedWindowAttribute, root)) else { continue }
+            var pageCount = 0
+            guard let page = page(in: window, window: window, matching: url, pageCount: &pageCount) else {
+                stage = pageCount == 0 ? "Chrome has not exposed a web area in the front window"
+                    : "the front window exposed a web area but not the owned scratch document"
+                continue
             }
+            stage = "the page matched, but no editable field had the expected placeholder"
+            guard let field = GhostSnapshotDriver.findField(under: page, hint: hint, depth: 0, fromEnd: true) else { continue }
+            guard isEditor(field) else { throw GhostE2EError.setup("The designated control is not a plain text editor.") }
+            // Focusing is read-only with respect to the draft. It can remove a collapsed
+            // placeholder and expose the actual editable value before we decide to post any key.
             _ = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
             try await Task.sleep(nanoseconds: 120_000_000)
-            guard let focused = PinyinEditorObservation.element(PinyinEditorObservation.attribute(kAXFocusedUIElementAttribute, root)),
-                  CFEqual(focused, field), let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { continue }
-            return PinyinEditorKeys(app: app, window: window, field: field, page: page, url: url, source: source)
+            if let bound = boundField(root: root, target: field, page: page, hint: hint) {
+                guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else {
+                    throw GhostE2EError.setup("Could not read the initial input source.")
+                }
+                return PinyinEditorKeys(app: app, window: window, field: bound, page: page, url: url, source: source)
+            }
+            guard isEmptyEditor(field) else {
+                let raw = PinyinEditorObservation.textAttribute(kAXValueAttribute, field)
+                let hint = PinyinEditorObservation.textAttribute(kAXPlaceholderValueAttribute, field)
+                let count = PinyinEditorObservation.attribute(kAXNumberOfCharactersAttribute, field) as? NSNumber
+                let length = raw.map { String($0.utf16.count) } ?? "unreported"
+                let hintLength = hint.map { String($0.utf16.count) } ?? "unreported"
+                throw GhostE2EError.setup("Scratch is not verified empty. AXValue length=\(length), placeholder length=\(hintLength), " +
+                                          "character count=\(count?.stringValue ?? "unreported"). No keys posted.")
+            }
+            // A collapsed composer can paint its placeholder over the transparent textarea.
+            // Clicking within the already identified empty field lets the page expand it.
+            stage = "the empty composer matched, but did not take focus"
+            guard NSWorkspace.shared.frontmostApplication == app, matches(page, window: window, url: url), isEmptyEditor(field),
+                  let frontWindow = PinyinEditorObservation.element(PinyinEditorObservation.attribute(kAXFocusedWindowAttribute, root)),
+                  CFEqual(window, frontWindow), let frame = GhostSnapshotDriver.frame(of: field),
+                  let visible = GhostSnapshotDriver.frame(of: window), !frame.isEmpty,
+                  visible.contains(CGPoint(x: frame.midX, y: frame.midY)) else { continue }
+            let point = CGPoint(x: frame.midX, y: frame.midY)
+            var hit: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(root, Float(point.x), Float(point.y), &hit) == .success,
+                  let hit, CFEqual(hit, field) || placeholderHit(hit, hint: hint) else {
+                stage = "the target's center was covered by another control"
+                continue
+            }
+            for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+                CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+            }
+            try await Task.sleep(nanoseconds: 180_000_000)
+            if let bound = boundField(root: root, target: field, page: page, hint: hint),
+               let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() {
+                return PinyinEditorKeys(app: app, window: window, field: bound, page: page, url: url, source: source)
+            }
         }
-        throw GhostE2EError.setup("Could not focus the empty scratch editor with the expected URL and placeholder.")
+        throw GhostE2EError.setup("Scratch focus failed: " + stage + ". No keys posted.")
+    }
+
+    private static func placeholderHit(_ hit: AXUIElement, hint: String) -> Bool {
+        guard PinyinEditorObservation.attribute(kAXRoleAttribute, hit) as? String == kAXStaticTextRole as String else { return false }
+        let label = PinyinEditorObservation.attribute(kAXValueAttribute, hit) as? String
+        return label?.localizedCaseInsensitiveContains(hint) == true
+    }
+
+    private static func isEditor(_ field: AXUIElement) -> Bool {
+        guard let role = PinyinEditorObservation.attribute(kAXRoleAttribute, field) as? String,
+              role == kAXTextAreaRole as String || role == kAXTextFieldRole as String else { return false }
+        return PinyinEditorObservation.attribute(kAXSubroleAttribute, field) as? String != kAXSecureTextFieldSubrole as String
+    }
+
+    private static func isEmptyEditor(_ field: AXUIElement) -> Bool {
+        isEditor(field) && PinyinEditorObservation.editorText(field) == ""
+    }
+
+    private static func boundField(root: AXUIElement, target: AXUIElement, page: AXUIElement, hint: String) -> AXUIElement? {
+        guard let focused = PinyinEditorObservation.element(PinyinEditorObservation.attribute(kAXFocusedUIElementAttribute, root)),
+              isEmptyEditor(focused) else { return nil }
+        if CFEqual(focused, target) { return focused }
+        // Expanding a composer can replace its AX element. Verify the replacement by the same
+        // specific placeholder in the same page before binding the keyboard to it.
+        guard let replacement = GhostSnapshotDriver.findField(under: page, hint: hint, depth: 0, fromEnd: true),
+              CFEqual(focused, replacement) else { return nil }
+        return focused
     }
 
     func begin() async throws {
@@ -131,14 +211,24 @@ final class PinyinEditorKeys {
         let root = AXUIElementCreateApplication(app.processIdentifier)
         guard NSWorkspace.shared.frontmostApplication == app,
               let win = PinyinEditorObservation.element(PinyinEditorObservation.attribute(kAXFocusedWindowAttribute, root)),
-              CFEqual(win, window), Self.matches(page, url),
+              CFEqual(win, window), Self.matches(page, window: window, url: url),
               let focused = PinyinEditorObservation.element(PinyinEditorObservation.attribute(kAXFocusedUIElementAttribute, root)),
-              CFEqual(focused, field), let text = PinyinEditorObservation.attribute(kAXValueAttribute, field) as? String
+              CFEqual(focused, field), let text = PinyinEditorObservation.editorText(field)
         else { throw GhostE2EError.focusLost }
         return text
     }
 
+    private static func requireUnlockedDesktop() throws {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+            throw GhostE2EError.setup("No active macOS desktop is available.")
+        }
+        if session["CGSSessionScreenIsLocked"] as? Bool == true {
+            throw GhostE2EError.setup("The Mac is locked. Unlock it before running the keyboard check.")
+        }
+    }
+
     private func key(_ code: CGKeyCode, text: String = "") async throws {
+        try Self.requireUnlockedDesktop()
         _ = try value()
         guard selectedSourceID == nil || selectedSourceID == Self.currentSourceID() else {
             throw GhostE2EError.setup("The input source changed during the keyboard run.")
@@ -188,24 +278,47 @@ final class PinyinEditorKeys {
         return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
     }
 
-    private static func matches(_ element: AXUIElement, _ url: URL) -> Bool {
-        guard let raw = PinyinEditorObservation.attribute(kAXURLAttribute, element) else { return false }
-        let actual = (raw as? URL) ?? (raw as? String).flatMap(URL.init(string:))
-        guard let actual, let a = URLComponents(url: actual, resolvingAgainstBaseURL: false),
-              let b = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
-        // Some AX bridges omit the fragment. The designated composer placeholder, empty field
-        // and pinned window/field still apply. A bridge exposing the fragment must match it.
-        return a.scheme == b.scheme && a.host == b.host && a.port == b.port && a.path == b.path && a.query == b.query
-            && (a.fragment == nil || a.fragment == b.fragment)
+    private static func matches(_ page: AXUIElement, window: AXUIElement, url: URL) -> Bool {
+        guard let wanted = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        let address = webAddress(page, kAXURLAttribute)
+        // Some bridges publish only the origin on the web area and put the actual document URL
+        // on the top-level window. A different explicit query on the web area is never accepted.
+        if let address, matches(address, wanted) { return true }
+        if let address, address.query != nil || !sameLocation(address, wanted) { return false }
+        guard let document = webAddress(window, kAXDocumentAttribute) ?? webAddress(window, kAXURLAttribute) else { return false }
+        return matches(document, wanted)
     }
 
-    private static func page(in element: AXUIElement, matching url: URL, depth: Int = 0) -> AXUIElement? {
+    private static func webAddress(_ element: AXUIElement, _ attribute: String) -> URLComponents? {
+        guard let raw = PinyinEditorObservation.attribute(attribute, element) else { return nil }
+        let url = (raw as? URL) ?? (raw as? String).flatMap(URL.init(string:))
+        return url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+    }
+
+    private static func sameLocation(_ lhs: URLComponents, _ rhs: URLComponents) -> Bool {
+        lhs.scheme == rhs.scheme && lhs.host == rhs.host && lhs.port == rhs.port
+            && (lhs.path.isEmpty ? "/" : lhs.path) == (rhs.path.isEmpty ? "/" : rhs.path)
+    }
+
+    private static func matches(_ actual: URLComponents, _ wanted: URLComponents) -> Bool {
+        guard sameLocation(actual, wanted), actual.query == wanted.query else { return false }
+        // A per-run query nonce identifies an independently opened document even when the
+        // single-page editor changes its fragment after loading. Both sides must carry it.
+        let ownsDocument = wanted.queryItems?.contains {
+            $0.name == "pinyin-check" && $0.value.flatMap(UUID.init(uuidString:)) != nil
+        } == true
+        return ownsDocument || actual.fragment == nil || actual.fragment == wanted.fragment
+    }
+
+    private static func page(in element: AXUIElement, window: AXUIElement, matching url: URL,
+                             depth: Int = 0, pageCount: inout Int) -> AXUIElement? {
         if PinyinEditorObservation.attribute(kAXRoleAttribute, element) as? String == "AXWebArea" {
-            return matches(element, url) ? element : nil
+            pageCount += 1
+            return matches(element, window: window, url: url) ? element : nil
         }
         guard depth < 24, let children = PinyinEditorObservation.attribute(kAXChildrenAttribute, element) as? [AXUIElement] else { return nil }
         for child in children {
-            if let found = page(in: child, matching: url, depth: depth + 1) { return found }
+            if let found = page(in: child, window: window, matching: url, depth: depth + 1, pageCount: &pageCount) { return found }
         }
         return nil
     }

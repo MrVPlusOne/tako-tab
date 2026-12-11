@@ -228,15 +228,18 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
         return ["AXTextArea", "AXTextField", "AXComboBox"].contains(role ?? "")
     }
 
-    static func findField(under element: AXUIElement, hint: String, depth: Int) -> AXUIElement? {
+    static func findField(under element: AXUIElement, hint: String, depth: Int, fromEnd: Bool = false) -> AXUIElement? {
         if isEditable(element) {
             let texts = [kAXPlaceholderValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute]
                 .compactMap { (name: String) -> String? in attribute(element, name) }
             if texts.contains(where: { $0.contains(hint) }) { return element }
         }
         guard depth < 40, let children: [AXUIElement] = attribute(element, kAXChildrenAttribute) else { return nil }
-        for child in children {
-            if let found = findField(under: child, hint: hint, depth: depth + 1) { return found }
+        // The composer is usually the last control after a long feed. Walk toward it first when
+        // the caller wants that field, leaving the ordinary snapshot driver's search order intact.
+        for index in children.indices {
+            let child = children[fromEnd ? children.count - 1 - index : index]
+            if let found = findField(under: child, hint: hint, depth: depth + 1, fromEnd: fromEnd) { return found }
         }
         return nil
     }

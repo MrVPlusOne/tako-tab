@@ -87,7 +87,7 @@ enum PinyinEditorObservation {
                 }
                 field = focused
                 if let observed, !CFEqual(observed, field) { throw GhostE2EError.focusLost }
-                guard let text = attribute(kAXValueAttribute, field) as? String else { continue }
+                guard let text = editorText(field) else { continue }
                 value = text
             }
             let mark = markedRange(field)
@@ -160,6 +160,50 @@ enum PinyinEditorObservation {
               let role = attribute(kAXRoleAttribute, field) as? String, role == kAXTextAreaRole as String,
               attribute(kAXSubroleAttribute, field) as? String != kAXSecureTextFieldSubrole as String else { return nil }
         return field
+    }
+
+    /// Chrome can expose an empty web editor's placeholder as its AXValue. Keep this read
+    /// identical when binding the scratch, checking typed text and deciding to stop Backspace.
+    /// No whitespace is trimmed from document text, including a real unsent draft.
+    static func editorText(_ element: AXUIElement) -> String? {
+        let raw = textAttribute(kAXValueAttribute, element)
+        let count = (attribute(kAXNumberOfCharactersAttribute, element) as? NSNumber)?.intValue
+        let actualHint = textAttribute(kAXPlaceholderValueAttribute, element)
+        let hints = (actualHint.map { [$0] } ?? []) + declaredPlaceholders
+        if count == 0, let raw, !raw.isEmpty, logicalText(value: raw, characterCount: nil, placeholders: hints) != "",
+           hasReadableFirstCharacter(element) {
+            // Inconsistent AX publishes must not turn a readable, non-placeholder draft into
+            // permission to type. An unavailable substring is normal for an empty document.
+            return raw
+        }
+        return logicalText(value: raw, characterCount: count, placeholders: hints)
+    }
+
+    private static func hasReadableFirstCharacter(_ field: AXUIElement) -> Bool {
+        var span = CFRange(location: 0, length: 1)
+        guard let range = AXValueCreate(.cfRange, &span) else { return false }
+        var result: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(field, kAXStringForRangeParameterizedAttribute as CFString,
+                range, &result) == .success, let first = result as? String else { return false }
+        return !first.isEmpty
+    }
+
+    private static let declaredPlaceholders = (ProcessInfo.processInfo.environment["PINYIN_SCRATCH_PLACEHOLDERS"] ?? "")
+        .split(separator: "\n").map(String.init)
+
+    static func logicalText(value: String?, characterCount: Int?, placeholders: [String]) -> String? {
+        if characterCount == 0 { return "" }
+        guard let value else { return nil }
+        for hint in placeholders where !hint.isEmpty {
+            // A contenteditable can include its final paragraph break in the displayed placeholder.
+            if value == hint || value == hint + "\n" || value == hint + "\r\n" || value == hint + "\u{2029}" { return "" }
+        }
+        return value
+    }
+
+    static func textAttribute(_ name: String, _ element: AXUIElement) -> String? {
+        guard let value = attribute(name, element) else { return nil }
+        return (value as? String) ?? (value as? NSAttributedString)?.string
     }
 
     static func element(_ value: CFTypeRef?) -> AXUIElement? {

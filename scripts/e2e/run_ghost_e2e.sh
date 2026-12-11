@@ -25,6 +25,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
+/usr/bin/python3 "$root/scripts/e2e/require_unlocked_console.py"
 out=${GHOST_E2E_OUT:-$HOME/tmp/cotabby-e2e}
 identity=${COTABBY_SIGNING_IDENTITY:?Set COTABBY_SIGNING_IDENTITY so the Accessibility grant survives rebuilds}
 e2e_bundle_id=com.mrvplusone.cotabby.e2e
@@ -67,6 +68,7 @@ if [[ "$scripts" != pinyin ]]; then
 fi
 status=0
 for script in $scripts; do
+    /usr/bin/python3 "$root/scripts/e2e/require_unlocked_console.py"
     if [[ "$script" != pinyin ]]; then
         composing_env=()
         [[ "$script" != english ]] && composing_env=(--env COTABBY_ASSUME_COMPOSING_INPUT_SOURCE=1)
