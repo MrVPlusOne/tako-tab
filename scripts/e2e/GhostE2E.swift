@@ -304,21 +304,7 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
     /// focused app does, as with a real keyboard.
     private func post(keyCode: CGKeyCode, text: String?, shift: Bool) async throws {
         guard NSApp.isActive, window.isKeyWindow, window.firstResponder === textView else { throw GhostE2EError.focusLost }
-        let source = CGEventSource(stateID: .hidSystemState)
-        for isDown in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown) else { continue }
-            // Set, not added to: an event from the HID source starts with whatever modifiers that
-            // source last saw, and a stray one makes Tab no longer match the accept key.
-            event.flags = shift ? .maskShift : []
-            // The real input method must translate the hardware key itself. Ordinary ghost
-            // scenarios supply literal Unicode to make their scripted text layout-independent.
-            if let text {
-                let units = Array(text.utf16)
-                event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-            }
-            event.post(tap: .cghidEventTap)
-            if isDown { try? await Task.sleep(nanoseconds: 12_000_000) }
-        }
+        try await GhostSnapshotDriver.postKey(keyCode: keyCode, text: text ?? "", flags: shift ? .maskShift : [])
     }
 }
 

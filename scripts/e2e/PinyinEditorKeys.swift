@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import IOKit.hidsystem
 
 /// Native keyboard input for the installed autocomplete app's real-editor integration check.
 /// It binds to one initially empty, explicitly designated editor. It has no submit action.
@@ -14,6 +15,9 @@ final class PinyinEditorKeys {
     private let originalSource: TISInputSource
     private var selectedSourceID: String?
     private var startedTyping = false
+    private var languageShiftOutstanding = false
+    private(set) var languageSetup: String?
+    private(set) var languageShiftRestored: Bool?
 
     private init(app: NSRunningApplication, window: AXUIElement, field: AXUIElement, page: AXUIElement, url: URL,
                  source: TISInputSource) {
@@ -152,11 +156,122 @@ final class PinyinEditorKeys {
         }
         try await select(ime)
         try observe("Input source selected")
-        for (index, letter) in PinyinEditorObservation.sampleKeys.enumerated() {
-            try await key(usKeys[letter]!.code)
+        let setup = try await PinyinKeyboardPreflight.prepareLanguage(
+            chineseComma: { try await self.comma(after: prefix, observe: observe) == "，" },
+            toggle: {
+                try await self.tapLanguageShift()
+                try observe("Sent a standalone left Shift")
+            },
+            reselect: { try await self.reselectFromEditor(ime, layout: layout, seed: prefix, observe: observe) }
+        )
+        languageSetup = setup
+        try observe(setup)
+        try await PinyinKeyboardPreflight.enterSpelling(PinyinEditorObservation.sampleKeys, press: { letter, index in
+            try await self.key(usKeys[letter]!.code)
             try await Task.sleep(nanoseconds: 80_000_000)
-            try observe("Spelling key \(index + 1)")
+            try observe("Spelling key \(index)")
+        }, confirm: { pair in
+            try await self.confirmCandidate(pair, after: prefix, observe: observe)
+        })
+    }
+
+    private func confirmCandidate(_ pair: String, after prefix: String, observe: (String) throws -> Void) async throws {
+        let deadline = Date().addingTimeInterval(1)
+        var dialog: Bool?
+        repeat {
+            let text = try value()
+            dialog = PinyinEditorObservation.candidateDialog()
+            if dialog == true, text.hasPrefix(prefix),
+               text.dropFirst(prefix.count).filter({ $0 != "'" && $0 != "’" }) == pair {
+                try observe("First two keys confirmed in the native candidate window")
+                return
+            }
+            try await Task.sleep(nanoseconds: 35_000_000)
+        } while Date() < deadline
+        try observe("Two-key composition check failed")
+        let status = dialog.map { $0 ? "open with a different spelling" : "closed" } ?? "unreadable"
+        throw GhostE2EError.setup("Stopped after the first two spelling keys (\(pair)): the WeChat candidate window was \(status).")
+    }
+
+    private func comma(after seed: String, observe: (String) throws -> Void) async throws -> String {
+        try await waitForValue(seed)
+        try await key(CGKeyCode(kVK_ANSI_Comma))
+        let deadline = Date().addingTimeInterval(0.7)
+        var text: String
+        repeat {
+            text = try value()
+            if (text == seed + "," || text == seed + "，") && caretAtEnd(of: text) { break }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        } while Date() < deadline
+        guard text == seed + "," || text == seed + "，", caretAtEnd(of: text) else {
+            throw GhostE2EError.setup("WeChat did not publish one recognizable comma at the scratch caret.")
         }
+        try observe("Physical comma: " + String(text.suffix(1)))
+        try await key(CGKeyCode(kVK_Delete))
+        try await waitForValue(seed)
+        return String(text.suffix(1))
+    }
+
+    /// When used alone Shift switches language; as part of the system source shortcut,
+    /// Control must actually be held while Space arrives. Balance both modifier edges even
+    /// if focus changes or the shortcut fails. The paired events contain no Unicode payload.
+    private func withModifier(_ code: CGKeyCode, flags: CGEventFlags, whileHeld: () async throws -> Void) async throws {
+        try verifyKeyTarget()
+        let held = CGEventSource.flagsState(.hidSystemState)
+        guard held.intersection([.maskShift, .maskControl, .maskCommand, .maskAlternate, .maskAlphaShift]).isEmpty else {
+            throw GhostE2EError.setup("A modifier or Caps Lock is active; a controlled language probe is unavailable.")
+        }
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false) else {
+            throw GhostE2EError.setup("Could not create both input-source modifier events.")
+        }
+        down.type = .flagsChanged
+        down.flags = flags
+        up.type = .flagsChanged
+        up.flags = []
+        down.post(tap: .cghidEventTap)
+        defer { up.post(tap: .cghidEventTap) }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        try await whileHeld()
+    }
+
+    private func tapLanguageShift() async throws {
+        let flags: CGEventFlags = [.maskShift, CGEventFlags(rawValue: UInt64(NX_DEVICELSHIFTKEYMASK))]
+        try await withModifier(CGKeyCode(kVK_Shift), flags: flags) {}
+        languageShiftOutstanding.toggle()
+        languageShiftRestored = languageShiftOutstanding ? false : nil
+        try await Task.sleep(nanoseconds: 180_000_000)
+    }
+
+    /// A background TIS selection and the foreground editor's input context can disagree.
+    /// Switch temporarily to the seed layout, then let the system's configured Previous Input
+    /// Source shortcut reactivate WeChat for Chrome. Check both the source ID and the document.
+    private func reselectFromEditor(_ ime: TISInputSource, layout: TISInputSource, seed: String,
+                                    observe: (String) throws -> Void) async throws -> Bool {
+        let bindings = UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys")
+        guard let binding = bindings?["60"] as? [String: Any], binding["enabled"] as? Bool == true,
+              let value = binding["value"] as? [String: Any], let params = value["parameters"] as? [NSNumber],
+              params.count == 3, params[1].intValue == kVK_Space, params[2].uint64Value == CGEventFlags.maskControl.rawValue,
+              let wanted = Self.identifier(ime) else { return false }
+        try await select(layout)
+        let control: CGEventFlags = [.maskControl, CGEventFlags(rawValue: UInt64(NX_DEVICELCTLKEYMASK))]
+        try await withModifier(CGKeyCode(kVK_Control), flags: control) {
+            try await self.key(CGKeyCode(kVK_Space), flags: control)
+        }
+        let deadline = Date().addingTimeInterval(0.8)
+        while Self.currentSourceID() != wanted && Date() < deadline { try await Task.sleep(nanoseconds: 30_000_000) }
+        let activated = Self.currentSourceID() == wanted
+        if activated { selectedSourceID = wanted } else { try await select(ime) }
+        if try self.value() == seed + " ", let end = selection(), end.length == 0, end.location == seed.utf16.count + 1 {
+            // Some hosts receive an ordinary Space when the system shortcut is unavailable.
+            // Remove exactly its observed insertion in our field before falling back.
+            try await key(CGKeyCode(kVK_Delete))
+            try await waitForValue(seed)
+        }
+        guard try self.value() == seed else { throw GhostE2EError.setup("The configured input-source shortcut changed the scratch text.") }
+        try observe(activated ? "Foreground shortcut selected WeChat" : "Foreground shortcut did not select WeChat")
+        return activated
     }
 
     /// Reproduce the start of an actual macOS region capture, including the pointer-down that a
@@ -223,9 +338,11 @@ final class PinyinEditorKeys {
     func tab() async throws { try await key(48) }
 
     func nextSpelling() async throws {
-        try await key(usKeys["n"]!.code)
+        let prefix = try value()
+        try await key(CGKeyCode(kVK_ANSI_N))
         try await Task.sleep(nanoseconds: 100_000_000)
-        try await key(usKeys["i"]!.code)
+        try await key(CGKeyCode(kVK_ANSI_I))
+        try await confirmCandidate("ni", after: prefix, observe: { _ in })
     }
 
     func space() async throws { try await key(49) }
@@ -240,11 +357,22 @@ final class PinyinEditorKeys {
         // them intact. Repeated copies or stale pinyin from a failed accept are ours to clear.
         let seed = PinyinEditorObservation.samplePrefix
         let permitted = Set(seed + (card ?? "") + PinyinEditorObservation.sampleKeys + "'’ni")
-        guard previous.isEmpty || previous == freshCommit || seed.hasPrefix(previous)
+        let probeEdit = [",", "，", " "].contains { previous == seed + $0 }
+        guard previous.isEmpty || previous == freshCommit || seed.hasPrefix(previous) || probeEdit
                 || (previous.hasPrefix(seed) && previous.allSatisfy(permitted.contains)) else {
             throw GhostE2EError.setup("Cleanup left unexpected text in the scratch intact.")
         }
+        var restoreError: Error?
         while !previous.isEmpty {
+            // At the original seed the composition is gone and the punctuation A/B has
+            // exactly the same context. Put the IME back before deleting the seed.
+            if previous == seed, languageShiftOutstanding {
+                do { try await restoreLanguage(after: seed) } catch {
+                    // A failed mode confirmation does not make the verified seed somebody else's draft.
+                    guard try value() == seed else { throw error }
+                    restoreError = error
+                }
+            }
             guard let range = selection(), range.length == 0,
                   range.location == previous.utf16.count else {
                 throw GhostE2EError.setup("Cleanup stopped because the caret moved away from the test suffix.")
@@ -260,6 +388,18 @@ final class PinyinEditorKeys {
                 throw GhostE2EError.setup("Cleanup stopped because Backspace did not shorten the test text.")
             }
             previous = current
+        }
+        if let restoreError { throw restoreError }
+        if languageShiftOutstanding { try await restoreLanguage(after: "") }
+    }
+
+    private func restoreLanguage(after seed: String) async throws {
+        languageShiftRestored = false
+        try await tapLanguageShift()
+        languageShiftRestored = false
+        languageShiftRestored = try await comma(after: seed, observe: { _ in }) == ","
+        guard languageShiftRestored == true else {
+            throw GhostE2EError.setup("Could not confirm the original punctuation mode during cleanup.")
         }
     }
 
@@ -290,22 +430,31 @@ final class PinyinEditorKeys {
         }
     }
 
-    private func key(_ code: CGKeyCode, text: String = "", flags: CGEventFlags = []) async throws {
+    private func verifyKeyTarget() throws {
         try Self.requireUnlockedDesktop()
         _ = try value()
         guard selectedSourceID == nil || selectedSourceID == Self.currentSourceID() else {
             throw GhostE2EError.setup("The input source changed during the keyboard run.")
         }
+    }
+
+    private func key(_ code: CGKeyCode, text: String = "", flags: CGEventFlags = []) async throws {
+        try verifyKeyTarget()
         try await GhostSnapshotDriver.postKey(keyCode: code, text: text, flags: flags)
+    }
+
+    private func caretAtEnd(of text: String) -> Bool {
+        guard let range = selection() else { return false }
+        return range.length == 0 && range.location == text.utf16.count
     }
 
     private func waitForValue(_ text: String) async throws {
         let deadline = Date().addingTimeInterval(1)
         while Date() < deadline {
-            if try value() == text { return }
+            if try value() == text, caretAtEnd(of: text) { return }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        throw GhostE2EError.setup("The editor did not publish the expected seed text.")
+        throw GhostE2EError.setup("The scratch editor did not publish the expected text and end caret.")
     }
 
     private func select(_ source: TISInputSource) async throws {
@@ -326,8 +475,7 @@ final class PinyinEditorKeys {
     }
 
     private func restoreSourceIfOwned() {
-        guard let selectedSourceID, selectedSourceID == Self.currentSourceID(),
-              NSWorkspace.shared.frontmostApplication == app else { return }
+        guard let selectedSourceID, selectedSourceID == Self.currentSourceID(), (try? value()) != nil else { return }
         _ = TISSelectInputSource(originalSource)
     }
 

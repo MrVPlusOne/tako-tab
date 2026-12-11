@@ -76,7 +76,11 @@ jobs:
       - name: Compile the native keyboard check and editor observer
         env:
           COTABBY_SIGNING_IDENTITY: "-"
-        run: scripts/e2e/build_e2e_app.sh
+        run: |
+          scripts/e2e/build_e2e_app.sh
+          swiftc -parse-as-library scripts/e2e/PinyinKeyboardPreflight.swift scripts/e2e/tests/PinyinKeyboardPreflightTests.swift \
+            -o "$RUNNER_TEMP/pinyin-keyboard-preflight-tests"
+          "$RUNNER_TEMP/pinyin-keyboard-preflight-tests"
 
       - name: Run tests
         # Parallel testing runs test classes in several test-host clones, which halves the test

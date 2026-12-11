@@ -32,6 +32,8 @@ enum PinyinEditorObservation {
         var frontmostAtExit: String?
         var inputSourceAtExit: String?
         var inputModeAtExit: String?
+        var languageSetup: String?
+        var languageShiftRestored: Bool?
         var passed = false
         var before: String?
         var card: String?
@@ -55,8 +57,8 @@ enum PinyinEditorObservation {
         do {
             let env = ProcessInfo.processInfo.environment
             guard !samplePrefix.isEmpty, samplePrefix.rangeOfCharacter(from: .controlCharacters) == nil,
-                  !sampleKeys.isEmpty, sampleKeys.allSatisfy({ $0.isASCII && $0.isLowercase || $0 == ";" }) else {
-                throw GhostE2EError.setup("The fixture needs single-line seed text and physical Shuangpin keys.")
+                  sampleKeys.count >= 2, sampleKeys.allSatisfy({ $0.isASCII && $0.isLowercase || $0 == ";" }) else {
+                throw GhostE2EError.setup("The fixture needs single-line seed text and at least two physical Shuangpin keys.")
             }
             if env["PINYIN_DRIVE_EMPTY_FIELD"] == "1" {
                 guard let address = env["PINYIN_SCRATCH_URL"], let url = URL(string: address),
@@ -90,9 +92,11 @@ enum PinyinEditorObservation {
                 result.scratchCleared = true
             } catch {
                 result.passed = false
-                result.scratchCleared = false
+                result.scratchCleared = (try? keys.value()) == ""
                 result.detail += " Cleanup: " + String(describing: error)
             }
+            result.languageSetup = keys.languageSetup
+            result.languageShiftRestored = keys.languageShiftRestored
         }
         do {
             let encoder = JSONEncoder()
@@ -345,14 +349,16 @@ enum PinyinEditorObservation {
         return "unreported"
     }
 
-    private static func candidateDialog() -> Bool? {
-        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-              let prop = TISGetInputSourceProperty(source, kTISPropertyBundleID) else { return nil }
-        let bundle = Unmanaged<CFString>.fromOpaque(prop).takeUnretainedValue() as String
-        guard let ime = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first,
-              let windows = attribute(kAXWindowsAttribute, AXUIElementCreateApplication(ime.processIdentifier)) as? [AXUIElement] else { return nil }
-        let roles = windows.map { attribute(kAXSubroleAttribute, $0) as? String }
-        return roles.contains(kAXSystemDialogSubrole as String) ? true : (roles.contains(nil) ? nil : false)
+    static func candidateDialog() -> Bool? {
+        guard let bundle = sourceProperty(kTISPropertyBundleID) else { return nil }
+        let processes = NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
+        guard !processes.isEmpty else { return nil }
+        let states = processes.map { ime -> Bool? in
+            guard let windows = attribute(kAXWindowsAttribute, AXUIElementCreateApplication(ime.processIdentifier)) as? [AXUIElement] else { return nil }
+            let roles = windows.map { attribute(kAXSubroleAttribute, $0) as? String }
+            return roles.contains(kAXSystemDialogSubrole as String) ? true : (roles.contains(nil) ? nil : false)
+        }
+        return states.contains(true) ? true : (states.contains(nil) ? nil : false)
     }
 
     private static func underlined(_ unit: String, after prefix: String, in field: AXUIElement) -> Bool? {

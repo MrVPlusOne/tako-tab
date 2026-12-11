@@ -225,7 +225,12 @@ the helper in the background with `PINYIN_DRIVE_EMPTY_FIELD=1`, its `PINYIN_SCRA
 `PINYIN_OBSERVATION_WINDOW`, the autocomplete bundle ID in `GHOST_E2E_TARGET_ID` and an absolute
 `PINYIN_OBSERVATION_REPORT` path. The report records whether the field matched the underlined
 unit, the IME dialog closed, a fresh composition committed with Space, and the scratch was
-cleared. Run `python3 scripts/e2e/require_unlocked_console.py` before opening the tab. A locked
+cleared. WeChat can keep its pinyin input-source ID in English mode. The driver probes a
+physical comma in the scratch field, erases it, and compares its translation across a standalone
+Shift switch if needed. If that is inconclusive, the configured system Control-Space shortcut
+can reselect the input source from the editor. The first two spelling keys must produce a
+visible native candidate window before the rest of the keys are posted. The report includes the
+probe results and any language-switch restoration. Run `python3 scripts/e2e/require_unlocked_console.py` before opening the tab. A locked
 Mac can have a large idle count while the login screen owns the keyboard.
 
 For the reported latency of each pinyin keystroke, the opt-in

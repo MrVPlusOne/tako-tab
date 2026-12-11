@@ -346,15 +346,19 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
     static func postKey(keyCode: CGKeyCode, text: String = "", flags: CGEventFlags = []) async throws {
         let source = CGEventSource(stateID: .hidSystemState)
         let units = Array(text.utf16)
-        for isDown in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown) else { continue }
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else {
+            throw GhostE2EError.setup("Could not create the HID key press and release.")
+        }
+        for event in [down, up] {
             event.flags = flags
             if !units.isEmpty, flags.isEmpty || flags == .maskShift {
                 event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
             }
-            event.post(tap: .cghidEventTap)
-            if isDown { try? await Task.sleep(nanoseconds: 12_000_000) }
         }
+        down.post(tap: .cghidEventTap)
+        try? await Task.sleep(nanoseconds: 12_000_000)
+        up.post(tap: .cghidEventTap)
     }
 
     private func finish(_ error: String?) {
