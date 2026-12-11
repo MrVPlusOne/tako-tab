@@ -137,18 +137,21 @@ extension SuggestionCoordinator {
                 self.withdrawPinyinOffer()
                 return
             }
-            let evidence = self.pinyinCompositionEvidence(frozen: frozen, in: self.focusModel.snapshot)
-            CotabbyLogger.suggestion.info(
-                // swiftlint:disable:next line_length
-                "Pinyin suggestion: key_count=\(keys.count) reading=\(output.reading.rawValue) latency_ms=\(latencyMs) decoded_tokens=\(output.decodedTokens) evidence=\(evidence.rawValue)"
-            )
-            guard self.pinyinTarget(frozen: frozen, evidence: evidence) != nil,
-                  let presenter = self.pinyinOfferPresenter else {
-                self.withdrawPinyinOffer()
-                return
-            }
+            let snapshot = self.focusModel.snapshot
+            let evidence = self.pinyinCompositionEvidence(frozen: frozen, in: snapshot)
             let offer = PinyinOffer(keys: keys, output: output, caretRect: frozen.caretRect)
-            guard let chunk = Self.pinyinAcceptancePrefix(offer, keys: keys, scheme: scheme) else {
+            let target = self.pinyinTarget(frozen: frozen, evidence: evidence, raw: snapshot.context)
+            let chunk = Self.pinyinAcceptancePrefix(offer, keys: keys, scheme: scheme)
+            // Identify which boundary declined a real model result without recording what the writer typed.
+            let surface = frozen.isWebContentField || snapshot.context?.isWebContentField == true ? "web" : "native"
+            CotabbyLogger.suggestion.info(
+                """
+                Pinyin suggestion: key_count=\(keys.count) reading=\(output.reading.rawValue) latency_ms=\(latencyMs) \
+                decoded_tokens=\(output.decodedTokens) evidence=\(evidence.rawValue) surface=\(surface) \
+                target=\(target != nil) unit_chars=\(chunk?.count ?? 0)
+                """
+            )
+            guard target != nil, let chunk, let presenter = self.pinyinOfferPresenter else {
                 self.withdrawPinyinOffer()
                 return
             }
@@ -215,14 +218,23 @@ extension SuggestionCoordinator {
         let selection: PinyinPreeditSelection?
     }
 
-    private func pinyinTarget(frozen: FocusedInputContext, evidence: PinyinCompositionEvidence) -> PinyinTarget? {
-        guard evidence != .unrelated, let raw = focusModel.snapshot.context else { return nil }
+    private func pinyinTarget(
+        frozen: FocusedInputContext, evidence: PinyinCompositionEvidence, raw: FocusedInputSnapshot?
+    ) -> PinyinTarget? {
+        guard evidence != .unrelated, let raw else { return nil }
         guard raw.isWebContentField || frozen.isWebContentField else {
             return PinyinTarget(evidence: evidence, selection: nil)
         }
         guard let spelling = pinyinState.composition.visibleSpelling(
             in: raw.precedingText, after: frozen.precedingText, candidateVisible: evidence == .marked || evidence == .echoedPreedit
-        ), let selection = suggestionInserter.preparePreeditSelection(spelling, in: raw) else { return nil }
+        ) else {
+            CotabbyLogger.suggestion.info("Pinyin web offer: the reported spelling does not match the original caret")
+            return nil
+        }
+        guard let selection = suggestionInserter.preparePreeditSelection(spelling, in: raw) else {
+            CotabbyLogger.suggestion.info("Pinyin web offer: the focused editor cannot select the verified spelling")
+            return nil
+        }
         return PinyinTarget(evidence: evidence, selection: selection)
     }
 
@@ -251,8 +263,9 @@ extension SuggestionCoordinator {
         guard let frozen = pinyinState.frozenContext else { return false }
         // A click, focus switch or IME commit may have happened while the search was finishing.
         focusModel.refreshNow()
-        let before = pinyinCompositionEvidence(frozen: frozen, in: focusModel.snapshot)
-        guard pinyinState.offer == offer, let target = pinyinTarget(frozen: frozen, evidence: before),
+        let snapshot = focusModel.snapshot
+        let before = pinyinCompositionEvidence(frozen: frozen, in: snapshot)
+        guard pinyinState.offer == offer, let target = pinyinTarget(frozen: frozen, evidence: before, raw: snapshot.context),
               suggestionInserter.supportsCompositionPaste(in: frozen.processIdentifier) else {
             endPinyinComposition(reason: "offer no longer applies")
             return false

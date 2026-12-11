@@ -11,7 +11,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-project, workspace = map(Path, sys.argv[1:])
+project, workspace = (Path(arg).resolve() for arg in sys.argv[1:])
 root = ET.Element("Workspace", version="1.0")
 ET.SubElement(root, "FileRef", location="group:" + os.path.relpath(project, workspace.parent))
 ET.ElementTree(root).write(workspace / "contents.xcworkspacedata", encoding="UTF-8", xml_declaration=True)

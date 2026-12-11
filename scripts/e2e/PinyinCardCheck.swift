@@ -99,6 +99,13 @@ enum PinyinCardCheck {
             }
             try await Task.sleep(nanoseconds: 60_000_000)
         }
+        let frames = overlayFrames(pid: app.processIdentifier)
+        let windows = attribute(kAXWindowsAttribute, on: appElement) as? [AXUIElement] ?? []
+        let visible = windows.filter { window in
+            GhostSnapshotDriver.frame(of: window).map { frames.contains($0.integral) } == true
+        }
+        let cardLabels = visible.flatMap { staticLabels(in: $0) }.filter { $0.id == "PinyinCompletion" }
+        report.controls?.append("On-screen overlays=\(frames.count), matching AX windows=\(visible.count), completion labels=\(cardLabels.count).")
         report.failures.append("No visible, readable pinyin card for the real composition. Field: \(field.string.debugDescription).")
         return report
     }
@@ -208,9 +215,9 @@ enum PinyinCardCheck {
         let frames = overlayFrames(pid: pid)
         guard !frames.isEmpty else { return nil }
         for window in attribute(kAXWindowsAttribute, on: app) as? [AXUIElement] ?? [] {
-            guard let frameValue = attribute("AXFrame", on: window), CFGetTypeID(frameValue) == AXValueGetTypeID() else { continue }
-            var frame = CGRect.zero
-            guard AXValueGetValue(frameValue as! AXValue, .cgRect, &frame), frames.contains(frame.integral) else { continue }
+            // Position and size are the supported AX window attributes. Some AppKit windows
+            // expose no compound AXFrame even though WindowServer shows their panel.
+            guard let frame = GhostSnapshotDriver.frame(of: window), frames.contains(frame.integral) else { continue }
             let labels = staticLabels(in: window)
             guard let label = labels.first(where: { $0.id == "PinyinCompletion" }),
                   let help = labels.first(where: { $0.value == "Tab" })?.help, help.hasPrefix("Accept ") else { continue }

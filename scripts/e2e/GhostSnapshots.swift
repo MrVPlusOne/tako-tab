@@ -197,7 +197,7 @@ final class GhostSnapshotDriver: NSObject, NSApplicationDelegate {
     }
 
     /// An element's frame in global top-left screen coordinates, as Accessibility and CGEvents use.
-    private static func frame(of element: AXUIElement) -> CGRect? {
+    static func frame(of element: AXUIElement) -> CGRect? {
         var position = CGPoint.zero, size = CGSize.zero
         guard let positionValue: AXValue = attribute(element, kAXPositionAttribute),
               let sizeValue: AXValue = attribute(element, kAXSizeAttribute),
