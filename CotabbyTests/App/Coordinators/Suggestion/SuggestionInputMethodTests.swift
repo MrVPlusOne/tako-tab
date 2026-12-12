@@ -429,6 +429,64 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         XCTAssertFalse(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
     }
 
+    func testJoiningAnOpenWebCompositionCannotClaimItsLastThreeKeys() async {
+        let (rig, panel) = makePinyinRig(web: true)
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请p", isWebContentField: true))
+        rig.engine.pinyinOutput = .init(reading: .chinese, matched: "颞叶", text: "颞叶", logprob: -1, decodedTokens: 2)
+        rig.inserter.pinyinTextSelection = .init(spelling: "n'xx", select: { false }, isSelected: { false })
+        for letter in "nxx" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(letter)))
+        }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请pn'xx", isWebContentField: true))
+        await rig.coordinator.pinyinState.search?.value
+        XCTAssertNil(rig.coordinator.pinyinState.request)
+        XCTAssertNil(panel.text)
+        XCTAssertFalse(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
+    }
+
+    func testLateWebSeparatorRetractsACardThatMatchedOnlyAnUnformattedSuffix() async {
+        let (rig, panel) = makePinyinRig(web: true)
+        var dialog = false
+        rig.coordinator.pinyinCandidateWindowVisible = { dialog }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请p", isWebContentField: true))
+        rig.engine.pinyinOutput = .init(reading: .chinese, matched: "颞叶", text: "颞叶", logprob: -1, decodedTokens: 2)
+        rig.inserter.pinyinTextSelection = .init(spelling: "nxx", select: { false }, isSelected: { false })
+        for letter in "nxx" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(letter)))
+        }
+        dialog = true
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请pnxx", isWebContentField: true))
+        await waitUntil { panel.text == "颞叶" }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请pn'xx", isWebContentField: true))
+        XCTAssertNil(panel.text)
+        XCTAssertFalse(rig.inputMonitor.shouldConsumeAcceptKeyProvider())
+    }
+
+    func testEditingTheRemainingPreeditAfterCaptureUsesTheOriginalPromptAndAllKeys() async {
+        let (rig, panel) = screenshotWebRig()
+        rig.engine.pinyinOutput = .init(reading: .chinese, matched: "拼音", text: "拼音", logprob: -1, decodedTokens: 2)
+        rig.inserter.pinyinTextSelection = .init(spelling: "pn'yn", select: { false }, isSelected: { false })
+        for letter in "pnyn" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(letter)))
+        }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请pn'yn", isWebContentField: true))
+        await waitUntil { panel.text == "拼音" }
+        interruptWithScreenshot(rig)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请p", isWebContentField: true, focusChangeSequence: 7))
+        XCTAssertEqual(rig.coordinator.pinyinState.composition.keys, "p")
+        XCTAssertNil(panel.text)
+        rig.engine.pinyinOutput = .init(reading: .chinese, matched: "拼写", text: "拼写", logprob: -1, decodedTokens: 2)
+        rig.inserter.pinyinTextSelection = .init(spelling: "pn'xx", select: { false }, isSelected: { false })
+        for letter in "nxx" {
+            _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: String(letter)))
+        }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请pn'xx", isWebContentField: true, focusChangeSequence: 7))
+        await waitUntil { panel.text == "拼写" }
+        XCTAssertEqual(rig.coordinator.pinyinState.request?.context.precedingText, "请")
+        XCTAssertEqual(rig.coordinator.pinyinState.offer?.keys, "pnxx")
+    }
+
     private func showWebOffer(_ rig: CoordinatorRig, _ panel: RecordingPinyinPanel) async {
         rig.inserter.onCancelComposition = { XCTFail("Escape would reach the page"); return false }
         for key in "haha" {

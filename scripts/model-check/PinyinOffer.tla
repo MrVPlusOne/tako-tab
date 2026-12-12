@@ -10,7 +10,7 @@ Owns(p, g) == p = "offer" \/ g
 Evidence == (field \in {"marked", "segmented"} \/ (field = "literal" /\ dialog = "open") \/ (~web /\ field = "base"))
             /\ (~web \/ dialog = "open")
 Publish == /\ phase # "done"
-           /\ field' \in ({"base", "marked", "segmented", "literal", "committed", "hostPrediction", "unselectable"}
+           /\ field' \in ({"base", "marked", "segmented", "literal", "committed", "hostPrediction", "unselectable", "partialSpelling"}
                          \cup (IF phase = "selecting" THEN {"selectedCandidate", "otherSelection"} ELSE {})
                          \cup (IF phase \in {"committing", "pasting"} THEN {"acceptedUnit"} ELSE {}))
            /\ dialog' \in {"open", "closed", "unavailable"}
@@ -63,15 +63,22 @@ CaptureFocus == /\ phase = "offer" /\ focus \in {"editor", "returned"}
 ReturnToOriginal == /\ focus = "capture" /\ focus' = "returned"
                     /\ field' \in {"base","marked","segmented","literal"} /\ dialog' \in {"open","closed","unavailable"}
                     /\ UNCHANGED <<phase, ghost, tap, pastedOver, tailWitness, menu, web, pointer, shortcut>>
+\* A known original editor can publish the IME's edited preedit after capture.
+\* The previous offer loses Tab before the search for that spelling may present one.
+ReturnWithEditedSpelling == /\ focus = "capture" /\ web /\ focus' = "returned"
+                           /\ field' = "segmented" /\ dialog' = "open" /\ phase' = "search" /\ tap' = ghost
+                           /\ UNCHANGED <<ghost, pastedOver, tailWitness, menu, web, pointer, shortcut>>
 ReturnElsewhere == /\ focus = "capture" /\ focus' = "elsewhere" /\ phase' = "done" /\ tap' = ghost
                    /\ UNCHANGED <<field, dialog, ghost, pastedOver, tailWitness, menu, web, pointer, shortcut>>
 PasteAtRestoredCaret == /\ phase = "offer" /\ tap /\ focus = "returned" /\ field = "base" /\ dialog = "closed" /\ menu
                         /\ phase' = "pasting" /\ pastedOver' = "restoredBase" /\ tap' = ghost
                         /\ UNCHANGED <<field, dialog, ghost, tailWitness, menu, web, pointer, shortcut, focus>>
-Next == CaptureFocus \/ ReturnToOriginal \/ ReturnElsewhere \/ PasteAtRestoredCaret \/ PointerDown \/ MenuChanges \/ SystemShortcut \/ Publish \/ SearchLands \/ LateEvidence \/ OrdinaryOverlayChanges \/ Accept \/ NewKeyOrFocus \/ SelectCandidate \/ ConfirmTarget \/ ConfirmInsert
+Next == CaptureFocus \/ ReturnWithEditedSpelling \/ ReturnToOriginal \/ ReturnElsewhere \/ PasteAtRestoredCaret \/ PointerDown \/ MenuChanges \/ SystemShortcut \/ Publish \/ SearchLands \/ LateEvidence \/ OrdinaryOverlayChanges \/ Accept \/ NewKeyOrFocus \/ SelectCandidate \/ ConfirmTarget \/ ConfirmInsert
 MenuForOfferAndAccept == [][((phase \in {"search", "awaitingHost"} /\ phase' = "offer") \/ (phase = "offer" /\ phase' \in {"waiting", "committing"})) => menu]_vars
 LateOfferRequiresEvidence == [][(phase = "awaitingHost" /\ phase' = "offer") => Evidence]_vars
 NoAcceptForHostPrediction == [][(phase = "offer" /\ phase' \in {"waiting", "committing"}) => field # "hostPrediction"]_vars
+PartialSpellingCannotOffer == [][(field = "partialSpelling" /\ phase \in {"search","awaitingHost","offer"})
+                              => ~(phase' \in {"committing","waiting"} \/ (phase # "offer" /\ phase' = "offer"))]_vars
 ScreenshotKeepsCard == [][(shortcut' # shortcut \/ (pointer' # pointer /\ phase = "offer")) => (phase' = phase /\ tap' = tap)]_vars
 WebEditsOnlyAfterIMEClosed == [][(web /\ (pastedOver' # pastedOver \/ tailWitness' # tailWitness \/ (phase' = "selecting" /\ phase # "selecting"))) => dialog = "closed"]_vars
 CaptureFocusRetainsOffer == [][(phase = "offer" /\ focus' = "capture") => phase' = "offer"]_vars

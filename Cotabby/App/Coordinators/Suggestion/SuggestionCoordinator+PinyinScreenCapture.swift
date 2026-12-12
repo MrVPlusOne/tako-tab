@@ -76,8 +76,7 @@ extension SuggestionCoordinator {
         let bare = raw.precedingText == frozen.precedingText && raw.selection == frozen.selection && !raw.hasHostMarkedText
         let echo = pinyinState.composition.visibleSpelling(in: raw.precedingText, after: frozen.precedingText, candidateVisible: true)
         guard bare || echo != nil else {
-            endPinyinComposition(reason: "Field changed during screenshot")
-            return false
+            return resumeEditedPinyin(in: raw, frozen: frozen)
         }
         pinyinState.waitForEditor?.cancel()
         pinyinState.waitForEditor = nil
@@ -93,6 +92,28 @@ extension SuggestionCoordinator {
         if windows.visible.isEmpty && (pinyinState.restoredBareCaret || dialog == true) {
             pinyinState.sawScreenCapture = false
         }
+        return true
+    }
+
+    /// The IME can keep a shortened spelling across the handoff. Reuse the known
+    /// insertion point and prompt; freezing a fresh prompt here could absorb its first key.
+    private func resumeEditedPinyin(in raw: FocusedInputSnapshot, frozen: FocusedInputContext) -> Bool {
+        guard raw.isWebContentField, let scheme = settingsSnapshot.pinyinSuggestions.scheme, pinyinInputSourceProvider(),
+              pinyinCandidateWindowVisible() == true,
+              raw.selection.location - frozen.selection.location == raw.precedingText.utf16.count - frozen.precedingText.utf16.count,
+              let edited = pinyinState.composition.editedPreedit(in: raw.precedingText, after: frozen.precedingText) else {
+            endPinyinComposition(reason: "Field changed during screenshot")
+            return false
+        }
+        withdrawPinyinOffer(reason: "Spelling changed during screenshot")
+        pinyinState.waitForEditor?.cancel()
+        pinyinState.waitForEditor = nil
+        pinyinState.composition = edited
+        pinyinState.returnedEditor = raw
+        pinyinState.restoredBareCaret = false
+        pinyinState.sawScreenCapture = false
+        pinyinState.verifyPointerLocation = false
+        refreshPinyinOffer(scheme: scheme)
         return true
     }
 

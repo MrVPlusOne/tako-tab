@@ -76,6 +76,17 @@ final class PinyinSuggestionTests: XCTestCase {
         XCTAssertFalse(PinyinInputSources.isPinyin(sourceID: "com.apple.inputmethod.SCIM", inputModeID: "com.apple.inputmethod.SCIM.WBX"))
     }
 
+    func testShuangpinEchoRequiresSeparatorsAtWholeSyllables() {
+        var composition = PinyinComposition()
+        for letter in "nxx" { _ = apply(&composition, String(letter)) }
+        XCTAssertNil(composition.visibleSpelling(in: "请pn'xx", after: "请p", candidateVisible: true))
+        XCTAssertNil(composition.visibleSpelling(in: "请pn’xx", after: "请p", candidateVisible: true))
+        XCTAssertEqual(composition.visibleSpelling(in: "nx’x", after: "", candidateVisible: false), "nx’x")
+        let matcher = PinyinKeyMatcher(keys: "pnxx", scheme: .sogouShuangpin)
+        XCTAssertEqual(matcher.explainedPrefixLength(of: "拼写"), 2)
+        XCTAssertNil(matcher.explainedPrefixLength(of: "颞叶"))
+    }
+
     func testCompositionFollowsTheKeys() {
         var composition = PinyinComposition()
         XCTAssertEqual(apply(&composition, ";"), .none, "a semicolon does not start a composition")
@@ -184,9 +195,28 @@ final class PinyinSuggestionTests: XCTestCase {
             for piece in pieces { packed += piece; ends.append(Int32(packed.count)) }
             return .init(ids: Array(0..<Int32(pieces.count)), ends: ends, bytes: packed)
         }
-        XCTAssertEqual(mask.tokenIDs, [0, 2, 3])
-        XCTAssertEqual(mask.ends, [1, 2, 3])
-        XCTAssertEqual(masks.mask(for: state) { _ in XCTFail("mask must be reused"); return .init(ids: [], ends: [], bytes: []) }.ends, mask.ends)
+        XCTAssertEqual(mask, [0, 2, 3])
+        XCTAssertEqual(masks.mask(for: state) { _ in XCTFail("mask must be reused"); return .init(ids: [], ends: [], bytes: []) }, mask)
+    }
+
+    func testLikeliestWordCanStartWithTheSixthLegalByteFragment() throws {
+        typealias Token = PinyinReadingSearch.ScoredToken
+        let decoys = [[0xe6], [0xe5, 0x93], [0xe7], [0xe5], [0xe7, 0xa9]]
+        let split = Array("拼".utf8)
+        let root = decoys.enumerated().map { index, bytes in
+            Token(token: Int32(index), bytes: bytes.map(UInt8.init), logprob: -1.0 - Float(index) * 0.2)
+        } + [Token(token: 5, bytes: Array(split.prefix(2)), logprob: -2.5),
+             Token(token: 6, bytes: Array("品".utf8), logprob: -4)]
+        let result = try XCTUnwrap(PinyinReadingSearch.best(keys: "pnyn", scheme: .sogouShuangpin, literal: []) { path, _ in
+            switch path {
+            case []: root
+            case [5]: [Token(token: 7, bytes: Array(split.suffix(1)), logprob: -1)]
+            case [5, 7]: [Token(token: 8, bytes: Array("音".utf8), logprob: -1)]
+            case [6]: [Token(token: 9, bytes: Array("引".utf8), logprob: -3)]
+            default: []
+            }
+        })
+        XCTAssertEqual(result.matched, "拼音")
     }
 
     func testSplitHanCharacterMustClearTheJointProbabilityFloor() {

@@ -353,16 +353,14 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                                                      limits: limits) { path, constraint in
                 try Task.checkCancellation()
                 let mask = masks.mask(for: constraint, lookup: self.pinyinVocabularyMatches)
-                guard !mask.tokenIDs.isEmpty else { return [] }
+                guard !mask.isEmpty else { return [] }
                 try selectPath(path)
-                return mask.tokenIDs.withUnsafeBufferPointer { ids in
-                    mask.ends.withUnsafeBufferPointer { groups in
-                        let scores = self.engine.scoreTokenGroups(sequenceID, ids.baseAddress, Int32(ids.count), groups.baseAddress,
-                                                                  Int32(groups.count), Int32(limits.beamWidth),
-                                                                  limits.floor(for: constraint.reading))
-                        return scores.map { candidate in
-                            .init(token: candidate.token, bytes: Array(self.engine.tokenPiece(candidate.token)), logprob: candidate.logprob)
-                        }
+                return mask.withUnsafeBufferPointer { ids in
+                    var end = Int32(ids.count)
+                    let scores = self.engine.scoreTokenGroups(sequenceID, ids.baseAddress, end, &end, 1, Int32(ids.count),
+                                                              limits.floor(for: constraint.reading))
+                    return scores.map { candidate in
+                        .init(token: candidate.token, bytes: Array(self.engine.tokenPiece(candidate.token)), logprob: candidate.logprob)
                     }
                 }
             }

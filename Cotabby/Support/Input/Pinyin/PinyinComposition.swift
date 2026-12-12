@@ -39,6 +39,7 @@ nonisolated struct PinyinComposition: Equatable, Sendable {
     }
 
     private(set) var keys = ""
+    private var scheme: PinyinScheme = .fullPinyin
 
     var isComposing: Bool { !keys.isEmpty }
 
@@ -48,6 +49,7 @@ nonisolated struct PinyinComposition: Equatable, Sendable {
     ) -> Change {
         if kind == .textMutation, characters.count == 1, let key = characters.first,
            scheme.composes(key), isComposing || key.isLetter {
+            self.scheme = scheme
             keys.append(key)
             return .keys
         }
@@ -81,30 +83,70 @@ nonisolated struct PinyinComposition: Equatable, Sendable {
         visibleSpelling(in: live, after: original, candidateVisible: candidateVisible()) != nil
     }
 
+    enum Echo: Equatable {
+        case spelling(String)
+        case misaligned
+        case absent
+    }
+
     /// The exact characters a range replacement may remove, including the IME's own separators.
     func visibleSpelling(in live: String, after original: String, candidateVisible: @autoclosure () -> Bool) -> String? {
-        guard !keys.isEmpty else { return nil }
+        guard case let .spelling(text) = echo(in: live, after: original, candidateVisible: candidateVisible()) else { return nil }
+        return text
+    }
+
+    /// An exact suffix with a separator inside a Shuangpin pair disproves the frozen
+    /// insertion point. An absent spelling can simply be an older AX publication.
+    func echo(in live: String, after original: String, candidateVisible: @autoclosure () -> Bool) -> Echo {
+        guard !keys.isEmpty else { return .absent }
+        let keyCount = keys.count
         var rest = live[...]
         var addedSeparators = 0
+        var aligned = true
         for (index, key) in keys.reversed().enumerated() {
             if key == "'" {
                 // A boundary the writer typed is part of the spelling, not evidence supplied
                 // by the IME. It may be displayed as a typographic apostrophe.
-                guard rest.last == "'" || rest.last == "’" else { return nil }
+                guard rest.last == "'" || rest.last == "’" else { return .absent }
                 rest.removeLast()
                 continue
             }
             if index > 0, rest.last == "'" || rest.last == "’" {
+                // A fixed two-key syllable cannot end after its first key. If tracking
+                // started halfway through the preedit, its suffix can otherwise look exact.
+                if scheme == .sogouShuangpin, !(keyCount - index).isMultiple(of: 2) { aligned = false }
                 rest.removeLast()
                 addedSeparators += 1
             }
-            guard rest.popLast() == key else { return nil }
+            guard rest.popLast() == key else { return .absent }
         }
         // A newly inserted spelling can push the start of a long document out of the AX window.
         let sameAnchor = rest == original || (live.utf16.count == FocusedInputSnapshot.textWindowUTF16
             && original.hasSuffix(rest))
-        guard sameAnchor, addedSeparators > 0 || candidateVisible() else { return nil }
-        return String(live.suffix(keys.count + addedSeparators))
+        guard sameAnchor, addedSeparators > 0 || candidateVisible() else { return .absent }
+        return aligned ? .spelling(String(live.suffix(keyCount + addedSeparators))) : .misaligned
+    }
+
+    /// Reconcile edits the IME received while Screenshot owned the key tap. Only an
+    /// unchanged prefix of our previous spelling can be recovered without a delimiter.
+    /// A differently spelled Shuangpin edit needs the IME's own two-key segmentation.
+    /// The caller independently verifies the original field, caret and candidate window.
+    func editedPreedit(in live: String, after original: String) -> Self? {
+        guard live.hasPrefix(original) else { return nil }
+        let spelling = live.dropFirst(original.count)
+        guard !spelling.isEmpty else { return nil }
+        let candidate: String
+        if scheme == .sogouShuangpin {
+            candidate = String(spelling.filter { $0 != "'" && $0 != "’" })
+        } else {
+            candidate = String(spelling).replacingOccurrences(of: "’", with: "'")
+        }
+        guard candidate.first?.isLetter == true, candidate.allSatisfy(scheme.composes),
+              keys.hasPrefix(candidate) || (scheme == .sogouShuangpin && spelling.count > candidate.count) else { return nil }
+        var result = self
+        result.keys = candidate
+        guard result.visibleSpelling(in: live, after: original, candidateVisible: true) != nil else { return nil }
+        return result
     }
 
     /// Forgets the keys (focus moved, the input source changed, an accept cleared the composition).

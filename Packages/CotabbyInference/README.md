@@ -54,10 +54,10 @@ under the included MIT license.
 
 The pinyin search calls `vocabularyMatches` on the per-model decoded-byte index to find tokens
 that cover or begin any allowed next character. After checking each complete piece, the app
-passes groups of legal token IDs to `scoreTokenGroups`. That operator scores them against the
-original full-vocabulary distribution and applies the probability floor before retaining the
-strongest members of each group. `decodePath` evaluates branches without replacing the saved
-prompt checkpoint. Only the free continuation asks `topCandidates` for the unconstrained winner.
+scores the legal IDs with `scoreTokenGroups` against the original full-vocabulary distribution.
+All legal pieces above the probability floor go into the search. Different unfinished byte
+prefixes have separate beam positions until the model can score the character they form.
+`decodePath` evaluates branches without replacing the saved prompt checkpoint. Only the free continuation asks `topCandidates` for the unconstrained winner.
 
 ## Basic Usage
 

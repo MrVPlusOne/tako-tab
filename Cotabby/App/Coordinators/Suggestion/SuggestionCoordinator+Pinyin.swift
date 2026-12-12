@@ -103,7 +103,7 @@ extension SuggestionCoordinator {
             return nil
         case .keys:
             guard !pinyinState.isNavigatingCandidates else { return nil }
-            if !wasComposing { beginPinyinComposition() }
+            if !wasComposing { beginPinyinComposition(scheme: scheme) }
             refreshPinyinOffer(scheme: scheme)
         case .ended(let ending):
             endPinyinComposition(reason: "composition ended: \(ending)")
@@ -112,8 +112,14 @@ extension SuggestionCoordinator {
     }
 
     /// Freezes the field and its request for the composition that this key starts.
-    private func beginPinyinComposition() {
+    private func beginPinyinComposition(scheme: PinyinScheme) {
         guard let raw = focusModel.snapshot.context else { return }
+        // This is the first key the tap observed, before the IME handles it. An already
+        // open candidate at a spelling-like suffix can belong to a composition in progress.
+        // Without its original anchor, leave that composition to the input method.
+        if raw.compositionEndsAtCaret { return }
+        if let last = raw.precedingText.last, scheme.composes(last) || last == "'" || last == "’",
+           pinyinCandidateWindowVisible() == true { return }
         let context = interactionState.materializeContext(from: raw)
         pinyinState.frozenContext = context
         let request = buildRequest(for: context, visualContextSummary: screenExcerpt(for: context)).request
@@ -123,7 +129,7 @@ extension SuggestionCoordinator {
     }
 
     /// Starts a search for the current keys, keeping an offer that still fits them until it lands.
-    private func refreshPinyinOffer(scheme: PinyinScheme) {
+    func refreshPinyinOffer(scheme: PinyinScheme) {
         pinyinState.generation &+= 1
         let generation = pinyinState.generation
         let keys = pinyinState.composition.keys
@@ -277,6 +283,10 @@ extension SuggestionCoordinator {
         if let frozen = pinyinState.frozenContext, !isPinyinField(snapshot.context, frozen: frozen) {
             endPinyinComposition(reason: "focus changed")
         }
+        if let frozen = pinyinState.frozenContext, let raw = snapshot.context, raw.isWebContentField,
+           pinyinState.composition.echo(in: raw.precedingText, after: frozen.precedingText, candidateVisible: true) == .misaligned {
+            endPinyinComposition(reason: "Tracked keys begin inside the editor's spelling")
+        }
         if pinyinState.verifyPointerLocation, let frozen = pinyinState.frozenContext {
             let evidence = pinyinCompositionEvidence(frozen: frozen, in: snapshot)
             if evidence == .unrelated || (evidence == .heldByInputMethod && pinyinCandidateWindowVisible() != true) {
@@ -308,7 +318,9 @@ extension SuggestionCoordinator {
         guard pinyinInputSourceProvider(), currentDisabledReason(focusSnapshot: snapshot) == nil,
               let raw = snapshot.context, isPinyinField(raw, frozen: frozen),
               raw.trailingText == frozen.trailingText else { return .unrelated }
-        if raw.hasHostMarkedText { return raw.compositionEndsAtCaret ? .marked : .unrelated }
+        if raw.hasHostMarkedText {
+            return raw.compositionEndsAtCaret && raw.hostMarkedTextRange?.location == frozen.selection.location ? .marked : .unrelated
+        }
         if raw.precedingText == frozen.precedingText && raw.selection == frozen.selection { return .heldByInputMethod }
         return pinyinState.composition.matchesEcho(
             in: raw.precedingText, after: frozen.precedingText, candidateVisible: pinyinCandidateWindowVisible() == true
@@ -573,7 +585,7 @@ extension SuggestionCoordinator {
         pinyinState.logRecordID = nil
     }
 
-    private func withdrawPinyinOffer(reason: String = "Composition changed") {
+    func withdrawPinyinOffer(reason: String = "Composition changed") {
         pinyinState.pending = nil
         if !pinyinState.isAccepting { closePinyinRecord(reason: reason) }
         guard pinyinState.offer != nil else { return }
