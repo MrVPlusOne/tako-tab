@@ -513,6 +513,16 @@ final class PinyinEditorKeys {
         // from the other and reject a positively identified competing document.
         let addresses = [page, window].compactMap { $0 }
         guard !addresses.isEmpty, addresses.allSatisfy({ sameLocation($0, target) }) else { return false }
+        let nonce = target.queryItems?.contains {
+            $0.name == "pinyin-check" && $0.value.flatMap(UUID.init(uuidString:)) != nil
+        } == true
+        guard addresses.allSatisfy({ ($0.fragment == nil || $0.fragment == target.fragment)
+                                      && ($0.query == nil || $0.query == target.query) }) else { return false }
+        if nonce {
+            // A web area may omit the SPA fragment. Only this run's unique query or the
+            // exact canonical session route identifies the scratch; an origin alone never does.
+            return addresses.contains { $0.query == target.query || (target.fragment != nil && $0.fragment == target.fragment) }
+        }
         let identified = addresses.filter { $0.fragment != nil || $0.query != nil }
         return !identified.isEmpty && identified.allSatisfy { $0.query == target.query && $0.fragment == target.fragment }
     }

@@ -21,6 +21,14 @@ struct PinyinKeyboardPreflightTests {
             precondition(answers.isEmpty && shiftCount == shifts && detail.contains(reason))
         }
 
+        let browser = "org.example.browser"
+        let webApp = browser + ".app.scratch"
+        func permits(_ front: String?, pinned: Bool = true) -> Bool {
+            PinyinKeyboardPreflight.permitsFrontmost(front, browser: browser, webApp: webApp, hasScratchURL: pinned)
+        }
+        precondition(permits(browser) && permits(webApp))
+        precondition(!permits(webApp, pinned: false) && !permits(browser + ".app.another") && !permits(nil))
+
         var source = PinyinKeyboardPreflight.SourceConfirmation(id: "original")
         precondition(!source.observe("original", at: 0))
         precondition(!source.observe("other", at: 0.2))

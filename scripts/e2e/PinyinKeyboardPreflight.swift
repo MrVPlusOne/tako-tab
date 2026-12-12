@@ -15,6 +15,14 @@ enum PinyinKeyboardPreflight {
         return "Both Shift states produced ASCII punctuation; checking the native candidate window."
     }
 
+    /// macOS gives each installed Chromium web app its own bundle identifier. Observe
+    /// only the explicitly named one, and only with a pinned scratch document.
+    static func permitsFrontmost(_ front: String?, browser: String, webApp: String?, hasScratchURL: Bool) -> Bool {
+        guard let front else { return false }
+        if front == browser { return true }
+        return hasScratchURL && front == webApp && front.hasPrefix(browser + ".app.")
+    }
+
     struct SourceConfirmation {
         let id: String
         private var firstMatch: Double?

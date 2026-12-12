@@ -29,6 +29,16 @@ enum PinyinEditorObservation {
 
     private struct Result: Codable {
         var observations: [Sample] = []
+        mutating func updatePreflight(_ message: String, alongside readyFile: URL?) throws {
+            guard message != preflight else { return }
+            preflight = message
+            if let file = readyFile?.deletingLastPathComponent().appendingPathComponent("preflight-status") {
+                try message.write(to: file, atomically: true, encoding: .utf8)
+            }
+        }
+
+        var verifiedEditorHost: String?
+        var preflight: String?
         var frontmostAtExit: String?
         var originalInputSource: String?
         var inputSourceBeforeCleanup: String?
@@ -145,13 +155,17 @@ enum PinyinEditorObservation {
         let env = ProcessInfo.processInfo.environment
         let passiveURL = env["PINYIN_SCRATCH_URL"].flatMap(URL.init(string:))
         let requiredSource = env["PINYIN_REQUIRED_SOURCE"]
+        let webApp = env["PINYIN_OBSERVATION_WEB_APP"]
+        let readyFile = env["PINYIN_READY_FILE"].map { URL(fileURLWithPath: $0) }
         let checkPhysicalScreenshot = keys == nil && env["PINYIN_CHECK_CAPTURE"] == "1"
         let checkPhysicalClear = keys == nil && env["PINYIN_VERIFY_MANUAL_CLEAR"] == "1"
         var capture = PassiveCapture()
         var sawFreshKeys = false
         var freshRequested = false
         var spacePosted = false
-        let deadline = Date().addingTimeInterval(keys == nil ? 90 : 15)
+        // Give the person time to reach the intended document. Their timed composition
+        // check starts when its focused editor and input source can actually be verified.
+        var deadline = Date().addingTimeInterval(keys == nil ? 300 : 15)
         while Date() < deadline {
             try await Task.sleep(nanoseconds: 50_000_000)
             let field: AXUIElement
@@ -160,6 +174,9 @@ enum PinyinEditorObservation {
                 field = keys.field
                 value = try keys.value()
             } else {
+                let front = NSWorkspace.shared.frontmostApplication
+                let permitted = PinyinKeyboardPreflight.permitsFrontmost(front?.bundleIdentifier, browser: host,
+                                                                         webApp: webApp, hasScratchURL: passiveURL != nil)
                 if checkPhysicalScreenshot, let before = result.before, let card = result.card, settled == nil {
                     let picker = !PinyinEditorKeys.screenshotWindows().isEmpty
                     if picker {
@@ -171,9 +188,8 @@ enum PinyinEditorObservation {
                         result.sawScreenshotSelectionPress = capture.sawPress
                         continue
                     }
-                    if capture.awaitingEditor, let observed, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == host,
-                       let front = NSWorkspace.shared.frontmostApplication,
-                       let stillFocused = editableField(in: front.processIdentifier, window: title, url: passiveURL), CFEqual(stillFocused, observed) {
+                    if capture.awaitingEditor, let observed, permitted, let front,
+                       let stillFocused = passiveFocus(in: front, window: title, url: passiveURL).field, CFEqual(stillFocused, observed) {
                         let same = PinyinCardCheck.visibleOffer(in: app, pid: overlay.processIdentifier)
                         let intact = editorText(stillFocused) == before && same.map { $0.chunk + $0.tail == card && $0.chunk == result.firstUnit } == true
                             && candidateDialog() == true
@@ -182,8 +198,9 @@ enum PinyinEditorObservation {
                         result.survivedScreenshotSelection = intact ? capture.returnedToEditor(intact: true) : false
                     }
                 }
-                guard let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == host,
-                      let focused = editableField(in: front.processIdentifier, window: title, url: passiveURL) else {
+                let focus = permitted ? front.map { passiveFocus(in: $0, window: title, url: passiveURL) } : nil
+                guard let front, let focused = focus?.field else {
+                    try result.updatePreflight(focus?.status ?? "Waiting for the designated browser or installed web app.", alongside: readyFile)
                     if observed != nil { throw GhostE2EError.focusLost }
                     continue
                 }
@@ -191,6 +208,23 @@ enum PinyinEditorObservation {
                 if let observed, !CFEqual(observed, field) { throw GhostE2EError.focusLost }
                 guard let text = editorText(field) else { continue }
                 value = text
+                if result.verifiedEditorHost == nil {
+                    if let requiredSource, sourceProperty(kTISPropertyInputSourceID) != requiredSource {
+                        try result.updatePreflight("The scratch field is focused; waiting for the required input source.", alongside: readyFile)
+                        continue
+                    }
+                    guard text.isEmpty || prefix.hasPrefix(text) || text.hasPrefix(prefix) else {
+                        try result.updatePreflight("The scratch field contains another draft.", alongside: readyFile)
+                        continue
+                    }
+                    result.verifiedEditorHost = front.bundleIdentifier
+                    try result.updatePreflight(text.isEmpty ? "Verified empty scratch and input source." : "Verified scratch fixture in progress.", alongside: readyFile)
+                    if let readyFile {
+                        let ready = [result.preflight ?? "", front.bundleIdentifier ?? "", sourceProperty(kTISPropertyInputSourceID) ?? ""]
+                        try ready.joined(separator: "\n").write(to: readyFile, atomically: true, encoding: .utf8)
+                    }
+                    deadline = Date().addingTimeInterval(180)
+                }
             }
             if checkPhysicalClear && result.freshCandidateCommitted {
                 if value.isEmpty {
@@ -291,6 +325,7 @@ enum PinyinEditorObservation {
         if expected == nil, let last {
             result.detail = waitingReason(last, prefix: prefix, keys: sampleKeys)
         }
+        if keys == nil, result.verifiedEditorHost == nil, let preflight = result.preflight { result.detail = preflight }
         throw GhostE2EError.setup("Timed out. " + result.detail)
     }
 
@@ -359,15 +394,33 @@ enum PinyinEditorObservation {
 
     /// Check the approved window and role before reading a value. Never traverse another tab or
     /// the editor's siblings. After acquiring the scratch field its AX identity is pinned.
-    private static func editableField(in pid: pid_t, window title: String, url: URL?) -> AXUIElement? {
-        let app = AXUIElementCreateApplication(pid)
-        guard let win = element(attribute(kAXFocusedWindowAttribute, app)),
-              let actual = attribute(kAXTitleAttribute, win) as? String, actual.localizedCaseInsensitiveContains(title),
-              let field = element(attribute(kAXFocusedUIElementAttribute, app)),
-              let role = attribute(kAXRoleAttribute, field) as? String, role == kAXTextAreaRole as String,
-              attribute(kAXSubroleAttribute, field) as? String != kAXSecureTextFieldSubrole as String else { return nil }
-        if let url, !PinyinEditorKeys.field(field, in: win, belongsTo: url) { return nil }
-        return field
+    static func passiveFocus(in front: NSRunningApplication, window title: String, url: URL?) -> (field: AXUIElement?, status: String) {
+        var failure = "The designated app has no focused textarea."
+        let app = AXUIElementCreateApplication(front.processIdentifier)
+        let system = AXUIElementCreateSystemWide()
+        // The installed app may own the window while its host browser serves the
+        // textarea. Use actual focused elements, never another window's editor.
+        for root in [app, system] {
+            guard let field = element(attribute(kAXFocusedUIElementAttribute, root)) else { continue }
+            var owner: pid_t = 0
+            guard AXUIElementGetPid(field, &owner) == .success,
+                  HitTestOwnershipPolicy.belongsToFrontmostApplication(
+                    elementPID: owner, elementBundleIdentifier: NSRunningApplication(processIdentifier: owner)?.bundleIdentifier,
+                    frontmostPID: front.processIdentifier, frontmostBundleIdentifier: front.bundleIdentifier
+                  ), attribute(kAXRoleAttribute, field) as? String == kAXTextAreaRole as String,
+                  attribute(kAXSubroleAttribute, field) as? String != kAXSecureTextFieldSubrole as String else { continue }
+            failure = "Found the focused textarea; waiting for its window."
+            guard let win = element(attribute(kAXWindowAttribute, field)) ?? element(attribute(kAXFocusedWindowAttribute, app)) else { continue }
+            if let url {
+                failure = "The focused textarea has not exposed the designated scratch URL."
+                guard PinyinEditorKeys.field(field, in: win, belongsTo: url) else { continue }
+            } else {
+                failure = "The focused textarea is in a different window."
+                guard let actual = attribute(kAXTitleAttribute, win) as? String, actual.localizedCaseInsensitiveContains(title) else { continue }
+            }
+            return (field, "Verified focused scratch textarea.")
+        }
+        return (nil, failure)
     }
 
     /// Chrome can expose an empty web editor's placeholder as its AXValue. Keep this read

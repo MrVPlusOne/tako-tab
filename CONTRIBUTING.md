@@ -235,7 +235,11 @@ Mac can have a large idle count while the login screen owns the keyboard.
 
 For a physical-key check, launch the observer with the same host, window, target and report
 variables plus the exact scratch URL, leaving `PINYIN_DRIVE_EMPTY_FIELD` unset. The observer
-does not type, set focus, or switch input sources. With `PINYIN_CHECK_CAPTURE=1` it watches
+does not type, set focus, or switch input sources. For an installed Chromium web app, pass its
+exact bundle ID in `PINYIN_OBSERVATION_WEB_APP`. The focused textarea must belong to that app
+or its browser and match the scratch URL. With `PINYIN_READY_FILE` set, the observer writes
+a readiness receipt once it verifies the scratch editor and required source; launching the
+observer alone does not establish that the field is ready. With `PINYIN_CHECK_CAPTURE=1` it watches
 whether the same card and candidate dialog stay visible during a physical region selection
 and after returning to the editor. Set `PINYIN_VERIFY_MANUAL_CLEAR=1` to wait for the person
 running the check to erase the scratch after the fresh composition.
