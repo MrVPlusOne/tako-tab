@@ -289,12 +289,7 @@ final class PinyinEditorKeys {
     }
 
     static func screenshotWindows() -> Set<Int> {
-        let owners = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui").map(\.processIdentifier))
-        guard !owners.isEmpty, let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[String: Any]] else { return [] }
-        return Set(list.compactMap { window in
-            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, owners.contains(pid) else { return nil }
-            return window[kCGWindowNumber as String] as? Int
-        })
+        Set(SystemScreenshotWindows.current().selection.map(Int.init))
     }
 
     func tab() async throws { try await key(48) }

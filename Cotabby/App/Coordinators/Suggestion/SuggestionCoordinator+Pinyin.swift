@@ -49,6 +49,12 @@ nonisolated struct PinyinSuggestionState {
     var logRecordID: String?
     /// Following a pointer press, let the next field publication say whether it moved the caret.
     var verifyPointerLocation = false
+    /// The capture can replace the focused AX element temporarily and advance the focus epoch.
+    /// Keep the original text anchor; only a verified return can bind a new epoch to this offer.
+    var sawScreenCapture = false
+    var returnedEditor: FocusedInputSnapshot?
+    var restoredBareCaret = false
+    var waitForEditor: Task<Void, Never>?
     var isAccepting = false
     /// The one nonempty selection owned by a pending web replacement, at the frozen insertion point.
     var selectingCandidate: String?
@@ -74,6 +80,7 @@ extension SuggestionCoordinator {
             endPinyinComposition(reason: "setting off or input source is not pinyin")
             return nil
         }
+        resumePinyinTypingIfNeeded(event.kind)
         if pinyinState.isAccepting {
             // A key the user pressed while the accept waits for the field: the accept must not write.
             endPinyinComposition(reason: "key during accept")
@@ -264,13 +271,6 @@ extension SuggestionCoordinator {
         case unrelated
     }
 
-    func holdsPinyinForScreenCapture(_ snapshot: FocusSnapshot) -> Bool {
-        guard pinyinState.offer != nil, snapshot.context == nil, let frozen = pinyinState.frozenContext else { return false }
-        let host = snapshot.bundleIdentifier ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        guard host == frozen.bundleIdentifier || host == "com.apple.screencaptureui" else { return false }
-        return pinyinScreenCaptureIsActive()
-    }
-
     /// The area picker takes a mouse-down without relocating the writer's caret. A real click
     /// that moves focus or changes the host's spelling still retires the pinyin session.
     func reconcilePinyinFocus(_ snapshot: FocusSnapshot) {
@@ -292,6 +292,7 @@ extension SuggestionCoordinator {
     /// view remains stable; a click still ends the composition before the next field can use it.
     func isPinyinField(_ raw: FocusedInputSnapshot?, frozen: FocusedInputContext) -> Bool {
         guard let raw, !raw.isSecure, raw.selection.length == 0 else { return false }
+        if let returned = pinyinState.returnedEditor, SuggestionContinuationPlan.sameFocusedField(raw, returned) { return true }
         if SuggestionContinuationPlan.sameFocusedField(raw, context: frozen) { return true }
         guard raw.bundleIdentifier == "com.apple.Notes", raw.bundleIdentifier == frozen.bundleIdentifier,
               raw.processIdentifier == frozen.processIdentifier, raw.elementIdentifier == frozen.elementIdentifier,
@@ -320,6 +321,8 @@ extension SuggestionCoordinator {
     private enum PinyinTarget {
         case native(PinyinCompositionEvidence)
         case web(PinyinScheme)
+        /// Screenshot cancelled the IME and exposed exactly the original insertion point.
+        case restoredCaret
     }
 
     private enum PinyinTargetDecision {
@@ -342,7 +345,14 @@ extension SuggestionCoordinator {
             if raw.hasHostMarkedText { return .unavailable("Marked range does not end at the caret") }
             return .unavailable("Editor did not confirm the spelling at the original caret")
         }
+        if evidence == .heldByInputMethod, pinyinState.restoredBareCaret, pinyinCandidateWindowVisible() == false {
+            return .ready(.restoredCaret)
+        }
         guard raw.isWebContentField || frozen.isWebContentField else { return .ready(.native(evidence)) }
+        return webPinyinTarget(frozen: frozen, raw: raw, scheme: scheme)
+    }
+
+    private func webPinyinTarget(frozen: FocusedInputContext, raw: FocusedInputSnapshot, scheme: PinyinScheme) -> PinyinTargetDecision {
         guard let spelling = pinyinState.composition.visibleSpelling(
             in: raw.precedingText, after: frozen.precedingText, candidateVisible: true
         ) else { return .unavailable("Web editor has not published the spelling") }
@@ -362,7 +372,8 @@ extension SuggestionCoordinator {
               let raw = snapshot.context, !raw.isSecure, !raw.hasHostMarkedText, raw.isWebContentField,
               raw.selection.location == frozen.selection.location, raw.selection.length == spelling.utf16.count,
               raw.precedingText == frozen.precedingText, raw.trailingText == frozen.trailingText,
-              SuggestionContinuationPlan.sameFocusedField(raw, context: frozen),
+              (pinyinState.returnedEditor.map { SuggestionContinuationPlan.sameFocusedField(raw, $0) }
+                  ?? SuggestionContinuationPlan.sameFocusedField(raw, context: frozen)),
               snapshot.capability == .supported || snapshot.capability == .blocked(FocusCapability.selectedTextReason)
         else { return false }
         let selected = FocusSnapshot(applicationName: snapshot.applicationName, bundleIdentifier: snapshot.bundleIdentifier,
@@ -399,6 +410,7 @@ extension SuggestionCoordinator {
         switch target {
         case .native: prepared = suggestionInserter.cancelInputMethodComposition()
         case .web: prepared = suggestionInserter.commitInputMethodCandidate()
+        case .restoredCaret: prepared = true
         }
         guard prepared else {
             finishPinyinAccept(result: "prepare-failed")
@@ -415,29 +427,16 @@ extension SuggestionCoordinator {
     private func commitPinyinOffer(
         _ offer: PinyinOffer, chunk: String, frozen: FocusedInputContext, target: PinyinTarget, generation: UInt64
     ) async {
-        let ready: Bool
-        switch target {
-        case let .native(evidence):
-            var reads = 0
-            let restored = await waitForPinyinField(frozen: frozen, generation: generation) { raw in
-                reads += 1
-                return raw.precedingText == frozen.precedingText && raw.selection == frozen.selection
-                    && (evidence != .heldByInputMethod || reads >= 3)
-            }
-            ready = restored != nil && suggestionInserter.pasteOnly(chunk, into: frozen.processIdentifier) {
-                self.focusModel.refreshNow()
-                return self.pinyinState.generation == generation
-                    && self.pinyinCompositionEvidence(frozen: frozen, in: self.focusModel.snapshot) == .heldByInputMethod
-            }
-        case let .web(scheme):
-            ready = await replaceCommittedCandidate(chunk, frozen: frozen, scheme: scheme, generation: generation)
-        }
+        let ready = await applyPinyinChunk(chunk, target: target, frozen: frozen, generation: generation)
         guard generation == pinyinState.generation else { return }
         guard ready else { return finishPinyinAccept(result: "unconfirmed") }
 
         let expected = frozen.precedingText + chunk
         let inserted = await waitForPinyinField(frozen: frozen, generation: generation) { raw in
-            if case .web = target, self.pinyinCandidateWindowVisible() != false { return false }
+            switch target {
+            case .web, .restoredCaret: guard self.pinyinCandidateWindowVisible() == false else { return false }
+            case .native: break
+            }
             guard raw.selection.length == 0, !raw.hasHostMarkedText else { return false }
             if raw.precedingText == expected { return raw.selection.location == frozen.selection.location + chunk.utf16.count }
             return raw.precedingTextMayBeTruncated && expected.hasSuffix(raw.precedingText)
@@ -456,6 +455,30 @@ extension SuggestionCoordinator {
         latestGenerationNumber = context.generation
         state = .ready
         presentFreshSession(session, liveContext: context)
+    }
+
+    private func applyPinyinChunk(_ chunk: String, target: PinyinTarget, frozen: FocusedInputContext, generation: UInt64) async -> Bool {
+        switch target {
+        case let .native(evidence):
+            var reads = 0
+            let restored = await waitForPinyinField(frozen: frozen, generation: generation) { raw in
+                reads += 1
+                return raw.precedingText == frozen.precedingText && raw.selection == frozen.selection
+                    && (evidence != .heldByInputMethod || reads >= 3)
+            }
+            return restored != nil && suggestionInserter.pasteOnly(chunk, into: frozen.processIdentifier) {
+                self.focusModel.refreshNow()
+                return self.pinyinState.generation == generation
+                    && self.pinyinCompositionEvidence(frozen: frozen, in: self.focusModel.snapshot) == .heldByInputMethod
+            }
+        case .restoredCaret:
+            return suggestionInserter.pasteOnly(chunk, into: frozen.processIdentifier) {
+                self.focusModel.refreshNow()
+                return self.pinyinState.generation == generation && self.isRestoredPinyinCaret(self.focusModel.snapshot, frozen: frozen)
+            }
+        case let .web(scheme):
+            return await replaceCommittedCandidate(chunk, frozen: frozen, scheme: scheme, generation: generation)
+        }
     }
 
     private func replaceCommittedCandidate(
@@ -536,6 +559,7 @@ extension SuggestionCoordinator {
             CotabbyLogger.suggestion.debug("Pinyin offer withdrawn: \(reason)")
         }
         pinyinState.search?.cancel()
+        pinyinState.waitForEditor?.cancel()
         closePinyinRecord(reason: reason)
         withdrawPinyinOffer()
         // Never recycle a generation while an older search or Escape confirmation can still wake.

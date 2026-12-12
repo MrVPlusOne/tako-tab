@@ -61,6 +61,8 @@ enum PinyinEditorObservation {
         var scratchCleared: Bool?
         var survivedScreenshotSelection: Bool?
         var sawScreenshotPicker: Bool?
+        var sawScreenshotAccessory: Bool?
+        var cardWindowID: CGWindowID?
         var sawScreenshotSelectionPress: Bool?
         var expectedConversionMatched: Bool?
         var detail = "Waiting for the scratch composition."
@@ -148,7 +150,7 @@ enum PinyinEditorObservation {
             throw GhostE2EError.setup("The observer needs Accessibility and a running autocomplete app.")
         }
         let app = AXUIElementCreateApplication(overlay.processIdentifier)
-        let prefix = samplePrefix
+        var prefix = samplePrefix
         var observed: AXUIElement?
         var expected: String?
         var settled: Date?
@@ -157,7 +159,9 @@ enum PinyinEditorObservation {
         let requiredSource = env["PINYIN_REQUIRED_SOURCE"]
         let webApp = env["PINYIN_OBSERVATION_WEB_APP"]
         let readyFile = env["PINYIN_READY_FILE"].map { URL(fileURLWithPath: $0) }
-        let checkPhysicalScreenshot = keys == nil && env["PINYIN_CHECK_CAPTURE"] == "1"
+        let screenshotOnly = keys == nil && env["PINYIN_SCREENSHOT_ONLY"] == "1"
+        let checkPhysicalScreenshot = keys == nil && (env["PINYIN_CHECK_CAPTURE"] == "1" || screenshotOnly)
+        var returningSince: Date?
         let checkPhysicalClear = keys == nil && env["PINYIN_VERIFY_MANUAL_CLEAR"] == "1"
         var capture = PassiveCapture()
         var sawFreshKeys = false
@@ -178,24 +182,59 @@ enum PinyinEditorObservation {
                 let permitted = PinyinKeyboardPreflight.permitsFrontmost(front?.bundleIdentifier, browser: host,
                                                                          webApp: webApp, hasScratchURL: passiveURL != nil)
                 if checkPhysicalScreenshot, let before = result.before, let card = result.card, settled == nil {
-                    let picker = !PinyinEditorKeys.screenshotWindows().isEmpty
-                    if picker {
+                    let windows = SystemScreenshotWindows.current()
+                    let selecting = !windows.selection.isEmpty
+                    if selecting || (screenshotOnly && capture.awaitingEditor && !windows.visible.isEmpty) {
                         let same = PinyinCardCheck.visibleOffer(in: app, pid: overlay.processIdentifier)
-                        let intact = same.map { $0.chunk + $0.tail == card && $0.chunk == result.firstUnit } == true
-                            && candidateDialog(bundle: "com.tencent.inputmethod.wetype") == true
-                        capture.observePicker(intact: intact, pressed: CGEventSource.buttonState(.combinedSessionState, button: .left))
-                        result.sawScreenshotPicker = true
-                        result.sawScreenshotSelectionPress = capture.sawPress
+                        // AX labels can be temporarily unreadable as the system tool takes
+                        // focus. WindowServer still knows if the exact panel is onscreen.
+                        let cardIntact = same.map {
+                            $0.chunk + $0.tail == card && $0.chunk == result.firstUnit
+                                && (!screenshotOnly || $0.windowID == result.cardWindowID)
+                        } ?? (screenshotOnly && result.cardWindowID.map { PinyinCardCheck.overlayWindows(pid: overlay.processIdentifier)[$0] != nil } == true)
+                        if selecting {
+                            let candidates = candidateDialog(bundle: "com.tencent.inputmethod.wetype")
+                            capture.observePicker(intact: cardIntact && (screenshotOnly || candidates == true),
+                                                  pressed: CGEventSource.buttonState(.combinedSessionState, button: .left))
+                            result.sawScreenshotPicker = true
+                            result.sawScreenshotSelectionPress = capture.sawPress
+                        } else {
+                            capture.observeAccessory(cardIntact: cardIntact)
+                            result.sawScreenshotAccessory = true
+                        }
+                        returningSince = nil
                         continue
                     }
+                    if screenshotOnly && !capture.awaitingEditor && (front?.bundleIdentifier == SystemScreenshotWindows.bundleID || !windows.visible.isEmpty) {
+                        continue
+                    }
+                    if screenshotOnly && capture.awaitingEditor, returningSince == nil { returningSince = Date() }
                     if capture.awaitingEditor, let observed, permitted, let front,
                        let stillFocused = passiveFocus(in: front, window: title, url: passiveURL).field, CFEqual(stillFocused, observed) {
                         let same = PinyinCardCheck.visibleOffer(in: app, pid: overlay.processIdentifier)
-                        let intact = editorText(stillFocused) == before && same.map { $0.chunk + $0.tail == card && $0.chunk == result.firstUnit } == true
-                            && candidateDialog() == true
-                        // AX and the picker publish independently. An intact return may
-                        // become readable on the following poll, before the physical Tab.
+                        let text = editorText(stillFocused)
+                        let cardIntact = same.map {
+                            $0.chunk + $0.tail == card && $0.chunk == result.firstUnit
+                                && $0.underline == $0.chunk.trimmingCharacters(in: .whitespaces)
+                                && (!screenshotOnly || $0.windowID == result.cardWindowID)
+                        } == true
+                        let intact = cardIntact && (text == before || (screenshotOnly && text == prefix))
+                            && (screenshotOnly || candidateDialog() == true)
+                        if screenshotOnly {
+                            guard let returningSince, Date().timeIntervalSince(returningSince) >= 0.35 else { continue }
+                            result.after = text
+                            result.candidateDialogAfter = candidateDialog()
+                            result.survivedScreenshotSelection = capture.returnedToEditor(intact: intact)
+                            result.passed = result.survivedScreenshotSelection == true
+                            result.detail = result.passed ? "The same underlined card survived the selection and returned editor focus."
+                                : "Could not verify the same card throughout capture and after the return to the original caret."
+                            return
+                        }
                         result.survivedScreenshotSelection = intact ? capture.returnedToEditor(intact: true) : false
+                    }
+                    if screenshotOnly, let returningSince {
+                        if Date().timeIntervalSince(returningSince) < 3 { continue }
+                        throw GhostE2EError.setup("Screenshot closed but the original scratch editor did not regain a verified focus.")
                     }
                 }
                 let focus = permitted ? front.map { passiveFocus(in: $0, window: title, url: passiveURL) } : nil
@@ -213,12 +252,15 @@ enum PinyinEditorObservation {
                         try result.updatePreflight("The scratch field is focused; waiting for the required input source.", alongside: readyFile)
                         continue
                     }
-                    guard text.isEmpty || prefix.hasPrefix(text) || text.hasPrefix(prefix) else {
+                    if screenshotOnly { prefix = text }
+                    guard screenshotOnly || text.isEmpty || prefix.hasPrefix(text) || text.hasPrefix(prefix) else {
                         try result.updatePreflight("The scratch field contains another draft.", alongside: readyFile)
                         continue
                     }
                     result.verifiedEditorHost = front.bundleIdentifier
-                    try result.updatePreflight(text.isEmpty ? "Verified empty scratch and input source." : "Verified scratch fixture in progress.", alongside: readyFile)
+                    let status = screenshotOnly ? "Verified scratch editor and input source for one screenshot."
+                        : text.isEmpty ? "Verified empty scratch and input source." : "Verified scratch fixture in progress."
+                    try result.updatePreflight(status, alongside: readyFile)
                     if let readyFile {
                         let ready = [result.preflight ?? "", front.bundleIdentifier ?? "", sourceProperty(kTISPropertyInputSourceID) ?? ""]
                         try ready.joined(separator: "\n").write(to: readyFile, atomically: true, encoding: .utf8)
@@ -237,6 +279,26 @@ enum PinyinEditorObservation {
             let offer = PinyinCardCheck.visibleOffer(in: app, pid: overlay.processIdentifier)
             let mark = markedRange(field)
             let dialog = candidateDialog()
+            if screenshotOnly {
+                // The actual card just before capture is the one that must survive. No
+                // Tab, second composition or deletion is part of this physical check.
+                if !capture.awaitingEditor, dialog == true, let offer, let underline = offer.underline,
+                   underline == offer.chunk.trimmingCharacters(in: .whitespaces), !underline.isEmpty,
+                   requiredSource == nil || requiredSource == sourceProperty(kTISPropertyInputSourceID) {
+                    observed = field
+                    expected = offer.chunk
+                    result.before = value
+                    result.card = offer.chunk + offer.tail
+                    result.firstUnit = offer.chunk
+                    result.cardWindowID = offer.windowID
+                    result.detail = "Card visible; waiting for the physical region screenshot."
+                } else if !capture.awaitingEditor {
+                    if dialog == false && offer == nil { prefix = value }
+                    expected = nil
+                    observed = nil
+                }
+                continue
+            }
             // Passive observation waits for the specified fixture before retaining any field text.
             if keys != nil || observed != nil || value.hasPrefix(prefix) {
                 let observation = sample(stage: freshRequested ? "Fresh composition" : expected == nil ? "Waiting for card" : "After Tab",
@@ -332,17 +394,21 @@ enum PinyinEditorObservation {
     struct PassiveCapture {
         private(set) var awaitingEditor = false
         private(set) var sawPress = false
-        private var cardAndCandidatesStayedVisible = true
+        private var stayedVisible = true
 
         mutating func observePicker(intact: Bool, pressed: Bool) {
             awaitingEditor = true
             sawPress = sawPress || pressed
-            cardAndCandidatesStayedVisible = cardAndCandidatesStayedVisible && intact
+            stayedVisible = stayedVisible && intact
+        }
+
+        mutating func observeAccessory(cardIntact: Bool) {
+            stayedVisible = stayedVisible && cardIntact
         }
 
         mutating func returnedToEditor(intact: Bool) -> Bool {
             awaitingEditor = false
-            return sawPress && cardAndCandidatesStayedVisible && intact
+            return sawPress && stayedVisible && intact
         }
     }
 
@@ -355,7 +421,7 @@ enum PinyinEditorObservation {
         return "The card was readable, but the underline did not identify its first Tab unit."
     }
 
-    private typealias Offer = (chunk: String, tail: String, underline: String?)
+    private typealias Offer = PinyinCardCheck.VisibleOffer
 
     private static func sample(stage: String, field: AXUIElement, value: String, offer: Offer?) -> Sample {
         sample(stage: stage, field: field, value: value, offer: offer, mark: markedRange(field), dialog: candidateDialog())

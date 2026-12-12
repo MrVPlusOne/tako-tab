@@ -244,6 +244,11 @@ whether the same card and candidate dialog stay visible during a physical region
 and after returning to the editor. Set `PINYIN_VERIFY_MANUAL_CLEAR=1` to wait for the person
 running the check to erase the scratch after the fresh composition.
 
+Set `PINYIN_SCREENSHOT_ONLY=1` for the short physical region-capture check. Focus the designated
+editor, bring up a pinyin card, take one screenshot and leave the editor focused. It checks the same
+underlined card during the rectangle selection, while a screenshot thumbnail is visible, and when
+the original editor regains focus. No Tab or new composition is needed.
+
 For the reported latency of each pinyin keystroke, the opt-in
 `PinyinRuntimeIntegrationTests/testReportPerKeystrokeLatency` takes a JSON case with
 `prompt`, `keys`, `scheme` (`sogou` or `full`) and optional `maxTokens`. Set

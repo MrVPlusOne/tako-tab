@@ -200,31 +200,46 @@ enum PinyinCardCheck {
     /// AX can retain hidden windows. Match its window frame to a WindowServer window belonging
     /// to the same process, then read the card's two labels (suggestion and Tab hint).
     private static func overlayFrames(pid: pid_t) -> [CGRect] {
+        Array(overlayWindows(pid: pid).values)
+    }
+
+    static func overlayWindows(pid: pid_t) -> [CGWindowID: CGRect] {
         let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], .zero) as? [[String: Any]] ?? []
-        return onScreen.compactMap { info in
+        var windows: [CGWindowID: CGRect] = [:]
+        for info in onScreen {
             guard info[kCGWindowOwnerPID as String] as? pid_t == pid,
+                  let id = info[kCGWindowNumber as String] as? CGWindowID,
                   let layer = info[kCGWindowLayer as String] as? Int, layer > NSWindow.Level.statusBar.rawValue,
                   let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
                   let x = bounds["X"], let y = bounds["Y"], let w = bounds["Width"], let h = bounds["Height"]
-            else { return nil }
-            return CGRect(x: x, y: y, width: w, height: h).integral
+            else { continue }
+            windows[id] = CGRect(x: x, y: y, width: w, height: h).integral
         }
+        return windows
     }
 
-    static func visibleOffer(in app: AXUIElement, pid: pid_t) -> (chunk: String, tail: String, underline: String?)? {
-        let frames = overlayFrames(pid: pid)
-        guard !frames.isEmpty else { return nil }
+    struct VisibleOffer {
+        let chunk: String
+        let tail: String
+        let underline: String?
+        let windowID: CGWindowID
+    }
+
+    static func visibleOffer(in app: AXUIElement, pid: pid_t) -> VisibleOffer? {
+        let windows = overlayWindows(pid: pid)
+        guard !windows.isEmpty else { return nil }
         for window in attribute(kAXWindowsAttribute, on: app) as? [AXUIElement] ?? [] {
-            // Position and size are the supported AX window attributes. Some AppKit windows
-            // expose no compound AXFrame even though WindowServer shows their panel.
-            guard let frame = GhostSnapshotDriver.frame(of: window), frames.contains(frame.integral) else { continue }
+            guard let frame = GhostSnapshotDriver.frame(of: window) else { continue }
+            let matches = windows.filter { $0.value == frame.integral }
+            guard matches.count == 1, let id = matches.first?.key else { continue }
             let labels = staticLabels(in: window)
             guard let label = labels.first(where: { $0.id == "PinyinCompletion" }),
                   let help = labels.first(where: { $0.value == "Tab" })?.help, help.hasPrefix("Accept ") else { continue }
             let chunk = String(help.dropFirst("Accept ".count))
             let text = label.value
             if !chunk.isEmpty, text.hasPrefix(chunk) {
-                return (chunk, String(text.dropFirst(chunk.count)), underlinedText(of: label.element, text: text))
+                return VisibleOffer(chunk: chunk, tail: String(text.dropFirst(chunk.count)),
+                                    underline: underlinedText(of: label.element, text: text), windowID: id)
             }
         }
         return nil

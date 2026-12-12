@@ -303,7 +303,7 @@ final class CotabbyAppEnvironment {
         suggestionCoordinator.pinyinCandidateWindowVisible = { [weak keyboardInputSourceMonitor] in
             keyboardInputSourceMonitor?.hasCandidateDialog
         }
-        suggestionCoordinator.pinyinScreenCaptureIsActive = { PinyinOfferPanelController.isInteractiveScreenCaptureVisible }
+        suggestionCoordinator.pinyinScreenshotWindows = { SystemScreenshotWindows.current() }
         suggestionCoordinator.pinyinOfferPresenter = PinyinOfferPanelController()
         // A click may place the caret, so no suggestion starts there until the user types.
         inputMonitor.onPointerDown = { [weak calendarAccessibilityCaptureGuard, weak suggestionCoordinator] point in

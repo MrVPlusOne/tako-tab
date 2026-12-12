@@ -89,7 +89,7 @@ final class SuggestionCoordinator: ObservableObject {
     var pinyinInputSourceProvider: () -> Bool = { false }
     /// During an interactive screenshot the picker can receive a drag, Space, Escape or Return
     /// while the editor remains the frontmost app.
-    var pinyinScreenCaptureIsActive: () -> Bool = { false }
+    var pinyinScreenshotWindows: () -> SystemScreenshotWindows = { SystemScreenshotWindows() }
     /// Some hosts echo the keys verbatim. The selected input method’s candidate window then
     /// distinguishes a composition from its pass-through English mode.
     var pinyinCandidateWindowVisible: () -> Bool? = { nil }

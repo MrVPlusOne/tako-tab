@@ -489,14 +489,128 @@ final class SuggestionInputMethodTests: SuggestionCoordinatorRigTestCase {
         _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .other, keyCode: 21, flags: [.maskCommand, .maskShift]))
         rig.coordinator.notePointerDown()
         XCTAssertEqual(panel.text, shown)
-        rig.coordinator.pinyinScreenCaptureIsActive = { true }
+        rig.coordinator.pinyinScreenshotWindows = { SystemScreenshotWindows(visible: [1], selection: [1]) }
         for kind in [CapturedInputEvent.Kind.returnKey, .dismissal, .acceptance] {
             XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: kind)), false)
             XCTAssertEqual(panel.text, shown)
         }
-        rig.coordinator.pinyinScreenCaptureIsActive = { false }
+        rig.coordinator.pinyinScreenshotWindows = { SystemScreenshotWindows() }
         rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请另"))
         XCTAssertNil(panel.text, "A genuine caret change after a click must still withdraw the card.")
+    }
+
+    /// Reproduce the observed order: the rectangle closes, a smaller Screenshot window
+    /// takes focus, then the original web editor returns under a new AX focus sequence.
+    private func interruptWithScreenshot(_ rig: CoordinatorRig) {
+        rig.coordinator.pinyinScreenshotWindows = { SystemScreenshotWindows(visible: [1, 2], selection: [1]) }
+        rig.coordinator.notePointerDown()
+        rig.coordinator.pinyinScreenshotWindows = { SystemScreenshotWindows(visible: [2]) }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
+            bundleIdentifier: SystemScreenshotWindows.bundleID, processIdentifier: 45,
+            elementIdentifier: "capture-control", precedingText: "", focusChangeSequence: 4
+        ))
+        rig.coordinator.pinyinScreenshotWindows = { SystemScreenshotWindows(visible: [2], frontmostBundle: "com.example.TestApp") }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(
+            bundleIdentifier: "com.example.RemoteView", processIdentifier: 46, elementIdentifier: "remote-control",
+            precedingText: "", focusChangeSequence: 5
+        ))
+        XCTAssertFalse(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)) ?? true)
+        let transient = FocusSnapshot(applicationName: "TestApp", bundleIdentifier: "com.example.TestApp",
+                                      capability: .unsupported("No focused editor"), context: nil)
+        rig.focusProvider.snapshot = transient
+        rig.coordinator.handleFocusSnapshotChange(transient)
+        rig.coordinator.pinyinScreenshotWindows = { SystemScreenshotWindows() }
+        rig.coordinator.handleFocusSnapshotChange(transient)
+    }
+
+    private func screenshotWebRig() -> (CoordinatorRig, RecordingPinyinPanel) {
+        let (rig, panel) = makePinyinRig(web: true)
+        rig.coordinator.pinyinCandidateWindowVisible = { true }
+        rig.inserter.pinyinTextSelection = PinyinTextSelection(spelling: "ha'ha", select: { false }, isSelected: { false })
+        return (rig, panel)
+    }
+
+    func testCaptureAccessoryFocusAndNewEditorEpochKeepTheSameOffer() async {
+        let (rig, panel) = screenshotWebRig()
+        await showWebOffer(rig, panel)
+        let offer = rig.coordinator.pinyinState.offer
+        interruptWithScreenshot(rig)
+        XCTAssertEqual(panel.text, "哈哈。还有呢")
+        XCTAssertFalse(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)) ?? true)
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha", isWebContentField: true, focusChangeSequence: 7))
+        XCTAssertEqual(rig.coordinator.pinyinState.offer, offer)
+        XCTAssertEqual(rig.coordinator.pinyinState.returnedEditor?.focusChangeSequence, 7)
+        XCTAssertEqual(panel.text, "哈哈。还有呢")
+    }
+
+    func testScreenshotCancellingIMECanAcceptOnlyAtTheVerifiedOriginalBareCaret() async {
+        let (rig, panel) = screenshotWebRig()
+        await showWebOffer(rig, panel)
+        interruptWithScreenshot(rig)
+        rig.coordinator.pinyinCandidateWindowVisible = { false }
+        let base = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请", isWebContentField: true, focusChangeSequence: 8)
+        rig.publishFocusedInput(base)
+        XCTAssertEqual(panel.text, "哈哈。还有呢")
+        XCTAssertTrue(rig.coordinator.pinyinState.restoredBareCaret)
+        rig.inserter.onCommitCandidate = { XCTFail("The screenshot already ended the composition"); return false }
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
+        await waitUntil { rig.inserter.insertedChunks == ["哈哈。"] }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请哈哈。", isWebContentField: true, focusChangeSequence: 8))
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "还有呢" }
+    }
+
+    func testScreenshotReturnNeverRebindsAnotherDocumentOrChangedText() async {
+        for changed in [
+            CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请ha'ha", isWebContentField: true, focusChangeSequence: 7,
+                                                     focusedURLString: "https://example.test/other"),
+            CotabbyTestFixtures.focusedInputSnapshot(elementIdentifier: "other", precedingText: "请ha'ha", isWebContentField: true, focusChangeSequence: 7),
+            CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请另", isWebContentField: true, focusChangeSequence: 7)
+        ] {
+            let (rig, panel) = screenshotWebRig()
+            await showWebOffer(rig, panel)
+            interruptWithScreenshot(rig)
+            rig.publishFocusedInput(changed)
+            XCTAssertNil(panel.text)
+            XCTAssertFalse(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)) ?? true)
+            XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+        }
+    }
+
+    func testRestoredPasteRechecksTheNativeCandidateBeforeWriting() async {
+        let (rig, panel) = screenshotWebRig()
+        await showWebOffer(rig, panel)
+        interruptWithScreenshot(rig)
+        var dialog = false
+        rig.coordinator.pinyinCandidateWindowVisible = { dialog }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请", isWebContentField: true, focusChangeSequence: 7))
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
+        dialog = true
+        await waitUntil { !rig.coordinator.pinyinState.isAccepting }
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+    }
+
+    func testRestoredPasteDoesNotWriteIfThePickerReopensBeforeThePaste() async {
+        let (rig, panel) = screenshotWebRig()
+        await showWebOffer(rig, panel)
+        interruptWithScreenshot(rig)
+        rig.coordinator.pinyinCandidateWindowVisible = { false }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请", isWebContentField: true, focusChangeSequence: 7))
+        XCTAssertEqual(rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .acceptance, keyCode: 48)), true)
+        rig.coordinator.pinyinScreenshotWindows = { SystemScreenshotWindows(visible: [9], selection: [9]) }
+        await waitUntil { !rig.coordinator.pinyinState.isAccepting }
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
+    }
+
+    func testNewTypingAtTheRestoredCaretStartsANewSpelling() async {
+        let (rig, panel) = screenshotWebRig()
+        await showWebOffer(rig, panel)
+        interruptWithScreenshot(rig)
+        rig.coordinator.pinyinCandidateWindowVisible = { false }
+        rig.publishFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "请", isWebContentField: true, focusChangeSequence: 7))
+        _ = rig.inputMonitor.onEvent?(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "n"))
+        XCTAssertEqual(rig.coordinator.pinyinState.composition.keys, "n")
+        XCTAssertTrue(rig.inserter.insertedChunks.isEmpty)
     }
 
     func testNotesTitleFollowsThePreeditWithoutStartingAnotherSearchSession() async {

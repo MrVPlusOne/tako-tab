@@ -244,7 +244,7 @@ extension SuggestionCoordinator {
     func handleInputEvent(_ event: CapturedInputEvent) -> Bool {
         // A screenshot picker may leave Chrome frontmost. Its own keys must pass through,
         // in particular Return to capture, Space to select a window and Escape to cancel.
-        if pinyinState.offer != nil, pinyinScreenCaptureIsActive() { return false }
+        if screenshotOwnsPinyinKey() { return false }
         caretTypingGate.note(event.kind)
         recordInputPresentationTiming(event)
         // Any input answers the status mark: the user has moved on from what it said.
@@ -368,6 +368,10 @@ extension SuggestionCoordinator {
     /// suggestion already on screen stays while the caret it was made for is where it was; if the
     /// click moved it, the next focus read drops the suggestion and asks for nothing.
     func notePointerDown() {
+        if pinyinState.offer != nil, !pinyinScreenshotWindows().selection.isEmpty {
+            rememberScreenCapture()
+            return
+        }
         if pinyinState.isAccepting || pinyinState.offer == nil {
             endPinyinComposition(reason: "pointer down")
         } else {
