@@ -25,10 +25,6 @@ final class TypingHistoryPhraseEngineTests: XCTestCase {
         func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
             SuggestionResult(generation: continuation.request.generation, rawText: " more", text: " more", latency: 0.1)
         }
-        func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
-            -> PinyinSuggestionOutput? {
-            PinyinSuggestionOutput(reading: .chinese, matched: "试试", text: "试试看", logprob: -1, decodedTokens: 3)
-        }
     }
 
     private func makeEngine(phrase: String?, engine: SuggestionEngineKind = .llamaOpenSource)
@@ -62,16 +58,6 @@ final class TypingHistoryPhraseEngineTests: XCTestCase {
         )
         let result = await engine.continueSuggestion(continuation, maxTokens: 6)
         XCTAssertEqual(result?.text, " more")
-    }
-
-    /// Pinyin suggestions reach the model engine. The first build answered nil from the protocol's
-    /// default here, so no card ever appeared in the app.
-    func test_pinyinSuggestionsReachTheWrappedEngine() async throws {
-        let (engine, _, _) = makeEngine(phrase: nil)
-        let output = try await engine.pinyinSuggestion(
-            for: CotabbyTestFixtures.suggestionRequest(), keys: "uiui", scheme: .sogouShuangpin
-        )
-        XCTAssertEqual(output?.text, "试试看")
     }
 
     func test_noPhraseFallsThroughToTheModel() async throws {

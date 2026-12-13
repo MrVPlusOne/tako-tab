@@ -9,7 +9,7 @@ import Foundation
 /// offsets can be reachable at once (`xian` is 先, or 西 then 安), so the matcher keeps a set of them.
 /// Once an offset reaches the end of the keys, every key is explained and what follows is free.
 ///
-/// Pure value; `PinyinReadingConstraint` holds one per search path.
+/// Pure value, independent of how the matching text was produced.
 nonisolated struct PinyinKeyMatcher: Sendable {
     let keys: [Character]
     let scheme: PinyinScheme

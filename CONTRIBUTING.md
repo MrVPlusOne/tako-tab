@@ -211,47 +211,6 @@ caret tests behind `TEST_RUNNER_COTABBY_LIVE_FOCUS_TESTS=1`, the host-font regis
 locally when your change touches what they cover, along with the end-to-end ghost check and any
 check that needs the installed app.
 
-#### Pinyin keyboard checks
-
-With WeChat Pinyin in Sogou Shuangpin mode and pinyin suggestions enabled, run the signed native
-keyboard check with `GHOST_E2E_SCRIPTS=pinyin scripts/e2e/run_ghost_e2e.sh`. Set
-`COTABBY_SIGNING_IDENTITY` to the identity used by the keyboard driver. It reads the visible
-underline, checks two Tabs against the field and verifies that a host without a Paste menu can
-still commit the input method’s own candidate with Space.
-
-The same helper can drive a designated empty web editor. Open an owned scratch tab and launch
-the helper in the background with `PINYIN_DRIVE_EMPTY_FIELD=1`, its `PINYIN_SCRATCH_URL` and
-`PINYIN_SCRATCH_HINT`, the host bundle ID in `PINYIN_OBSERVATION_APP`, a window-title hint in
-`PINYIN_OBSERVATION_WINDOW`, the autocomplete bundle ID in `GHOST_E2E_TARGET_ID` and an absolute
-`PINYIN_OBSERVATION_REPORT` path. The report records whether the field matched the underlined
-unit, the IME dialog closed, a fresh composition committed with Space, and the scratch was
-cleared. WeChat can keep its pinyin input-source ID in English mode. The driver probes a
-physical comma in the scratch field, erases it, and compares its translation across a standalone
-Shift switch if needed. The driver restores the saved system input source through TIS even when the editor changes focus or
-the scratch cleanup fails, then checks the final source. The first two spelling keys must produce a
-visible native candidate window before the rest of the keys are posted. The report includes the
-probe results and any language-switch restoration. Run `python3 scripts/e2e/require_unlocked_console.py` before opening the tab. A locked
-Mac can have a large idle count while the login screen owns the keyboard.
-
-For a physical-key check, launch the observer with the same host, window, target and report
-variables plus the exact scratch URL, leaving `PINYIN_DRIVE_EMPTY_FIELD` unset. The observer
-does not type, set focus, or switch input sources. For an installed Chromium web app, pass its
-exact bundle ID in `PINYIN_OBSERVATION_WEB_APP`. The focused textarea must belong to that app
-or its browser and match the scratch URL. With `PINYIN_READY_FILE` set, the observer writes
-a readiness receipt once it verifies the scratch editor and required source; launching the
-observer alone does not establish that the field is ready. With `PINYIN_CHECK_CAPTURE=1` it watches
-whether the same card and candidate dialog stay visible during a physical region selection
-and after returning to the editor. Set `PINYIN_VERIFY_MANUAL_CLEAR=1` to wait for the person
-running the check to erase the scratch after the fresh composition.
-
-For the reported latency of each pinyin keystroke, the opt-in
-`PinyinRuntimeIntegrationTests/testReportPerKeystrokeLatency` takes a JSON case with
-`prompt`, `keys`, `scheme` (`sogou` or `full`) and optional `maxTokens`. Set
-`TEST_RUNNER_COTABBY_PINYIN_TIMING_CASE` and `TEST_RUNNER_COTABBY_PINYIN_TIMING_REPORT`
-to absolute file paths and select the GGUF with `TEST_RUNNER_COTABBY_TEST_MODEL_PATH`. Run
-in Release. The report separates first-key prefill from constrained decoding and reports
-five timings and their median per prefix. Keep real editor prompts and reports local.
-
 ### Local Autocomplete Evaluations
 
 The ordinary test suite checks deterministic request, cache, token-boundary, and scoring rules

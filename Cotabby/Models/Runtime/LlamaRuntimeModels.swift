@@ -317,7 +317,7 @@ struct LlamaGenerationOptions: Equatable, Sendable {
 /// What `LlamaRuntimeCore.pinyinSuggestion` found for the keys a Chinese input method is collecting.
 nonisolated struct PinyinSuggestionOutput: Equatable, Sendable {
     /// Which reading of the keys won: Chinese characters, or the letters as the start of an English word.
-    let reading: PinyinReadingConstraint.Reading
+    let reading: CompletionRecord.PinyinReading
     /// The text that explains the keys (the converted characters, or the English letters).
     let matched: String
     /// The whole suggestion: `matched` (after an optional leading space) and the continuation after it.

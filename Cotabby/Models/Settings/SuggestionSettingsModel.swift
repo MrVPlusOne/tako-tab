@@ -152,8 +152,7 @@ final class SuggestionSettingsModel: ObservableObject {
             suppressCompletionsOnTypo: settings.correction.suppressCompletionsOnTypo,
             doubleTapAcceptsEntireSuggestion: settings.shortcuts.fullAcceptance.isDoubleTap,
             tabLeavesSingleLineFields: settings.shortcuts.tabLeavesSingleLineFields,
-            fillInTheMiddleOffModels: settings.engine.fillInTheMiddleOffModels,
-            pinyinSuggestions: settings.completion.pinyinSuggestions
+            fillInTheMiddleOffModels: settings.engine.fillInTheMiddleOffModels
         )
     }
 

@@ -367,29 +367,34 @@ private struct CompletionDetailView: View {
 
     private var replayControls: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Stepper("Show \(tokenLimit) tokens", value: $tokenLimit, in: SuggestionLength.tokenLimits)
-                Spacer()
-                Stepper("Decode \(maxTokens) tokens", value: $maxTokens, in: 1...64)
-            }
-            Toggle("Edit the prompt", isOn: $editsPrompt)
-            if editsPrompt {
-                TextEditor(text: $editedPrompt)
-                    .font(.system(.caption, design: .monospaced))
-                    .frame(minHeight: 160)
-                    .border(Color.secondary.opacity(0.3))
-            }
-            // Any installed model: one other than the model in use is loaded for the replay.
-            Picker("Model", selection: $replayModel) {
-                ForEach(replayer.installedModels) { model in
-                    Text(model.filename == replayer.currentModel ? "\(model.displayName) (in use)" : model.displayName)
-                        .tag(model.filename)
+            if record.pinyin != nil {
+                Text("This card was recorded with the retired pinyin decoder.")
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack {
+                    Stepper("Show \(tokenLimit) tokens", value: $tokenLimit, in: SuggestionLength.tokenLimits)
+                    Spacer()
+                    Stepper("Decode \(maxTokens) tokens", value: $maxTokens, in: 1...64)
                 }
-            }
-            HStack {
-                Button(isReplaying ? "Running…" : "Replay") { runReplay() }
-                    .disabled(isReplaying || replayModel.isEmpty)
-                if let replayError { Text(replayError).foregroundStyle(.red).font(.caption) }
+                Toggle("Edit the prompt", isOn: $editsPrompt)
+                if editsPrompt {
+                    TextEditor(text: $editedPrompt)
+                        .font(.system(.caption, design: .monospaced))
+                        .frame(minHeight: 160)
+                        .border(Color.secondary.opacity(0.3))
+                }
+                // Any installed model: one other than the model in use is loaded for the replay.
+                Picker("Model", selection: $replayModel) {
+                    ForEach(replayer.installedModels) { model in
+                        Text(model.filename == replayer.currentModel ? "\(model.displayName) (in use)" : model.displayName)
+                            .tag(model.filename)
+                    }
+                }
+                HStack {
+                    Button(isReplaying ? "Running…" : "Replay") { runReplay() }
+                        .disabled(isReplaying || replayModel.isEmpty)
+                    if let replayError { Text(replayError).foregroundStyle(.red).font(.caption) }
+                }
             }
             ForEach(record.replays.reversed()) { replay in
                 VStack(alignment: .leading, spacing: 2) {

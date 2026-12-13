@@ -40,6 +40,7 @@ final class CompletionReplayer {
 
     func replay(_ recordID: String, with request: Request) async throws {
         guard let record = store.record(withID: recordID) else { return }
+        guard record.pinyin == nil else { throw LlamaRuntimeError.unavailable("The pinyin decoder used for this recording was retired.") }
         // One at a time: a second replay on another model would unload the first one's model.
         guard !isReplaying else { throw LlamaRuntimeError.unavailable("Another replay is still running.") }
         isReplaying = true
@@ -69,39 +70,24 @@ final class CompletionReplayer {
         )
         options.recordsTrace = true
         let started = Date()
-        let raw: String
-        let shown: String
-        let trace: GenerationTrace?
-        if let search = record.pinyin {
-            let output = try await runtime.pinyinSuggestion(
-                prompt: prompt, keys: search.keys, scheme: search.scheme,
-                healsPromptEnd: LlamaSuggestionEngine.pinyinHealsPromptEnd(precedingText: record.inputs.typedText), options: options
-            )
-            raw = output?.text ?? ""
-            shown = output.map(SuggestionCoordinator.pinyinDisplayText) ?? ""
-            trace = nil
-        } else {
-            let output = try await runtime.generate(prompt: prompt, options: options, onPartialRawText: nil)
-            // What the ghost would show of it: the same cut and window a live suggestion gets.
-            var text = output.text.trimmingCharacters(in: .newlines)
-            if isFillInTheMiddle {
-                text = FillInTheMiddlePrompt.trimmedBeforeSuffix(text, trailingText: record.inputs.textAfterCaret)
-            }
-            shown = SuggestionWindow.visibleText(
-                in: text, from: 0, tokens: SuggestionToken.spans(for: text, from: output.tokens),
-                length: SuggestionLength(tokenLimit: request.tokenLimit),
-                isOpen: output.reachedTokenLimit
-            )
-            raw = output.text
-            trace = output.trace
+        let output = try await runtime.generate(prompt: prompt, options: options, onPartialRawText: nil)
+        // What the ghost would show of it: the same cut and window a live suggestion gets.
+        var text = output.text.trimmingCharacters(in: .newlines)
+        if isFillInTheMiddle {
+            text = FillInTheMiddlePrompt.trimmedBeforeSuffix(text, trailingText: record.inputs.textAfterCaret)
         }
+        let shown = SuggestionWindow.visibleText(
+            in: text, from: 0, tokens: SuggestionToken.spans(for: text, from: output.tokens),
+            length: SuggestionLength(tokenLimit: request.tokenLimit),
+            isOpen: output.reachedTokenLimit
+        )
         let replay = CompletionRecord.Replay(
             createdAt: Date(), model: runtime.currentModelFilename,
             tokenLimit: request.tokenLimit,
             maxTokens: request.maxTokens, editedPrompt: request.editedPrompt,
             fillInTheMiddle: isFillInTheMiddle,
-            raw: raw, shown: shown,
-            latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1000), trace: trace
+            raw: output.text, shown: shown,
+            latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1000), trace: output.trace
         )
         store.update(recordID) { $0.replays.append(replay) }
     }

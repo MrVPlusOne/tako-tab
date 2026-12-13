@@ -255,13 +255,6 @@ extension SuggestionCoordinator {
             return false
         }
 
-        // Pinyin suggestions follow an input method's keys on their own path; only Tab taking an offer
-        // stops here (`SuggestionCoordinator+Pinyin`).
-        if let handled = handlePinyinKey(event) {
-            return handled
-        }
-        inputMethodComposition.pinyinScheme = settingsSnapshot.pinyinSuggestions.scheme
-
         // Before the input method's keys are told apart: composing letters and the key that picks
         // a candidate are typing too. Held only after them, Chinese typed fast through an input
         // method showed every suggestion whole.

@@ -121,13 +121,6 @@ protocol SuggestionGenerating: AnyObject {
     /// Nil when the engine cannot continue or the added text would not extend the suggestion.
     /// Deliberately without a default: a wrapper that forgot to forward it dropped every refill.
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult?
-    /// A suggestion consistent with the keys a Chinese input method is composing
-    /// (`LlamaRuntimeCore.pinyinSuggestion`), from the prompt `request` renders. Nil when no reading
-    /// is consistent, or the engine cannot constrain its output (the endpoint).
-    /// Without a default for the same reason as `continueSuggestion`: the history wrapper's missing
-    /// forward once answered nil for every composition.
-    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
-        -> PinyinSuggestionOutput?
 }
 
 extension SuggestionGenerating {
@@ -167,17 +160,11 @@ protocol LlamaRuntimeGenerating: AnyObject {
     /// Keeps decoding after a generation that ran to its budget (`LlamaRuntimeManager`).
     func continueGeneration(_ continuation: GenerationContinuation, options: LlamaGenerationOptions) async throws
         -> LlamaGenerationOutput?
-    func pinyinSuggestion(
-        prompt: String, keys: String, scheme: PinyinScheme, healsPromptEnd: Bool, options: LlamaGenerationOptions
-    ) async throws -> PinyinSuggestionOutput?
 }
 
 extension LlamaRuntimeGenerating {
     func continueGeneration(_ continuation: GenerationContinuation, options: LlamaGenerationOptions) async throws
         -> LlamaGenerationOutput? { nil }
-    func pinyinSuggestion(
-        prompt: String, keys: String, scheme: PinyinScheme, healsPromptEnd: Bool, options: LlamaGenerationOptions
-    ) async throws -> PinyinSuggestionOutput? { nil }
 }
 
 @MainActor

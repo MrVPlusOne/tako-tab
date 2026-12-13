@@ -186,7 +186,6 @@ struct SuggestionSettingsStore {
         .value(\.completion.isMultiLineEnabled, "cotabbyMultiLineEnabled"),
         .value(\.completion.suggestWithinWords, "cotabbySuggestWithinWords"),
         .value(\.completion.showsNextWordOnlyWhileTyping, "cotabbyNextWordOnlyWhileTyping"),
-        .rawValue(\.completion.pinyinSuggestions, "cotabbyPinyinSuggestions"),
 
         .value(\.context.isSurfaceContextEnabled, "cotabbySurfaceContextEnabled"),
         .value(\.context.isFastModeEnabled, "cotabbyFastModeEnabled"),

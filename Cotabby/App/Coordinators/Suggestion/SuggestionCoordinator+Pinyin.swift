@@ -2,29 +2,8 @@ import AppKit
 import Foundation
 import Logging
 
-/// File overview:
-/// Pinyin suggestions: while the writer composes pinyin (or Sogou Shuangpin) keys in a Chinese input
-/// method, a suggestion that is consistent with those keys, in Chinese or, when the model prefers
-/// it, as the English word the letters start. Tab takes it in place of the input method's letters.
-///
-/// It runs beside the ordinary suggestion session rather than inside it. During a composition the
-/// ordinary pipeline is on hold (`SuggestionCoordinator+HostMarkedText`, `InputMethodComposition`)
-/// and shows nothing; this path keeps its own small state (`PinyinSuggestionState`), its own card
-/// above the caret (`PinyinOfferPresenting`) and its own accept, so the session state machine and
-/// its model-checked invariants are untouched. Once the input method's composition is gone, the
-/// ordinary pipeline resumes from the field as the host publishes it.
-///
-/// Flow:
-/// 1. Keys are followed from Cotabby's key tap (`PinyinComposition`), only while a pinyin input
-///    source is selected and the setting is on. The field as it was at the composition's first key
-///    is the prompt for the whole composition, so the model reads it once.
-/// 2. From two keys on, each key starts a search (`LlamaRuntimeCore.pinyinSuggestion`); a newer key
-///    cancels the older search. An offer that still fits the new keys stays on screen meanwhile.
-/// 3. An offer is shown only with evidence that the keys are held by the input method, not typed
-///    into the field: explicit marking, keys held off-field, or the IME’s spelling at the original caret.
-/// 4. On Tab a native input method can clear its keys with Escape. Web editors can also handle
-///    Escape as a page shortcut. There Space commits the IME candidate before any replacement.
-///    Both routes confirm the host's actual edit before publishing the rest of the suggestion.
+/// Transient IME state and the transaction that verifies an original caret before accepting
+/// text. The ordinary suggestion coordinator owns the state for the lifetime of a composition.
 nonisolated struct PinyinSuggestionState {
     var composition = PinyinComposition()
     /// The field when the composition's first key was pressed.
@@ -66,192 +45,6 @@ nonisolated struct PinyinOffer: Equatable {
 }
 
 extension SuggestionCoordinator {
-    /// Handles a key for pinyin suggestions. True when the key is consumed (Tab taking an offer); nil
-    /// otherwise, and the key continues through the ordinary handling.
-    func handlePinyinKey(_ event: CapturedInputEvent) -> Bool? {
-        guard settingsSnapshot.selectedEngine == .llamaOpenSource,
-              let scheme = settingsSnapshot.pinyinSuggestions.scheme, pinyinInputSourceProvider() else {
-            endPinyinComposition(reason: "setting off or input source is not pinyin")
-            return nil
-        }
-        if pinyinState.isAccepting {
-            // A key the user pressed while the accept waits for the field: the accept must not write.
-            endPinyinComposition(reason: "key during accept")
-        }
-        if event.kind == .acceptance && pinyinState.composition.isComposing {
-            return acceptPinyinOffer(scheme: scheme)
-        }
-        if event.kind == .navigation, pinyinState.composition.isComposing {
-            pinyinState.isNavigatingCandidates = true
-            pinyinState.generation &+= 1
-            pinyinState.search?.cancel()
-            withdrawPinyinOffer()
-            return nil
-        }
-        let wasComposing = pinyinState.composition.isComposing
-        switch pinyinState.composition.apply(
-            kind: event.kind, keyCode: event.keyCode, characters: event.characters, scheme: scheme
-        ) {
-        case .none:
-            return nil
-        case .keys:
-            guard !pinyinState.isNavigatingCandidates else { return nil }
-            if !wasComposing { beginPinyinComposition() }
-            refreshPinyinOffer(scheme: scheme)
-        case .ended(let ending):
-            endPinyinComposition(reason: "composition ended: \(ending)")
-        }
-        return nil
-    }
-
-    /// Freezes the field and its request for the composition that this key starts.
-    private func beginPinyinComposition() {
-        guard let raw = focusModel.snapshot.context else { return }
-        let context = interactionState.materializeContext(from: raw)
-        pinyinState.frozenContext = context
-        let request = buildRequest(for: context, visualContextSummary: screenExcerpt(for: context)).request
-        pinyinState.request = request
-        // Searches start at the second key; read the prompt while the writer types it.
-        Task { [suggestionEngine] in await suggestionEngine.prewarm(for: request) }
-    }
-
-    /// Starts a search for the current keys, keeping an offer that still fits them until it lands.
-    private func refreshPinyinOffer(scheme: PinyinScheme) {
-        pinyinState.generation &+= 1
-        let generation = pinyinState.generation
-        let keys = pinyinState.composition.keys
-        pinyinState.pending = nil
-        updateVisiblePinyinOffer(for: keys, scheme: scheme)
-        pinyinState.search?.cancel()
-        guard keys.count >= Self.minimumPinyinKeys, let request = pinyinState.request,
-              let frozen = pinyinState.frozenContext else { return }
-        pinyinState.search = Task { @MainActor [weak self] in
-            guard let self, !Task.isCancelled, self.pinyinState.generation == generation else { return }
-            if self.pinyinState.hostSupportsPaste == nil {
-                let supported = self.suggestionInserter.supportsCompositionPaste(in: frozen.processIdentifier)
-                self.pinyinState.hostSupportsPaste = supported
-                if !supported { CotabbyLogger.suggestion.info("Pinyin: using input method candidates; host has no Paste command") }
-            }
-            guard self.pinyinState.hostSupportsPaste == true else { return }
-            let started = Date()
-            let output: PinyinSuggestionOutput?
-            do {
-                output = try await self.suggestionEngine.pinyinSuggestion(for: request, keys: keys, scheme: scheme)
-            } catch {
-                CotabbyLogger.suggestion.debug("Pinyin search ended: \(error.localizedDescription)")
-                return
-            }
-            guard !Task.isCancelled, generation == self.pinyinState.generation, !self.pinyinState.isAccepting else { return }
-            await self.receivePinyinResult(output, keys: keys, scheme: scheme, latencyMs: Int(Date().timeIntervalSince(started) * 1000))
-        }
-    }
-
-    private func receivePinyinResult(_ output: PinyinSuggestionOutput?, keys: String, scheme: PinyinScheme, latencyMs: Int) async {
-        guard let frozen = pinyinState.frozenContext, let request = pinyinState.request else { return }
-        let generation = pinyinState.generation
-        @MainActor func log(_ output: PinyinSuggestionOutput?, unit: String?, hidden: String?) -> String? {
-            let result = SuggestionResult(generation: request.generation, rawText: output?.text ?? "",
-                                          text: output.map(Self.pinyinDisplayText) ?? "", latency: Double(latencyMs) / 1000)
-            let search = CompletionRecord.Pinyin(keys: keys, scheme: scheme, reading: output?.reading,
-                                                 matched: output?.matched, nextTab: unit)
-            return completionLog?.recordPinyin(request, result: result, search: search, hiddenReason: hidden)
-        }
-        guard let output, !Self.pinyinDisplayText(output).isEmpty else {
-            CotabbyLogger.suggestion.info(
-                "Pinyin: no consistent suggestion: key_count=\(keys.count) latency_ms=\(latencyMs)"
-            )
-            withdrawPinyinOffer(reason: "No consistent reading for the updated keys")
-            _ = log(output, unit: nil, hidden: "No consistent reading")
-            return
-        }
-        let offer = PinyinOffer(keys: keys, output: output, caretRect: frozen.caretRect)
-        guard let chunk = Self.pinyinAcceptancePrefix(offer, keys: keys, scheme: scheme), pinyinOfferPresenter != nil else {
-            withdrawPinyinOffer(reason: "No acceptable unit")
-            _ = log(output, unit: nil, hidden: "No acceptable unit")
-            return
-        }
-        let snapshot = focusModel.snapshot
-        let evidence = pinyinCompositionEvidence(frozen: frozen, in: snapshot)
-        let decision = pinyinTarget(frozen: frozen, evidence: evidence, raw: snapshot.context, scheme: scheme)
-        let web = frozen.isWebContentField || snapshot.context?.isWebContentField == true
-        let reason = decision.failureReason
-        CotabbyLogger.suggestion.info(
-            """
-            Pinyin suggestion: key_count=\(keys.count) reading=\(output.reading.rawValue) latency_ms=\(latencyMs) \
-            decoded_tokens=\(output.decodedTokens) evidence=\(evidence.rawValue) surface=\(web ? "web" : "native") \
-            target=\(reason == nil) unit_chars=\(chunk.count) decision=\(reason ?? "ready")
-            """
-        )
-        guard let reason else {
-            showPinyinOffer(offer, chunk: chunk, recordID: log(output, unit: chunk, hidden: nil))
-            return
-        }
-        withdrawPinyinOffer(reason: reason)
-        let record = log(output, unit: nil, hidden: reason)
-        guard web else { return }
-        pinyinState.pending = .init(offer: offer, chunk: chunk, scheme: scheme, recordID: record)
-        await observePendingPinyinDialog(generation: generation)
-    }
-
-    /// The candidate window can open without changing any editor AX attribute. Sample its
-    /// arrival alongside the editor, then let later field publications retry the saved result.
-    private func observePendingPinyinDialog(generation: UInt64) async {
-        let deadline = Date().addingTimeInterval(Self.pinyinAcceptConfirmationTimeout)
-        repeat {
-            guard !Task.isCancelled, pinyinState.generation == generation, pinyinState.pending != nil else { return }
-            focusModel.refreshIfStale(maxAgeMilliseconds: 60)
-            guard pinyinState.generation == generation else { return }
-            revealPendingPinyinOffer(in: focusModel.snapshot)
-            if pinyinState.pending == nil { return }
-            try? await Task.sleep(nanoseconds: 80_000_000)
-        } while Date() < deadline
-        guard pinyinState.generation == generation, let frozen = pinyinState.frozenContext else { return }
-        let snapshot = focusModel.snapshot
-        guard let reason = revealPendingPinyinOffer(in: snapshot) else { return }
-        let raw = snapshot.context
-        CotabbyLogger.suggestion.info(
-            """
-            Pinyin awaiting host: decision=\(reason) prefix_utf16=\(raw?.precedingText.utf16.count ?? -1) \
-            frozen_utf16=\(frozen.precedingText.utf16.count) selection=\(raw?.selection.location ?? -1),\(raw?.selection.length ?? -1) \
-            marked=\(raw?.hasHostMarkedText == true) dialog=\(String(describing: pinyinCandidateWindowVisible()))
-            """
-        )
-    }
-
-    /// Returns the outstanding host condition so the last observation can explain a withheld card.
-    @discardableResult
-    private func revealPendingPinyinOffer(in snapshot: FocusSnapshot) -> String? {
-        guard let pending = pinyinState.pending, let frozen = pinyinState.frozenContext else { return nil }
-        let evidence = pinyinCompositionEvidence(frozen: frozen, in: snapshot)
-        let decision = pinyinTarget(frozen: frozen, evidence: evidence, raw: snapshot.context, scheme: pending.scheme)
-        if let reason = decision.failureReason { return reason }
-        pinyinState.pending = nil
-        if let id = pending.recordID {
-            completionLog?.showPinyinRecord(id, text: Self.pinyinDisplayText(pending.offer.output), nextTab: pending.chunk)
-        }
-        CotabbyLogger.suggestion.info("Pinyin offer verified after host publication: evidence=\(evidence.rawValue)")
-        showPinyinOffer(pending.offer, chunk: pending.chunk, recordID: pending.recordID)
-        return nil
-    }
-
-    private func showPinyinOffer(_ offer: PinyinOffer, chunk: String, recordID: String?) {
-        closePinyinRecord(reason: "Replaced by a newer pinyin suggestion")
-        pinyinState.logRecordID = recordID
-        pinyinState.offer = offer
-        pinyinOfferPresenter?.show(Self.pinyinDisplayText(offer.output), accepting: chunk, above: offer.caretRect)
-        updateAcceptInterception()
-    }
-
-    /// Typing can extend the accepted prefix of an already visible card before the next search finishes.
-    private func updateVisiblePinyinOffer(for keys: String, scheme: PinyinScheme) {
-        guard let offer = pinyinState.offer else { return }
-        guard let chunk = Self.pinyinAcceptancePrefix(offer, keys: keys, scheme: scheme) else {
-            withdrawPinyinOffer()
-            return
-        }
-        pinyinOfferPresenter?.show(Self.pinyinDisplayText(offer.output), accepting: chunk, above: offer.caretRect)
-    }
-
     /// How the field shows the keys, which decides whether an offer may be made and accepted.
     enum PinyinCompositionEvidence: String {
         /// The host marks text as uncommitted (the composition).
@@ -284,7 +77,6 @@ extension SuggestionCoordinator {
             }
             pinyinState.verifyPointerLocation = false
         }
-        revealPendingPinyinOffer(in: snapshot)
     }
 
     /// Notes’ detached note window takes its title from the first line, including an active
@@ -554,7 +346,6 @@ extension SuggestionCoordinator {
         if !pinyinState.isAccepting { closePinyinRecord(reason: reason) }
         guard pinyinState.offer != nil else { return }
         pinyinState.offer = nil
-        pinyinOfferPresenter?.hide()
         updateAcceptInterception()
     }
 

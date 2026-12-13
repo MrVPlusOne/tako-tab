@@ -232,12 +232,6 @@ final class RigSuggestionEngine: SuggestionGenerating {
         return await continuationProvider?(continuation, maxTokens)
     }
 
-    var pinyinOutput: PinyinSuggestionOutput?
-
-    func pinyinSuggestion(for request: SuggestionRequest, keys: String, scheme: PinyinScheme) async throws
-        -> PinyinSuggestionOutput? {
-        pinyinOutput
-    }
 }
 
 @MainActor

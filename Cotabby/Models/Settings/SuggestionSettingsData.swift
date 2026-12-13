@@ -43,9 +43,6 @@ struct SuggestionCompletionSettings: Equatable {
     /// While the user types fast, the ghost offers only the next word; the rest shows once they pause
     /// or take a word with Tab. Display only: generation is the same either way.
     var showsNextWordOnlyWhileTyping: Bool = true
-    /// Off: suggestions while composing pinyin in a Chinese input method are an experiment the user
-    /// turns on, choosing how they type syllables (`PinyinSuggestionMode`).
-    var pinyinSuggestions = PinyinSuggestionMode.off
 }
 
 /// Optional request context and user-authored personalization.
@@ -170,8 +167,6 @@ extension SuggestionSettingsData {
     var suggestWithinWords: Bool { completion.suggestWithinWords }
 
     var showsNextWordOnlyWhileTyping: Bool { completion.showsNextWordOnlyWhileTyping }
-
-    var pinyinSuggestions: PinyinSuggestionMode { completion.pinyinSuggestions }
 
     var isSurfaceContextEnabled: Bool { context.isSurfaceContextEnabled }
 

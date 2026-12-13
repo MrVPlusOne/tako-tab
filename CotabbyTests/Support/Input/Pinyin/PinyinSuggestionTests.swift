@@ -94,119 +94,6 @@ final class PinyinSuggestionTests: XCTestCase {
         XCTAssertEqual(full.apply(kind: .textMutation, keyCode: 41, characters: ";", scheme: .fullPinyin), .ended(.other))
     }
 
-    /// A character split across byte-level tokens is checked once it is whole; healed bytes come
-    /// first; the English reading allows one leading space.
-    func testConstraintChecksDecodedBytes() throws {
-        let matcher = PinyinKeyMatcher(keys: "vsw", scheme: .sogouShuangpin, readings: readings)
-        let zhong = Array("中".utf8)
-        var constraint = PinyinReadingConstraint(reading: .chinese, matcher: matcher, literal: Array(" ".utf8))
-        constraint = try XCTUnwrap(constraint.feeding(Array(" ".utf8)))
-        constraint = try XCTUnwrap(constraint.feeding(Array(zhong[0..<2])), "an incomplete character waits")
-        XCTAssertFalse(constraint.isSatisfied)
-        constraint = try XCTUnwrap(constraint.feeding([zhong[2]] + Array("文化".utf8)))
-        XCTAssertTrue(constraint.isSatisfied)
-        XCTAssertEqual(constraint.matched, "中文")
-        XCTAssertNil(PinyinReadingConstraint(reading: .chinese, matcher: matcher, literal: []).feeding(Array("爱".utf8)))
-        XCTAssertNil(PinyinReadingConstraint(reading: .chinese, matcher: matcher, literal: []).feeding([]))
-
-        let english = PinyinReadingConstraint(reading: .english, matcher: PinyinKeyMatcher(keys: "mark", scheme: .fullPinyin,
-                                                                                            readings: readings), literal: [])
-        let marked = try XCTUnwrap(english.feeding(Array(" Markdown".utf8)))
-        XCTAssertTrue(marked.isSatisfied)
-        XCTAssertEqual(marked.matched, "Mark")
-        XCTAssertNil(english.feeding(Array("  mark".utf8)), "one space at most")
-    }
-
-    /// The search keeps the likelier reading, scored over the full distribution.
-    func testSearchPicksTheLikelierReading() throws {
-        let tokens: [Int32: String] = [1: "中", 2: "文", 3: "种", 4: " vs", 5: "!"]
-        // After nothing: 中 likely, 种 less so; after 中: 文.
-        let table: [[Int32]: [(Int32, Float)]] = [
-            []: [(1, -0.5), (3, -2), (4, -6), (5, -1)],
-            [1]: [(2, -0.2), (5, -1)],
-            [3]: [(2, -3)]
-        ]
-        let scorer: ([Int32], PinyinReadingConstraint) -> [PinyinReadingSearch.ScoredToken] = { path, _ in
-            (table[path] ?? []).map { PinyinReadingSearch.ScoredToken(token: $0.0, bytes: Array(tokens[$0.0]!.utf8), logprob: $0.1) }
-        }
-        let result = try XCTUnwrap(PinyinReadingSearch.best(keys: "vsw", scheme: .sogouShuangpin, literal: [],
-                                                             readings: readings, scorer: scorer))
-        XCTAssertEqual(result.reading, .chinese)
-        XCTAssertEqual(result.matched, "中文")
-        XCTAssertEqual(result.tokens, [1, 2])
-        XCTAssertEqual(result.logprob, -0.7, accuracy: 0.0001)
-        XCTAssertNil(PinyinReadingSearch.best(keys: "ol", scheme: .sogouShuangpin, literal: [], readings: readings,
-                                              scorer: scorer), "nothing consistent: no suggestion")
-    }
-
-    func testGeneratedSuggestionsUseModernPolyphoneReadings() {
-        let first = PinyinKeyMatcher(keys: "jm", scheme: .sogouShuangpin)
-        XCTAssertNil(first.explainedPrefixLength(of: "咸"))
-        XCTAssertNil(first.explainedPrefixLength(of: "前"))
-        XCTAssertNil(PinyinKeyMatcher(keys: "yi", scheme: .sogouShuangpin).explainedPrefixLength(of: "儗"))
-        XCTAssertEqual(first.explainedPrefixLength(of: "检"), 1)
-        XCTAssertEqual(PinyinKeyMatcher(keys: "hh", scheme: .sogouShuangpin).explainedPrefixLength(of: "行"), 1)
-        XCTAssertEqual(PinyinKeyMatcher(keys: "x;", scheme: .sogouShuangpin).explainedPrefixLength(of: "行"), 1)
-    }
-
-    func testFourShuangpinSyllablesKeepAWholeCharacterBelowTheByteLeaders() throws {
-        let keys = "jmiayixw"
-        var composition = PinyinComposition()
-        for key in keys {
-            _ = composition.apply(kind: .textMutation, keyCode: 0, characters: String(key), scheme: .sogouShuangpin)
-        }
-        XCTAssertEqual(composition.keys, keys)
-        XCTAssertEqual(composition.visibleSpelling(in: "正文jm'ia'yi'xw", after: "正文", candidateVisible: false), "jm'ia'yi'xw")
-        typealias Token = PinyinReadingSearch.ScoredToken
-        let root = (0..<4).map { Token(token: Int32($0), bytes: [UInt8(0xe4 + $0)], logprob: -4) }
-            + [Token(token: 245, bytes: Array("检".utf8), logprob: -8.12)]
-        let words = ["查", "一", "下"]
-        let result = PinyinReadingSearch.best(keys: keys, scheme: .sogouShuangpin, literal: []) { path, _ in
-            if path.isEmpty { return root }
-            guard path.first == 245, path.count <= words.count else { return [] }
-            return [Token(token: Int32(245 + path.count), bytes: Array(words[path.count - 1].utf8), logprob: -0.5)]
-        }
-        XCTAssertEqual(try XCTUnwrap(result).matched, "检查一下")
-    }
-
-    func testVocabularyMaskChecksWholeTokensAndOnlyAllowsCompletableSplitBytes() {
-        let readings = PinyinReadings(text: "检\tjian\n查\tcha\n一\tyi\n下\txia\n")
-        let matcher = PinyinKeyMatcher(keys: "jmiayixw", scheme: .sogouShuangpin, readings: readings)
-        let state = PinyinReadingConstraint(reading: .chinese, matcher: matcher, literal: [])
-        let word = Array("检".utf8)
-        let pieces = [Array("检查一下。".utf8), Array("检错".utf8), word, [word[0]], [0xf0], Array("检".utf8) + [0xff]]
-        let masks = PinyinReadingSearch.Masks()
-        let mask = masks.mask(for: state) { prefixes in
-            XCTAssertTrue(prefixes.contains(word))
-            // A superset is deliberate: the full token must pass the constraint, including
-            // any second character and whether its last UTF-8 bytes can finish a legal character.
-            var packed: [UInt8] = [], ends: [Int32] = []
-            for piece in pieces { packed += piece; ends.append(Int32(packed.count)) }
-            return .init(ids: Array(0..<Int32(pieces.count)), ends: ends, bytes: packed)
-        }
-        XCTAssertEqual(mask.tokenIDs, [0, 2, 3])
-        XCTAssertEqual(mask.ends, [1, 2, 3])
-        XCTAssertEqual(masks.mask(for: state) { _ in XCTFail("mask must be reused"); return .init(ids: [], ends: [], bytes: []) }.ends, mask.ends)
-    }
-
-    func testSplitHanCharacterMustClearTheJointProbabilityFloor() {
-        typealias Token = PinyinReadingSearch.ScoredToken
-        let bytes = Array("检".utf8)
-        let limits = PinyinReadingSearch.Limits(beamWidth: 4, minimumLogprob: -3)
-        func search(byteCost: Float) -> String? {
-            PinyinReadingSearch.best(keys: "jm", scheme: .sogouShuangpin, literal: [], limits: limits) { path, _ in
-                if path.isEmpty {
-                    return [Token(token: 1, bytes: [bytes[0]], logprob: -1), Token(token: 2, bytes: [0x20], logprob: -2),
-                            Token(token: 3, bytes: [0x21], logprob: -3)]
-                }
-                guard path[0] == 1, path.count < bytes.count else { return [] }
-                return [Token(token: Int32(10 + path.count), bytes: [bytes[path.count]], logprob: byteCost)]
-            }?.matched
-        }
-        XCTAssertEqual(search(byteCost: -0.5), "检")
-        XCTAssertNil(search(byteCost: -2))
-    }
-
     func testOfferStaysWhileItStillFitsTheKeys() {
         let output = PinyinSuggestionOutput(reading: .chinese, matched: "中文", text: "中文输入法", logprob: -1, decodedTokens: 3)
         let offer = PinyinOffer(keys: "vs", output: output, caretRect: .zero)
@@ -235,19 +122,6 @@ final class PinyinSuggestionTests: XCTestCase {
         XCTAssertEqual(composition.role(of: .textMutation, keyCode: 0, characters: "y", composingSourceActive: true), .composes)
         XCTAssertEqual(composition.role(of: .textMutation, keyCode: 41, characters: ";", composingSourceActive: true), .composes)
         XCTAssertTrue(composition.isComposing)
-    }
-
-    /// Only a Latin word or number at the caret is healed: after Chinese, punctuation, a line break or
-    /// an empty field the healed bytes would have to come before the reading, and nothing would fit.
-    func testHealingOnlyContinuesALatinWord() {
-        let heals = { LlamaSuggestionEngine.pinyinHealsPromptEnd(precedingText: $0) }
-        XCTAssertTrue(heals("I pushed an upd"))
-        XCTAssertTrue(heals("version 2"))
-        XCTAssertFalse(heals("好的，让我来"))
-        XCTAssertFalse(heals("好的，"))
-        XCTAssertFalse(heals("Hello "))
-        XCTAssertFalse(heals("line\n"))
-        XCTAssertFalse(heals(""))
     }
 
     private func apply(
