@@ -48,7 +48,21 @@ final class SuggestionUnitsTests: XCTestCase {
         for text in [" world, and then", "you? Yes", "个模型，然后把这个模型上传到", "  ", "", "資料、内容。"] {
             XCTAssertEqual(SuggestionUnits.all(in: text).joined(), text)
         }
-        XCTAssertEqual(SuggestionUnits.all(in: "个模型，然后把这个模型上传到"), ["个", "模型，", "然后", "把", "这个", "模型", "上传", "到"])
+        XCTAssertEqual(SuggestionUnits.all(in: "个模型，然后把这个模型上传到"), ["个", "模型", "，然后", "把", "这个", "模型", "上传", "到"])
+    }
+
+    func testCommaAndMixedScriptBoundariesPreserveTheRemainder() {
+        for (text, first) in [("结果，看看", "结果"), ("上下文,然后", "上下文"),
+                              ("cache命中后", "cache"), ("cache，看看", "cache"),
+                              ("cache,看看", "cache"), ("UTF-8编码", "UTF-8"),
+                              ("，cache再查", "，cache"), ("v2.1版本", "v2.1")] {
+            XCTAssertEqual(SuggestionUnits.next(in: text), first)
+            XCTAssertEqual(SuggestionUnits.all(in: text).joined(), text)
+        }
+        XCTAssertEqual(SuggestionUnits.all(in: "结果，cache命中"), ["结果", "，cache", "命中"])
+        XCTAssertEqual(SuggestionUnits.next(in: "结果，"), "结果")
+        XCTAssertEqual(SuggestionUnits.next(in: "，"), "，")
+        XCTAssertEqual(SuggestionUnits.next(in: "report, and"), "report, ")
     }
 
     /// A word is complete once something follows it; Chinese splits into words without spaces.

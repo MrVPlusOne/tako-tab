@@ -14,6 +14,11 @@ final class NextTabUnitTests: XCTestCase {
         XCTAssertNil(NextTabUnit.range(in: text, consumedUTF16: 21))
     }
 
+    func testChineseCommaAndScriptSwitchUnderlineOnlyTheFirstWord() {
+        XCTAssertEqual(NextTabUnit.range(in: "结果，查看", consumedUTF16: 0), NSRange(location: 0, length: 2))
+        XCTAssertEqual(NextTabUnit.range(in: "cache命中", consumedUTF16: 0), NSRange(location: 0, length: 5))
+    }
+
     func testPinyinUnderlineCoversTheMatchAndLeavesTrailingSpacesUnmarked() {
         XCTAssertEqual(NextTabUnit.underlineRange(of: "试试，"), NSRange(location: 0, length: 3))
         XCTAssertEqual(NextTabUnit.underlineRange(of: "two words "), NSRange(location: 0, length: 9))

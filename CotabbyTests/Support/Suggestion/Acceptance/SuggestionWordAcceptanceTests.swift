@@ -68,10 +68,10 @@ final class SuggestionWordAcceptanceTests: XCTestCase {
         }
     }
 
-    /// Chinese punctuation ends the word before it, as in English; an opening bracket starts the
-    /// word after it.
+    /// A clause comma and an opening bracket start the following word; the sentence terminator stays with the
+    /// preceding word.
     func test_unit_spacelessWordTakesThePunctuationThatEndsIt() {
-        XCTAssertEqual(SuggestionUnits.all(in: "資料、内容。"), ["資料、", "内容。"])
+        XCTAssertEqual(SuggestionUnits.all(in: "資料、内容。"), ["資料", "、内容。"])
         XCTAssertEqual(SuggestionUnits.all(in: "看「資料」吧"), ["看", "「資料」", "吧"])
         XCTAssertEqual(SuggestionUnits.next(in: "好 world"), "好 ", "the space after it too, not the next word")
     }

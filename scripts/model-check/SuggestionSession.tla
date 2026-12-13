@@ -16,7 +16,7 @@
 (*   "."       ASCII punctuation                                           *)
 (*   "H"       a Han character that starts a word (segmentation stand-in)  *)
 (*   "h"       a Han character that continues the word before it           *)
-(*   ","       CJK clause punctuation (binds to the word before it)        *)
+(*   ","       CJK clause comma (waits with the next word)               *)
 (*                                                                         *)
 (* README.md lists what is left out, the properties, and which Fix         *)
 (* switches the shipped code already has.                                  *)
@@ -136,7 +136,16 @@ CJKPunctEnd(s, i, lim) == IF i < lim /\ IsCJKPunct(s[i]) THEN CJKPunctEnd(s, i +
 \* endOfTrailingPunctuation: the punctuation that ends a space-less word (no opening brackets in
 \* the alphabet).
 RECURSIVE TrailEnd(_, _, _)
-TrailEnd(s, i, lim) == IF i < lim /\ ~IsLetter(s[i]) THEN TrailEnd(s, i + 1, lim) ELSE i
+TrailEnd(s, i, lim) == IF i < lim /\ ~IsLetter(s[i]) /\ ~IsCJKPunct(s[i]) THEN TrailEnd(s, i + 1, lim) ELSE i
+
+\* A Latin term ends at the next Han character or deferred clause comma.
+RECURSIVE LatinEnd(_, _, _)
+LatinEnd(s, i, lim) == IF i < lim /\ ~IsHan(s[i]) /\ ~IsCJKPunct(s[i]) THEN LatinEnd(s, i + 1, lim) ELSE i
+
+BodyEnd(s, ts, te) ==
+    LET b == CJKPunctEnd(s, ts, te)
+    IN IF b = te THEN te
+       ELSE IF IsHan(s[b]) THEN TrailEnd(s, WordEnd(s, b, te), te) ELSE LatinEnd(s, b, te)
 
 HasWordChar(s, from, to) == \E k \in from..(to - 1) : IsLetter(s[k])
 -----------------------------------------------------------------------------
@@ -148,17 +157,13 @@ BoundWord(s, ts, te) ==
     IF HasWordChar(s, ts, te) \/ IsHan(s[ts]) \/ IsCJKPunct(s[ts]) THEN 0
     ELSE LET n == SkipSpaces(s, te)
              we == RunEnd(s, n)
-         IN IF n < we /\ HasWordChar(s, n, we) /\ ~IsHan(s[n]) THEN we ELSE 0
+         IN IF n < we /\ HasWordChar(s, n, we) /\ ~IsHan(s[n]) THEN BodyEnd(s, n, we) ELSE 0
 
 ChunkLen(s) ==
     IF Len(s) = 0 THEN 0
     ELSE LET ts == SkipSpaces(s, 1)
              te == RunEnd(s, ts)
-             i1 == IF ts < te /\ IsHan(s[ts]) THEN TrailEnd(s, WordEnd(s, ts, te), te)
-                   ELSE IF ts < te /\ IsCJKPunct(s[ts])
-                        THEN LET pe == CJKPunctEnd(s, ts, te)
-                             IN IF pe < te /\ IsHan(s[pe]) THEN TrailEnd(s, WordEnd(s, pe, te), te) ELSE pe
-                   ELSE te
+             i1 == BodyEnd(s, ts, te)
              i2 == IF ts < i1 /\ BoundWord(s, ts, i1) # 0 THEN BoundWord(s, ts, i1) ELSE i1
              i3 == IF ts < i2 THEN SkipSpaces(s, i2) ELSE i2      \* the spaces that end it
          IN i3 - 1

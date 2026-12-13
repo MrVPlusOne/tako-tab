@@ -111,7 +111,7 @@ final class PinyinSuggestionTests: XCTestCase {
         let output = PinyinSuggestionOutput(reading: .chinese, matched: "试试", text: "试试，但是还有别的办法",
                                            logprob: -1, decodedTokens: 2)
         let offer = PinyinOffer(keys: "uiui", output: output, caretRect: .zero)
-        XCTAssertEqual(SuggestionCoordinator.pinyinAcceptancePrefix(offer, keys: "uiui", scheme: .sogouShuangpin), "试试，")
+        XCTAssertEqual(SuggestionCoordinator.pinyinAcceptancePrefix(offer, keys: "uiui", scheme: .sogouShuangpin), "试试")
         XCTAssertEqual(SuggestionUnits.prefix(in: "one two three", covering: 6), "one two ")
     }
 

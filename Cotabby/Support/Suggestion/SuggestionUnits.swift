@@ -23,7 +23,8 @@ nonisolated enum SuggestionUnits {
     /// starts the next unit. Punctuation with no word before it in the unit (". I'll" after a word
     /// the user typed) binds to the word after it, since alone it is not worth a keypress.
     /// Punctuation inside a word ("don't", "U.S.A") and opening brackets ("(hello)", "「資料」")
-    /// stay with their word.
+    /// stay with their word. A Chinese clause comma waits with the next unit, so accepting
+    /// a conversion does not also commit the model’s guessed separator.
     ///
     /// This is intentionally a user-facing chunking rule rather than a model-token rule.
     static func next(in remainingText: String) -> String {
@@ -74,17 +75,19 @@ nonisolated enum SuggestionUnits {
     /// without spaces. A token with no word in it (". I'll", ", and") runs on to the word after it.
     private static func wordEnd(in text: String, token: Range<String.Index>) -> String.Index {
         var end = token.upperBound
-        // Space-less scripts (CJK, Japanese, Korean, Thai, ...) put no whitespace between words, so the
-        // token is a whole run. Segment it with ICU word breaking and take only the first word with the
-        // punctuation that ends it, so one Tab advances by a single word as in space-delimited text.
-        if isSpaceless(text[token.lowerBound]),
-           let segmented = firstSegmentedWordEnd(in: text, from: token.lowerBound, notPast: token.upperBound) {
-            end = endOfTrailingPunctuation(in: text, from: segmented, notPast: token.upperBound)
-        } else if text[token.lowerBound].bindsToPrecedingSpacelessWord || text[token.lowerBound].isCJKOpeningBracket {
-            // A token can also begin with CJK punctuation: opening brackets, which belong to the word
-            // after them, or a comma or full stop the user's own word left behind. Chunk it without
-            // taking everything up to the next whitespace.
-            end = endOfPunctuationLedChunk(in: text, from: token.lowerBound, notPast: token.upperBound)
+        // Keep a deferred comma or opening quote on the next unit. Looking past it also
+        // lets a mixed-script clause start with either a Chinese word or a Latin one.
+        let body = text[token].firstIndex { !$0.bindsToPrecedingSpacelessWord && !$0.isCJKOpeningBracket && $0 != "," }
+        if let body, isSpaceless(text[body]),
+           let segmented = firstSegmentedWordEnd(in: text, from: body, notPast: end) {
+            end = endOfTrailingPunctuation(in: text, from: segmented, notPast: end)
+        } else if let body, let boundary = text[body..<end].firstIndex(where: {
+            isSpaceless($0) || $0.isCJKClauseComma || $0.isCJKOpeningBracket
+        }) {
+            // Whitespace does not delimit an English term inside Chinese prose. Keep its
+            // internal punctuation (UTF-8, v2.1), and leave the following clause for another Tab.
+            end = boundary
+            while end > body, text[text.index(before: end)] == "," { end = text.index(before: end) }
         }
         return wordBoundToLeadingPunctuation(in: text, punctuation: token.lowerBound..<end) ?? end
     }
@@ -110,21 +113,7 @@ nonisolated enum SuggestionUnits {
         guard wordStart < next, text[wordStart..<next].contains(where: \.isAcceptanceWordCharacter),
               !isSpaceless(text[wordStart])
         else { return nil }
-        return next
-    }
-
-    /// The end of a chunk that starts with a run of CJK punctuation. Like ", and" in space-delimited
-    /// text, the run binds to the word after it ("，当我"): alone it is not worth a keypress.
-    private static func endOfPunctuationLedChunk(
-        in text: String,
-        from start: String.Index,
-        notPast limit: String.Index
-    ) -> String.Index {
-        let punctuationEnd = endOfCJKPunctuationRun(in: text, from: start, notPast: limit, includingOpeners: true)
-        guard punctuationEnd < limit, isSpaceless(text[punctuationEnd]),
-              let wordEnd = firstSegmentedWordEnd(in: text, from: punctuationEnd, notPast: limit)
-        else { return punctuationEnd }
-        return endOfTrailingPunctuation(in: text, from: wordEnd, notPast: limit)
+        return wordEnd(in: text, token: wordStart..<next)
     }
 
     /// The index past the punctuation that ends a space-less word ("、", "。", "」", or a period
@@ -135,6 +124,7 @@ nonisolated enum SuggestionUnits {
         var cursor = start
         while cursor < limit {
             let character = text[cursor]
+            guard !character.isCJKClauseComma, character != "," else { break }
             guard character.bindsToPrecedingSpacelessWord
                 || (!character.isAcceptanceWordCharacter && !isSpaceless(character)
                     && !character.isCJKOpeningBracket && !"([{\"'\u{201C}\u{2018}".contains(character)) else { break }
@@ -161,29 +151,6 @@ nonisolated enum SuggestionUnits {
             return nil
         }
         return min(wordEnd, limit)
-    }
-
-    /// The index just past the contiguous run of CJK punctuation starting at `start`, clamped to
-    /// `limit`. Returns `start` unchanged when the character there is not such punctuation, so the
-    /// word-binding call site degrades to "no extension". `includingOpeners` is true only for the
-    /// peel path: a trailing extension must stop before an opening bracket (it belongs to the next
-    /// word), while a punctuation-led peel takes the whole mixed run.
-    private static func endOfCJKPunctuationRun(
-        in text: String,
-        from start: String.Index,
-        notPast limit: String.Index,
-        includingOpeners: Bool = false
-    ) -> String.Index {
-        var cursor = start
-        while cursor < limit {
-            let character = text[cursor]
-            guard character.bindsToPrecedingSpacelessWord
-                || (includingOpeners && character.isCJKOpeningBracket) else {
-                break
-            }
-            cursor = text.index(after: cursor)
-        }
-        return cursor
     }
 
     /// The units of `text` in order. Joined, they give back `text`; whitespace after the last word
