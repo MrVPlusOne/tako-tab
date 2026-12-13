@@ -63,9 +63,12 @@ nonisolated enum SuggestionUnits {
         // Keep a deferred comma or opening quote on the next unit. Looking past it also
         // lets a mixed-script clause start with either a Chinese word or a Latin one.
         let body = text[token].firstIndex { !$0.isCJKPunctuation && $0 != "," }
-        if let body, isSpaceless(text[body]),
-           let segmented = firstSegmentedWordEnd(in: text, from: body, notPast: end) {
-            end = endOfTrailingPunctuation(in: text, from: segmented, notPast: end)
+        if let body, isSpaceless(text[body]) {
+            // ICU can return no word for a punctuation-only run such as a kana middle dot.
+            // Keep the run consumable even when it has no lexical boundary.
+            if let segmented = firstSegmentedWordEnd(in: text, from: body, notPast: end) {
+                end = endOfTrailingPunctuation(in: text, from: segmented, notPast: end)
+            }
         } else if let body, let boundary = text[body..<end].firstIndex(where: {
             isSpaceless($0) || $0.isCJKClauseComma || $0.isCJKOpeningBracket
         }) {

@@ -65,6 +65,12 @@ final class SuggestionUnitsTests: XCTestCase {
         XCTAssertEqual(SuggestionUnits.next(in: "report, and"), "report, ")
     }
 
+    func testSpacelessPunctuationWithoutAnICUWordStillAdvances() {
+        for text in ["・", "･", "々"] {
+            XCTAssertEqual(SuggestionUnits.next(in: text), text)
+        }
+    }
+
     /// A word is complete once something follows it; Chinese splits into words without spaces.
     func test_firstUnitIsCompleteOnceSomethingFollowsIt() {
         XCTAssertFalse(SuggestionUnits.hasCompleteFirstUnit(" wor"))
