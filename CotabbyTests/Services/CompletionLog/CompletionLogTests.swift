@@ -123,25 +123,23 @@ final class CompletionLogTests: XCTestCase {
                        .complete(" day. Thanks a lot"))
     }
 
-    func testPinyinCardRecordsItsKeysReadingAndConfirmedOutcomeByIdentity() throws {
+    func testArchivedPinyinRecordSurvivesSavingAndReloading() async throws {
         let store = CompletionLogStore(directory: directory)
-        let recorder = CompletionLogRecorder(store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: Self.recordingDefaults())
-        let raw = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "正文")
-        let context = FocusedInputContext(snapshot: raw, generation: 1)
-        let request = SuggestionRequestFactory.buildRequest(context: context, settings: CotabbyTestFixtures.settingsSnapshot(),
-                                                            configuration: .standard).request
-        let result = SuggestionResult(generation: 1, rawText: "检查一下。", text: "检查一下。", latency: 0.1)
-        let details = CompletionRecord.Pinyin(keys: "jmiayixw", scheme: .sogouShuangpin, reading: .chinese, matched: "检查一下", nextTab: "检查一下。")
-        let first = try XCTUnwrap(recorder.recordPinyin(request, result: result, search: details, hiddenReason: nil))
-        let second = try XCTUnwrap(recorder.recordPinyin(request, result: result, search: details, hiddenReason: nil))
-        recorder.endPinyinRecord(first, context: context, accepted: nil, reason: "Composition ended")
-        recorder.endPinyinRecord(second, context: context, accepted: "检查一下。", reason: "Inserted")
-        XCTAssertNotEqual(first, second)
-        XCTAssertEqual(store.record(withID: first)?.outcome.hiddenBy, "Composition ended")
-        XCTAssertEqual(store.record(withID: second)?.outcome.acceptedText, "检查一下。")
-        XCTAssertEqual(store.record(withID: second)?.output.shown, result.text)
-        XCTAssertEqual(store.record(withID: second)?.pinyin, details)
-        XCTAssertEqual(store.record(withID: second)?.prompt, request.prompt)
+        let example = record(prompt: "Example", key: "archived")
+        let data = try JSONEncoder().encode(example)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["pinyin"] = ["keys": "vswf", "scheme": "sogouShuangpin", "reading": "chinese",
+                            "matched": "中文", "nextTab": "中文"]
+        let archived = try JSONDecoder().decode(CompletionRecord.self, from: JSONSerialization.data(withJSONObject: object))
+        let id = store.add(archived, screenshot: nil)
+        store.update(id) { $0.saved = true }
+        await store.flush()
+
+        let reloaded = try XCTUnwrap(CompletionLogStore(directory: directory).record(withID: id))
+        XCTAssertEqual(reloaded.pinyin?.scheme, .sogouShuangpin)
+        XCTAssertEqual(reloaded.pinyin?.reading, .chinese)
+        XCTAssertEqual(reloaded.pinyin?.keys, "vswf")
+        XCTAssertEqual(reloaded.pinyin?.nextTab, "中文")
     }
 
     func test_recorderStoresTheRequestAndWhatTheUserTypedNext() async throws {

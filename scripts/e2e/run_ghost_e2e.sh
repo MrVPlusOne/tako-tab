@@ -16,9 +16,6 @@
 #   GHOST_E2E_SCRIPTS=chinese  which scenarios to type, in order (default: "english chinese mixed";
 #                          the Chinese and mixed ones type through a simulated input method, English
 #                          words in the mixed one committed with Return)
-#   GHOST_E2E_SCRIPTS=pinyin  real WeChat input method in Shuangpin mode; enable pinyin cards
-#                          in the running app first. Reads the visible card, presses Tab and
-#                          checks the test window received exactly its text. No app restart.
 #   GHOST_E2E_DEBUG=1      launch Tako Tab with -cotabby-debug (full JSONL logs and LLM I/O)
 #   COTABBY_APP=<path>     the Tako Tab.app to test (default: the running one)
 #   GHOST_E2E_OUT=<dir>    where the trace and report go (default: ~/tmp/cotabby-e2e)
@@ -62,26 +59,22 @@ launch_args=()
 [[ "${GHOST_E2E_DEBUG:-}" == 1 ]] && launch_args=(--args -cotabby-debug)
 
 scripts=${GHOST_E2E_SCRIPTS:-english chinese mixed}
-if [[ "$scripts" != pinyin ]]; then
-    : > "$trace"
-    trap 'restart_cotabby "$app"' EXIT
-fi
+: > "$trace"
+trap 'restart_cotabby "$app"' EXIT
 status=0
 for script in $scripts; do
     /usr/bin/python3 "$root/scripts/e2e/require_unlocked_console.py"
-    if [[ "$script" != pinyin ]]; then
-        composing_env=()
-        [[ "$script" != english ]] && composing_env=(--env COTABBY_ASSUME_COMPOSING_INPUT_SOURCE=1)
-        restart_cotabby --env COTABBY_GHOST_TRACE="$trace" ${composing_env[@]+"${composing_env[@]}"} "$app" \
-            ${launch_args[@]+"${launch_args[@]}"}
-        sleep 3
-    fi
+    composing_env=()
+    [[ "$script" != english ]] && composing_env=(--env COTABBY_ASSUME_COMPOSING_INPUT_SOURCE=1)
+    restart_cotabby --env COTABBY_GHOST_TRACE="$trace" ${composing_env[@]+"${composing_env[@]}"} "$app" \
+        ${launch_args[@]+"${launch_args[@]}"}
+    sleep 3
     report="$out/report-$script.json"
     driver_log="$out/driver-$script.log"
     rm -f "$report" "$report.txt"
     : > "$driver_log"
     echo "== $script"
-    open -W -n --stderr "$driver_log" --env GHOST_E2E_TARGET_ID="$dev_bundle_id" --env GHOST_E2E_TRACE="$trace" --env GHOST_E2E_REPORT="$report" --env GHOST_E2E_SCRIPT="$script" \
+    open -W -n --stderr "$driver_log" --env GHOST_E2E_TRACE="$trace" --env GHOST_E2E_REPORT="$report" --env GHOST_E2E_SCRIPT="$script" \
         ${GHOST_E2E_PHRASES:+--env GHOST_E2E_PHRASES="$GHOST_E2E_PHRASES"} "$e2e_app"
     if [[ ! -s "$report" || ! -s "$report.txt" ]]; then
         echo "The test app did not finish writing $report and its summary." >&2

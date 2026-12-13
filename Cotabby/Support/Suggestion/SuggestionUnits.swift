@@ -16,8 +16,8 @@ import Foundation
 /// Pure, and `nonisolated` so sessions, tests and the decode thread can call it.
 nonisolated enum SuggestionUnits {
     /// Accepts optional leading whitespace, the next word, and everything that ends it: the
-    /// punctuation right after the word and the spaces after that (`you? ` then `Yes`, `資料、` then
-    /// `内容`). Taking the word usually means wanting the space after it too, so one Tab inserts it,
+    /// punctuation right after the word and the spaces after that (`you? ` then `Yes`, `資料` then
+    /// `、内容`). Taking the word usually means wanting the space after it too, so one Tab inserts it,
     /// and the rare wrong space or period is one Delete (Dec 9; until then a unit never ended in
     /// punctuation or whitespace, and both led the next unit instead). A line break is not taken: it
     /// starts the next unit. Punctuation with no word before it in the unit (". I'll" after a word
@@ -55,21 +55,6 @@ nonisolated enum SuggestionUnits {
         return String(remainingText[..<index])
     }
 
-    /// The shortest prefix of whole Tab units covering a match. Pinyin can explain more than one
-    /// segmented word, and a partial English spelling can end in the middle of its first word.
-    static func prefix(in text: String, covering minimumCharacters: Int) -> String? {
-        guard minimumCharacters > 0, minimumCharacters <= text.count else { return nil }
-        var end = text.startIndex
-        var count = 0
-        while count < minimumCharacters {
-            let unit = next(in: String(text[end...]))
-            guard !unit.isEmpty else { return nil }
-            count += unit.count
-            end = text.index(end, offsetBy: unit.count)
-        }
-        return String(text[..<end])
-    }
-
     /// Where the unit's word ends inside the whitespace-delimited `token`, the punctuation that ends
     /// the word included: the whole token in space-delimited text; the first ICU word in a run
     /// without spaces. A token with no word in it (". I'll", ", and") runs on to the word after it.
@@ -77,7 +62,7 @@ nonisolated enum SuggestionUnits {
         var end = token.upperBound
         // Keep a deferred comma or opening quote on the next unit. Looking past it also
         // lets a mixed-script clause start with either a Chinese word or a Latin one.
-        let body = text[token].firstIndex { !$0.bindsToPrecedingSpacelessWord && !$0.isCJKOpeningBracket && $0 != "," }
+        let body = text[token].firstIndex { !$0.isCJKPunctuation && $0 != "," }
         if let body, isSpaceless(text[body]),
            let segmented = firstSegmentedWordEnd(in: text, from: body, notPast: end) {
             end = endOfTrailingPunctuation(in: text, from: segmented, notPast: end)
@@ -100,7 +85,7 @@ nonisolated enum SuggestionUnits {
     ) -> String.Index? {
         let first = text[punctuation.lowerBound]
         guard !text[punctuation].contains(where: \.isAcceptanceWordCharacter),
-              !isSpaceless(first), !first.bindsToPrecedingSpacelessWord, !first.isCJKOpeningBracket
+              !isSpaceless(first), !first.isCJKPunctuation
         else { return nil }
         var next = punctuation.upperBound
         while next < text.endIndex, text[next].isWhitespace {
@@ -125,7 +110,7 @@ nonisolated enum SuggestionUnits {
         while cursor < limit {
             let character = text[cursor]
             guard !character.isCJKClauseComma, character != "," else { break }
-            guard character.bindsToPrecedingSpacelessWord
+            guard character.isCJKSentenceTerminator || character.isCJKClosingPunctuation
                 || (!character.isAcceptanceWordCharacter && !isSpaceless(character)
                     && !character.isCJKOpeningBracket && !"([{\"'\u{201C}\u{2018}".contains(character)) else { break }
             cursor = text.index(after: cursor)
@@ -316,13 +301,8 @@ nonisolated extension Character {
         self == "\u{3001}" || self == "\u{FF0C}" || self == "\u{FF64}"
     }
 
-    /// CJK punctuation that binds to the space-less word it follows for acceptance chunking: clause
-    /// commas, sentence terminators, and closing brackets/quotes. One Tab then accepts `読み、` as a
-    /// unit, and a chunk can never start at a punctuation cliff that would swallow the rest of the
-    /// run. Opening brackets are excluded because they belong to the next word, and every contributing
-    /// set is CJK-only (ASCII punctuation is never a member), so this can never affect space-delimited
-    /// text.
-    var bindsToPrecedingSpacelessWord: Bool {
-        isCJKClauseComma || isCJKSentenceTerminator || isCJKClosingPunctuation
+    /// Punctuation that can lead a unit before the first word in a mixed-script clause.
+    var isCJKPunctuation: Bool {
+        isCJKClauseComma || isCJKSentenceTerminator || isCJKClosingPunctuation || isCJKOpeningBracket
     }
 }

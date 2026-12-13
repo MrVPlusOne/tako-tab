@@ -74,9 +74,9 @@ final class SuggestionCoordinator: ObservableObject {
     /// with infill tokens), else nil; set by the app from `LlamaRuntimeManager`. Requests use the
     /// prompt for it unless the user switched it off for that model (`usesFillInTheMiddle`).
     var fillInTheMiddleModel: () -> String? = { nil }
-    /// All presentations share one consuming key tap. Hiding one leaves Tab armed for the others.
+    /// The visible ghost and its rapid follow-up acceptance window share the consuming key tap.
     var ownsSuggestionAcceptKey: Bool {
-        overlayState.isVisible || pinyinState.offer != nil || postExhaustionAcceptanceState.isArmed
+        overlayState.isVisible || postExhaustionAcceptanceState.isArmed
     }
 
     func updateAcceptInterception() {
@@ -84,17 +84,6 @@ final class SuggestionCoordinator: ObservableObject {
     }
 
     var inputMethodComposition = InputMethodComposition()
-    /// Whether a Chinese pinyin input method is the selected input source; set by the app from
-    /// `KeyboardInputSourceMonitor`. Pinyin suggestions run only there.
-    var pinyinInputSourceProvider: () -> Bool = { false }
-    /// During an interactive screenshot the picker can receive a drag, Space, Escape or Return
-    /// while the editor remains the frontmost app.
-    var pinyinScreenCaptureIsActive: () -> Bool = { false }
-    /// Some hosts echo the keys verbatim. The selected input method’s candidate window then
-    /// distinguishes a composition from its pass-through English mode.
-    var pinyinCandidateWindowVisible: () -> Bool? = { nil }
-    /// Pinyin suggestions' own state (`SuggestionCoordinator+Pinyin`).
-    var pinyinState = PinyinSuggestionState()
 
     // Mutable coordinator state from here down. The session and the debounce/generation tasks
     // live in `interactionState` and `workController`; what remains is grouped by concern:

@@ -342,10 +342,7 @@ struct FocusSnapshotResolver {
             fieldPlaceholder: fieldPlaceholder,
             hostTextMetrics: Self.mergingRunLinePitch(hostTextMetrics, edges: observedContentEdges),
             elementFrameRect: resolvedCandidate.elementFrameRect,
-            hostMarkedTextRange: resolvedCandidate.markedTextRange ?? chromiumCompletionRange ?? smartComposeRange,
-            compositionEndsAtCaret: HostMarkedTextPolicy.compositionEndsAtCaret(
-                resolvedCandidate.markedTextRange, caret: resolvedCandidate.documentCaretLocation
-            )
+            hostMarkedTextRange: resolvedCandidate.markedTextRange ?? chromiumCompletionRange ?? smartComposeRange
         )
 
         if let reason = blockedReason(

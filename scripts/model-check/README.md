@@ -121,16 +121,6 @@ Configurations: `MC_en.cfg` (English, token limit 1), `MC_en_L2.cfg` (English, t
 `MC_ime`: Chinese text with English committed through an input method, the host reporting no
 marked text or reporting it).
 
-The separate pinyin suggestion card is checked with `./run.sh PinyinOffer`. It interleaves field changes, keyboard shortcuts and Paste-menu availability with showing and
-accepting the card. A native edit can paste once the host confirms that Escape cleared composition.
-A search that finishes before the web editor publishes the spelling stays pending for the same
-composition. It may show a card on a later publication only with verified evidence and a Paste command.
-A web edit commits the highlighted candidate with Space. The model varies the candidate dialog
-independently of the field text, including failed AX reads. Replacing a committed homophone,
-appending punctuation and releasing the tail all require positive evidence that the dialog closed. Screenshot shortcuts and the initial pointer-down for a region capture preserve the card. A subsequent field change can retire it. The ordinary tail starts
-only after the host publishes the accepted text. The coordinator and live checks cover how the
-input method actually reports its spelling and candidate window.
-
 **Budget: at most about 1 CPU-hour per change, 10 in all.** Every counterexample so far appeared
 within a minute on 4 cores; the long runs that found nothing cost almost all of the 60-80 CPU-hours
 spent. Check a change with 1-2 minute local runs of the configurations it touches, with only the
@@ -184,7 +174,7 @@ result built its session without the hold, and typing through a held word (then 
 floor to the cut, so the words shown before the hold did not come back.
 
 Since Dec 9 a Tab unit is a word with the punctuation and spaces that end it (`ChunkLen`, as
-`SuggestionUnits.next`); before, punctuation and spaces led the next unit. A unit at the end of an
+`SuggestionUnits.next`); a CJK clause comma now starts the following unit and Latin terms stop at the next spaceless-script word. A unit at the end of an
 open buffer shows once it ends in a space or punctuation, and its tokens are counted without its
 trailing spaces. Modelling it surfaced two counterexamples, both fixed in that change: a publish
 skipped while keys were in transit (the shipped rule for the in-between text) left a ghost hidden by

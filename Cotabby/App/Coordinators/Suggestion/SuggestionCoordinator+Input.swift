@@ -40,7 +40,6 @@ extension SuggestionCoordinator {
     }
 
     func handleFocusSnapshotChange(_ snapshot: FocusSnapshot) {
-        if holdsPinyinForScreenCapture(snapshot) { return }
         // Another app in front places the caret, even back in the field the user typed in before.
         if let bundleIdentifier = snapshot.bundleIdentifier, bundleIdentifier != lastFocusedBundleIdentifier {
             if lastFocusedBundleIdentifier != nil { caretTypingGate.caretPlaced() }
@@ -65,8 +64,6 @@ extension SuggestionCoordinator {
             return
         }
 
-        if isExpectedPinyinSelection(snapshot) { return }
-        reconcilePinyinFocus(snapshot)
         let changedDetail = snapshot.capability.summary
         CotabbyLogger.suggestion.trace(
             "Focus snapshot changed: app=\(snapshot.applicationName) capability=\(snapshot.capability.shortLabel) detail=\(changedDetail)"
@@ -92,11 +89,9 @@ extension SuggestionCoordinator {
             return
         }
 
-        // Escape and Paste each produce their own intermediate AX updates. The pinyin transaction
-        // checks them directly; starting ordinary prediction here would compete with its saved tail.
         // The host is showing its own inline prediction or composing text: keep any live session,
         // but neither reconcile against, generate from, nor paint over the host-owned span.
-        if pinyinState.isAccepting || updateHostMarkedTextHold(for: snapshot) {
+        if updateHostMarkedTextHold(for: snapshot) {
             return
         }
 
@@ -242,9 +237,6 @@ extension SuggestionCoordinator {
     }
 
     func handleInputEvent(_ event: CapturedInputEvent) -> Bool {
-        // A screenshot picker may leave Chrome frontmost. Its own keys must pass through,
-        // in particular Return to capture, Space to select a window and Escape to cancel.
-        if pinyinState.offer != nil, pinyinScreenCaptureIsActive() { return false }
         caretTypingGate.note(event.kind)
         recordInputPresentationTiming(event)
         // Any input answers the status mark: the user has moved on from what it said.
@@ -361,13 +353,6 @@ extension SuggestionCoordinator {
     /// suggestion already on screen stays while the caret it was made for is where it was; if the
     /// click moved it, the next focus read drops the suggestion and asks for nothing.
     func notePointerDown() {
-        if pinyinState.isAccepting || pinyinState.offer == nil {
-            endPinyinComposition(reason: "pointer down")
-        } else {
-            // A region screenshot starts with the same mouse-down as a click into the field.
-            // Keep the card until the editor reports an actual caret or composition change.
-            pinyinState.verifyPointerLocation = true
-        }
         caretTypingGate.caretPlaced()
     }
 

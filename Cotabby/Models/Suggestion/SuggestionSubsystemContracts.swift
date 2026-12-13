@@ -173,37 +173,11 @@ protocol SuggestionSettingsProviding: AnyObject {
     var snapshotPublisher: AnyPublisher<SuggestionSettingsSnapshot, Never> { get }
 }
 
-/// A short-lived range in the focused editor. Preparing it reads the spelling; only an actual
-/// acceptance selects it. Both closures check the original AX element and the live range again.
-@MainActor
-struct PinyinTextSelection {
-    let spelling: String
-    let select: () -> Bool
-    let isSelected: () -> Bool
-}
-
 @MainActor
 protocol SuggestionInserting: AnyObject {
     var lastErrorMessage: String? { get }
 
     func insert(_ suggestion: String) -> Bool
-    /// Whether this host exposes the Paste action needed after clearing a composition. A bare
-    /// synthetic Cmd-V can be ignored without any error and cannot justify sending Escape.
-    func supportsCompositionPaste(in processIdentifier: Int32) -> Bool
-    func preparePinyinSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinTextSelection?
-    /// Presses Escape once, tagged as Cotabby's own event, to make the input method drop the keys it
-    /// is composing (before a pinyin suggestion replaces them). False when no event could be made.
-    func cancelInputMethodComposition() -> Bool
-    /// Space lets the IME commit its own highlighted candidate and close its session in the host.
-    func commitInputMethodCandidate() -> Bool
-    /// Inserts `text` only through the paste path, never by a synthetic keystroke, which an input
-    /// method would take as more keys to compose.
-    func pasteOnly(_ text: String, into processIdentifier: Int32, while valid: () -> Bool) -> Bool
-}
-
-extension SuggestionInserting {
-    func cancelInputMethodComposition() -> Bool { false }
-    func pasteOnly(_ text: String, into processIdentifier: Int32, while valid: () -> Bool) -> Bool { false }
 }
 
 @MainActor
@@ -291,11 +265,6 @@ protocol SuggestionCompletionLogging: AnyObject {
     /// `shown` is the session the result put on screen (nil when nothing was shown); it may start a
     /// few typed letters past the request's caret.
     func record(_ request: SuggestionRequest, result: SuggestionResult, shown: ActiveSuggestionSession?, hiddenReason: String?)
-    func recordPinyin(
-        _ request: SuggestionRequest, result: SuggestionResult, search: CompletionRecord.Pinyin, hiddenReason: String?
-    ) -> String?
-    func showPinyinRecord(_ id: String, text: String, nextTab: String)
-    func endPinyinRecord(_ id: String, context: FocusedInputContext, accepted: String?, reason: String)
     func noteAccepted(_ text: String, from session: ActiveSuggestionSession)
     func noteHidden(_ reason: String)
     /// A refill of the latest suggestion's buffer: what it added (nil when it could not continue

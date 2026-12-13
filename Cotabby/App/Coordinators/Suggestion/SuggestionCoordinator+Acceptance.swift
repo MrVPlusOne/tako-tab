@@ -509,8 +509,7 @@ extension SuggestionCoordinator {
     func releasePostExhaustionAcceptanceWindow() {
         guard postExhaustionAcceptanceState.isArmed else { return }
         clearPostExhaustionAcceptanceWindow()
-        // A visible ghost or pinyin card already owns the tap; releasing this extra owner only
-        // changes the monitor when the host really should get Tab back.
+        // A new visible ghost may already own the tap when the follow-up window expires.
         if !ownsSuggestionAcceptKey { inputMonitor.setAcceptInterceptionActive(false) }
     }
 

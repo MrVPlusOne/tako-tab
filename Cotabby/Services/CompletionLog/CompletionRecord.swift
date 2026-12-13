@@ -15,12 +15,14 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var lengthPreset: String?
     }
 
+    /// Historical cards retain their original conversion metadata when saved or reopened.
+    enum RecordedPinyinScheme: String, Codable, Sendable { case fullPinyin, sogouShuangpin }
     enum PinyinReading: String, Codable, Sendable { case chinese, english }
 
     /// The input-method request that produced a card. Ordinary and older records omit it.
     nonisolated struct Pinyin: Codable, Equatable, Sendable {
         let keys: String
-        let scheme: PinyinScheme
+        let scheme: RecordedPinyinScheme
         let reading: PinyinReading?
         let matched: String?
         var nextTab: String?

@@ -202,26 +202,6 @@ enum AXHelper {
         return appElement
     }
 
-    /// The windows advertised by one application's Accessibility element. A process without an
-    /// active window (such as an idle input method) can return no attribute at all.
-    static func windows(forApplicationPID pid: pid_t) -> [AXUIElement] {
-        let app = applicationElement(forPID: pid)
-        let values = copyAttributeValue(kAXWindowsAttribute as CFString, on: app) as? [AnyObject]
-        return values?.compactMap { axElement(from: $0) } ?? []
-    }
-
-    /// Unlike window enumeration for display, a caller waiting for the IME to close must be
-    /// able to distinguish an empty list from an error reading the list or its window roles.
-    static func hasSystemDialog(forApplicationPID pid: pid_t) -> Bool? {
-        let app = applicationElement(forPID: pid)
-        guard let entries = copyAttributeValue(kAXWindowsAttribute as CFString, on: app) as? [AnyObject] else { return nil }
-        let roles = entries.map { entry in
-            axElement(from: entry).flatMap { stringValue(for: kAXSubroleAttribute as CFString, on: $0) }
-        }
-        if roles.contains(kAXSystemDialogSubrole as String) { return true }
-        return roles.contains(nil) ? nil : false
-    }
-
     /// Reads an `AXValue`-backed range attribute such as the current selection.
     static func rangeValue(for attribute: CFString, on element: AXUIElement) -> NSRange? {
         cfRange(from: copyAttributeValue(attribute, on: element))
@@ -800,67 +780,6 @@ enum AXHelper {
         return copyOpaqueParameterized(markerRangeForMarkersAttribute, parameter: markers, on: element)
     }
 
-    /// Locates a spelling immediately before a collapsed caret using the host's own coordinate
-    /// system. An AX snapshot's selection can be window-relative, so never use that offset as a
-    /// document edit range. Chromium exposes numeric ranges on textareas and opaque markers on
-    /// contenteditables. Both paths read the exact proposed text before selecting or pasting.
-    static func pinyinTextSelection(_ spelling: String, in field: FocusedInputSnapshot) -> PinyinTextSelection? {
-        guard !spelling.isEmpty, !field.isSecure, field.selection.length == 0,
-              let element = focusedElement(), processIdentifier(of: element) == field.processIdentifier,
-              elementIdentifier(for: element, bundleIdentifier: field.bundleIdentifier) == field.elementIdentifier
-        else { return nil }
-        let focused = { focusedElement().map { CFEqual($0, element) } == true }
-        let numeric = kAXSelectedTextRangeAttribute as CFString
-        let length = spelling.utf16.count
-        if canSet(numeric, on: element), let caret = rangeValue(for: numeric, on: element),
-           caret.length == 0, caret.location >= length {
-            let span = NSRange(location: caret.location - length, length: length)
-            let readsSpelling = { parameterizedStringValue(for: kAXStringForRangeParameterizedAttribute as CFString,
-                                                           range: span, on: element) == spelling }
-            if readsSpelling(), let value = rangeParameter(span) {
-                return PinyinTextSelection(spelling: spelling, select: {
-                    focused() && rangeValue(for: numeric, on: element) == caret && readsSpelling()
-                        && AXUIElementSetAttributeValue(element, numeric, value) == .success
-                }, isSelected: {
-                    focused() && rangeValue(for: numeric, on: element) == span && readsSpelling()
-                })
-            }
-        }
-        let markers = selectedTextMarkerRangeAttribute
-        guard canSet(markers, on: element), let original = copyOpaqueAttribute(markers, on: element),
-              let ends = textMarkerEndpoints(from: original), stringForMarkerRange(original, on: element)?.isEmpty == true
-        else { return nil }
-        var start: CFTypeRef = ends.end
-        for _ in spelling {
-            guard let previous = copyOpaqueParameterized(previousMarkerAttribute, parameter: start, on: element) else { return nil }
-            start = previous
-        }
-        guard let span = markerRange(from: start, to: ends.end, on: element),
-              stringForMarkerRange(span, on: element) == spelling else { return nil }
-        // A host can vend fresh marker objects for the same caret. Ask it whether there is any
-        // text between the two positions, keeping its opaque marker representation private.
-        func samePosition(_ left: AXTextMarker, _ right: AXTextMarker) -> Bool {
-            if CFEqual(left, right) { return true }
-            guard let gap = markerRange(from: left, to: right, on: element) else { return false }
-            return stringForMarkerRange(gap, on: element)?.isEmpty == true
-        }
-        func selectionMatches(_ expected: CFTypeRef, text: String) -> Bool {
-            guard focused(), let live = copyOpaqueAttribute(markers, on: element),
-                  let actual = textMarkerEndpoints(from: live), let wanted = textMarkerEndpoints(from: expected) else { return false }
-            return samePosition(actual.start, wanted.start) && samePosition(actual.end, wanted.end)
-                && stringForMarkerRange(live, on: element) == text
-        }
-        return PinyinTextSelection(spelling: spelling, select: {
-            selectionMatches(original, text: "") && stringForMarkerRange(span, on: element) == spelling
-                && AXUIElementSetAttributeValue(element, markers, span) == .success
-        }, isSelected: { selectionMatches(span, text: spelling) })
-    }
-
-    private static func canSet(_ attribute: CFString, on element: AXUIElement) -> Bool {
-        var settable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(element, attribute, &settable) == .success && settable.boolValue
-    }
-
     /// Reads the plain text spanned by an opaque marker range.
     private static func stringForMarkerRange(_ range: CFTypeRef, on element: AXUIElement) -> String? {
         copyOpaqueParameterized(stringForMarkerRangeAttribute, parameter: range, on: element) as? String
@@ -1171,7 +1090,7 @@ enum AXHelper {
     /// Carbon menu encoding where 0 means "Command alone"; shift/option/control add bits and 8 means
     /// the equivalent carries no Command at all, so only an exact 0 matches plain Cmd-V. A missing
     /// modifiers attribute rejects the item explicitly rather than relying on `nil == 0` being false.
-    static func isCommandVMenuItem(_ item: AXUIElement) -> Bool {
+    private static func isCommandVMenuItem(_ item: AXUIElement) -> Bool {
         AXUIElementSetMessagingTimeout(item, pollMessagingTimeout)
         guard let cmdChar = stringValue(for: kAXMenuItemCmdCharAttribute as CFString, on: item),
               cmdChar.uppercased() == "V" else {
