@@ -146,6 +146,17 @@ final class PhrasePredictionScoringTests: XCTestCase {
         XCTAssertTrue(PhrasePredictionScorer.checkpoints(for: phrase("Hello."), mode: .character).isEmpty)
     }
 
+    /// A completion-log moment scores only its last word; the words before it are typed context.
+    func testScoredWordsLimitCheckpointsToThePhraseEnd() {
+        var moment = phrase("I will send the report")
+        moment.scoredWords = 1
+        let points = PhrasePredictionScorer.checkpoints(for: moment, mode: .word)
+        XCTAssertEqual(points.map(\.expectedWord), ["report"])
+        XCTAssertEqual(points.first?.prefix, "I will send the ")
+        moment.scoredWords = 9
+        XCTAssertEqual(PhrasePredictionScorer.checkpoints(for: moment, mode: .word).count, 4)
+    }
+
     func testExactFirstWordIgnoresCaseAndTerminalPunctuationButNotOtherWords() {
         let point = checkpoint(expected: "cat")
         XCTAssertTrue(PhrasePredictionScorer.isCorrect(shown: "CAT, sleeping", at: point))

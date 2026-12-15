@@ -52,22 +52,7 @@ final class CompletionReplayer {
             for: record, editedPrompt: request.editedPrompt, fillInTheMiddleAvailable: runtime.supportsFillInTheMiddle
         )
         let isFillInTheMiddle = FillInTheMiddlePrompt.isFillInTheMiddle(prompt)
-        var options = LlamaGenerationOptions(
-            maxPredictionTokens: request.maxTokens,
-            temperature: record.settings.temperature,
-            topK: record.settings.topK,
-            topP: record.settings.topP,
-            minP: record.settings.minP,
-            repetitionPenalty: record.settings.repetitionPenalty,
-            seed: 42
-        )
-        // The line rules a live single-line request gets (`LlamaSuggestionEngine`): an infill may
-        // end at a line break, so it stops there instead of having line breaks masked.
-        options.singleLine = !isFillInTheMiddle
-        options.endsAtLineBreak = isFillInTheMiddle
-        options.forceWordContinuation = MidWordContinuationPolicy.shouldForceContinuation(
-            precedingText: record.inputs.typedText, trailingText: record.inputs.textAfterCaret
-        )
+        var options = Self.options(for: record, maxTokens: request.maxTokens, isFillInTheMiddle: isFillInTheMiddle)
         options.recordsTrace = true
         let started = Date()
         let output = try await runtime.generate(prompt: prompt, options: options, onPartialRawText: nil)
@@ -109,6 +94,29 @@ final class CompletionReplayer {
             )
         }
         return record.prompt
+    }
+
+    /// The record's sampling settings with the line rules a live single-line request gets
+    /// (`LlamaSuggestionEngine`): an infill may end at a line break, so it stops there instead of
+    /// having line breaks masked. A fixed seed makes a replay repeatable.
+    static func options(
+        for record: CompletionRecord, maxTokens: Int, isFillInTheMiddle: Bool
+    ) -> LlamaGenerationOptions {
+        var options = LlamaGenerationOptions(
+            maxPredictionTokens: maxTokens,
+            temperature: record.settings.temperature,
+            topK: record.settings.topK,
+            topP: record.settings.topP,
+            minP: record.settings.minP,
+            repetitionPenalty: record.settings.repetitionPenalty,
+            seed: 42
+        )
+        options.singleLine = !isFillInTheMiddle
+        options.endsAtLineBreak = isFillInTheMiddle
+        options.forceWordContinuation = MidWordContinuationPolicy.shouldForceContinuation(
+            precedingText: record.inputs.typedText, trailingText: record.inputs.textAfterCaret
+        )
+        return options
     }
 
     /// The loaded runtime for `model`: the live one for the model in use, else a runtime of its

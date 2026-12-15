@@ -41,6 +41,14 @@ ctrl-opt-B.
       python3 scripts/completion_log.py history --corpus build/completions/completions-zh.json --out build/completions/history-zh.json
       python3 scripts/phrase_eval.py run --corpus build/completions/completions-zh.json --history build/completions/history-zh.json ...
 
+  corpus --moments scores one word per completion: the word the user typed at its caret, with the
+  field's text before it as context and the real text after the caret, from every completion (all
+  folders). Words a Tab put in are left out (a completion's own Tab, or another one in the same
+  field), since a replay of the model that suggested them would get them back for free.
+  moments-manifest.json gives each phrase's time and the model the app ran then, so results can
+  be split by the model the user was writing with:
+      python3 scripts/completion_log.py corpus --moments --out build/moments
+
   corpus and judge with --failures keep only completions that went wrong against what the user
   typed next, a few per language and failure type, spread across apps (`failure_type`), and write
   failures-<lang>.json plus failures-manifest.json. phrase_eval's --screen-chars replays them with
@@ -265,6 +273,73 @@ def phrase(record, index, phrase_id):
                       documentPrefix=prefix, screenText=screen.ljust(40, ".")))
 
 
+MOMENT_CONTEXT_CHARACTERS = 300
+
+
+def moment_phrase(record, index, tab_ranges):
+    """A phrase_eval phrase scoring the one word the user typed at a completion's caret, or None when
+    there is none to score: the caret is at the field's first word, punctuation came next, a Tab put
+    in part of the word (`tab_ranges`, field offsets), or the context already holds it. The field's
+    text before the word leads the phrase as context (`scoredWords` 1), and the text after the caret
+    stays after it."""
+    lang = language(record)
+    before = record["inputs"]["typedText"]
+    full = before + record["outcome"]["typedNext"]
+    if lang == "zh":
+        # Up to two Han characters past the caret; phrase_eval's own segmentation picks the word.
+        run = re.match(r"[㐀-鿿]{1,2}", full[len(before):])
+        if not run:
+            return None
+        start, end = len(before), len(before) + run.end()
+        while start > 0 and HAN.match(full[start - 1]):
+            start -= 1
+    else:
+        word = next((m for m in WORD.finditer(full) if m.end() > len(before)), None)
+        # The word must be complete within what was typed next, with only spaces before it.
+        if not word or word.end() >= len(full) or full[len(before):word.start()].strip():
+            return None
+        start, end = word.span()
+    if any(a < end and start < b for a, b in tab_ranges):
+        return None
+    context_start = max(0, start - MOMENT_CONTEXT_CHARACTERS)
+    lead = WORD.search(full, context_start)
+    if not lead or lead.start() >= start:
+        return None
+    text = full[lead.start():end].strip()
+    prefix = full[:lead.start()]
+    suffix = record["inputs"]["textAfterCaret"]
+    screen = marked_screen(record, record["inputs"].get("screenText") or "")
+    if answer_in_context(text, " ".join((screen, prefix, suffix))):
+        return None
+    scenario = dict(kind="completion-log", applicationName=record["applicationName"],
+                    bundleIdentifier=record["bundleIdentifier"], windowTitle=record.get("windowTitle") or record["applicationName"],
+                    fieldPlaceholder="", documentPrefix=prefix, screenText=screen.ljust(40, "."))
+    if suffix:
+        scenario["documentSuffix"] = suffix
+    return dict(id=f"moment-{record['id'][:8]}", category=CATEGORIES[index % len(CATEGORIES)], text=text,
+                scenario=scenario, scoredWords=1)
+
+
+def tab_ranges_by_record(records):
+    """For each completion, the field offsets a Tab filled in from any completion of the same field:
+    one in the same app whose typed text the field's text continues. A completion's Tab text starts
+    where its taken characters end minus the text a Tab took; a few characters of slack cover a
+    suggestion shown a little past its request's caret."""
+    tabs = []
+    for r in records:
+        accepted = r["outcome"].get("acceptedText") or ""
+        if accepted:
+            caret = len(r["inputs"]["typedText"])
+            taken = r["outcome"].get("takenCharacters") or len(accepted)
+            tabs.append((r, max(caret, caret + taken - len(accepted)), caret + taken + 4))
+    ranges = {}
+    for r in records:
+        full = r["inputs"]["typedText"] + (r["outcome"].get("typedNext") or "")
+        ranges[r["id"]] = [(a, b) for other, a, b in tabs if other["bundleIdentifier"] == r["bundleIdentifier"]
+                           and full.startswith(other["inputs"]["typedText"])]
+    return ranges
+
+
 def answer_in_context(text, context):
     """Whether every word of `text` appears in order in `context`, so a phrase would score
     nothing. Words are also split at hyphens and apostrophes, as phrase_eval's Swift check does
@@ -309,8 +384,9 @@ def failure_cases(records, per_type):
 
 
 def evaluation_records(args):
-    folders = ("recent", "kept", "saved") if args.all or args.failures else ("kept", "saved")
-    records = [r for r in load(args.log, folders) if r["outcome"].get("typedNext") and not is_test_app(r)]
+    folders = ("recent", "kept", "saved") if args.all or args.failures or args.moments else ("kept", "saved")
+    records = [r for r in load(args.log, folders)
+               if r["outcome"].get("typedNext") and not is_test_app(r) and not r.get("pinyin")]
     if not args.failures:
         return [(None, r) for r in records]
     usable = [r for r in records if phrase(r, 0, "check") is not None]
@@ -321,12 +397,16 @@ def corpus(args):
     cases = evaluation_records(args)
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    stem = "failures" if args.failures else "completions"
+    stem = "failures" if args.failures else "moments" if args.moments else "completions"
+    tab_ranges = tab_ranges_by_record([record for _, record in cases]) if args.moments else {}
     phrases = collections.defaultdict(list)
     manifest = []
     seen = set()
     for index, (kind, record) in enumerate(cases):
-        item = phrase(record, index, f"{kind}-{record['id'][:8]}" if kind else f"completion-{record['id'][:8]}")
+        if args.moments:
+            item = moment_phrase(record, index, tab_ranges[record["id"]])
+        else:
+            item = phrase(record, index, f"{kind}-{record['id'][:8]}" if kind else f"completion-{record['id'][:8]}")
         lang = language(record)
         # Completions a few keys apart often score the same continuation; phrase_eval needs each
         # text once.
@@ -336,15 +416,15 @@ def corpus(args):
         phrases[lang].append(item)
         manifest.append(dict(id=item["id"], language=lang, failure=kind, app=record["applicationName"],
                              shown=record["output"].get("shown"), typedNext=record["outcome"]["typedNext"],
-                             createdAt=record["createdAt"]))
+                             createdAt=record["createdAt"], model=record["settings"].get("model")))
     for lang, items in phrases.items():
         path = out / f"{stem}-{lang}.json"
         path.write_text(json.dumps(dict(version=2, language=lang, phrases=items,
             provenance="The user's own writing from Cotabby's local completion log."), ensure_ascii=False, indent=1))
         print(f"{path}: {len(items)} phrases")
-    if args.failures:
-        (out / "failures-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
-        counts = collections.Counter((m["language"], m["failure"]) for m in manifest)
+    if args.failures or args.moments:
+        (out / f"{stem}-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
+        counts = collections.Counter((m["language"], m["failure"] if args.failures else m["model"]) for m in manifest)
         print("cases:", ", ".join(f"{lang} {kind} {n}" for (lang, kind), n in sorted(counts.items())))
         print("apps:", dict(collections.Counter(m["app"] for m in manifest)))
 
@@ -465,6 +545,8 @@ def main():
         command.add_argument("--failures", action="store_true",
                              help="Only failed completions (all folders), a few per language and failure type")
         command.add_argument("--per-type", type=int, default=8, help="With --failures: cases per language and failure type")
+        command.add_argument("--moments", action="store_true",
+                             help="One scored word per completion (all folders): the word typed at its caret, Tab-filled words left out")
         if name == "judge":
             command.add_argument("--report", action="append", help="label=path/to/report.json from phrase_eval on the corpus")
     screens = commands.add_parser("screen-input")

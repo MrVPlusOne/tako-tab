@@ -153,7 +153,8 @@ def checkpoint_counts(phrases, mode, context):
     """Share the workload denominator between planning and live progress."""
     counts = collections.Counter()
     for phrase in phrases:
-        scored = words(phrase["text"])[1:]
+        all_words = words(phrase["text"])
+        scored = all_words[max(1, len(all_words) - phrase.get("scoredWords", len(all_words))):]
         per_word = {"word": lambda w: 1, "character": len, "tab": lambda w: max(1, len(w) - 3)}[mode]
         counts[phrase["category"]] += sum(map(per_word, scored)) * (2 if context == "paired" else 1)
     return counts

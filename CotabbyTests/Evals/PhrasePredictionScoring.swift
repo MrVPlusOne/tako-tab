@@ -15,6 +15,10 @@ struct PhrasePredictionCorpus: Codable {
         let category: String
         let text: String
         var scenario: ScreenScenario? = nil
+        /// Score only the phrase's last this many words, the rest being context typed before them;
+        /// nil scores every word after the first. A completion-log moment scores the one word the
+        /// user typed at its caret.
+        var scoredWords: Int? = nil
     }
 
     /// A synthetic visible surface before typing starts. This is an OCR transcription fixture,
@@ -125,7 +129,8 @@ enum PhrasePredictionScorer {
     }
 
     static func checkpoints(for phrase: PhrasePredictionCorpus.Phrase, mode: Mode) -> [Checkpoint] {
-        wordRanges(in: phrase.text).enumerated().dropFirst().flatMap { index, range in
+        let ranges = wordRanges(in: phrase.text)
+        return ranges.enumerated().dropFirst(max(1, ranges.count - (phrase.scoredWords ?? ranges.count))).flatMap { index, range in
             let word = String(phrase.text[range])
             let offsets: [Int]
             switch mode {
