@@ -53,6 +53,21 @@ final class SuggestionTextNormalizerTests: XCTestCase {
 
     // MARK: - Backend scaffolding and prompt echo
 
+    /// An infill prompt ends its message with a closing tag on its own line; a model that writes
+    /// that line, under any name, is saying nothing is left to fill.
+    func test_normalize_fillInTheMiddleClosingLineMeansNothingToFill() {
+        let infill = String(FillInTheMiddlePrompt.Mark.prefix.character) + "<user_message>\nhi"
+        for raw in ["\n</screen_message>", "\n</user_message>", "\n</scr", " </your_task>"] {
+            let request = CotabbyTestFixtures.suggestionRequest(prefixText: "the connection.", prompt: infill,
+                                                                precedingText: "the connection.")
+            let result = SuggestionTextNormalizer.normalizeDetailed(raw, for: request)
+            XCTAssertEqual(result.text, "", raw)
+            XCTAssertEqual(result.suppression, .normalizedToEmpty, raw)
+        }
+        let plain = CotabbyTestFixtures.suggestionRequest(prefixText: "<div>", prompt: "PROMPT", precedingText: "<div>")
+        XCTAssertEqual(SuggestionTextNormalizer.normalize("</div>", for: plain), "</div>")
+    }
+
     func test_normalize_removesChatTemplateMarkersAndPromptEcho() {
         let request = CotabbyTestFixtures.suggestionRequest(prompt: "PROMPT_PAYLOAD")
 

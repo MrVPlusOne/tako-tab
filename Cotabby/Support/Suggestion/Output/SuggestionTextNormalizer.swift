@@ -128,8 +128,10 @@ enum SuggestionTextNormalizer {
         }
 
         // An infill that runs past its gap into the text after the caret is cut where that text
-        // begins, so the suggestion fills only the gap.
+        // begins, so the suggestion fills only the gap; one that writes the message's closing line
+        // has nothing to fill.
         if FillInTheMiddlePrompt.isFillInTheMiddle(request.prompt) {
+            normalized = FillInTheMiddlePrompt.trimmedBeforeClosingTag(normalized)
             normalized = FillInTheMiddlePrompt.trimmedBeforeSuffix(normalized, trailingText: request.context.trailingText)
         }
 

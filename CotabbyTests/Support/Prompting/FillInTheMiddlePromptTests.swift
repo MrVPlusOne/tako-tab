@@ -69,6 +69,16 @@ final class FillInTheMiddlePromptTests: XCTestCase {
         XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeSuffix(" FIM\nmore", trailingText: "\n[x]"), " FIM\nmore")
     }
 
+    /// A line opening with a closing tag, whatever its name, is the model writing the message's
+    /// closing line; text before it stays.
+    func testOutputIsCutAtALineThatOpensWithAClosingTag() {
+        XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeClosingTag("</screen_message>"), "")
+        XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeClosingTag("\n</scr"), "")
+        XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeClosingTag(" it.\n  </user_message>"), " it.")
+        XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeClosingTag(" a </b> tag"), " a </b> tag")
+        XCTAssertEqual(FillInTheMiddlePrompt.trimmedBeforeClosingTag(" 3 </ 4"), " 3 </ 4")
+    }
+
     func testTaskDescribesTheDocument() {
         let task = FillInTheMiddlePrompt.task(surface: "Format: chat; App: Slack.", languageInstruction: nil, notes: nil)
         XCTAssertEqual(task, "This document records one message a person wrote on their computer.\n"

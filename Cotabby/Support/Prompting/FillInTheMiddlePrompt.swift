@@ -217,6 +217,17 @@ nonisolated enum FillInTheMiddlePrompt {
         return output
     }
 
+    /// `output` cut before the first line that opens with a closing tag. In this prompt the message
+    /// ends with its closing tag on its own line, so a model that sees nothing left to fill after a
+    /// finished message rarely stops at once: it writes that closing line itself, often under a
+    /// name blended from the prompt's sections ("\n</screen_message>", "\n</screen_context>").
+    /// A line opening with "</" and a letter is such a closing line, whatever its name, also while
+    /// it is still streaming in ("\n</scr").
+    static func trimmedBeforeClosingTag(_ output: String) -> String {
+        guard let tag = output.range(of: #"(^|\n)[ \t]*</[A-Za-z_]"#, options: .regularExpression) else { return output }
+        return String(output[..<tag.lowerBound])
+    }
+
     /// `text` without any of the marks' characters (the whole noncharacter block U+FDD0 to U+FDEF),
     /// so nothing typed or read from the screen can pose as a mark.
     static func sanitized(_ text: String) -> String {
