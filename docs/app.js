@@ -22,8 +22,7 @@
 
   // Which moments the page shows, named by the text typed so far. `context`: where each scenario's
   // two answers (with and without screen text) are compared. `steer`: a suggestion shown after
-  // `before`, and the one that replaces it once the writer has typed `after` instead. `log`: the
-  // scenarios whose suggestions fill the completion log.
+  // `before`, and the one that replaces it once the writer has typed `after` instead.
   const PAGE = {
     context: {
       "landing-openreview": "We added the no-curriculum ",
@@ -34,7 +33,6 @@
       { id: "landing-openreview", title: "Rebutting Reviewer 2xQf", before: "and reran GSM8K with ", after: "5 " },
       { id: "landing-slack", title: "Answering in #runs", before: "I'll restart from ", after: "the step 40,000 " },
     ],
-    log: ["landing-slack", "landing-github", "landing-messages", "landing-openreview"],
   };
 
   // ---------------------------------------------------------------------------------------------
@@ -498,37 +496,6 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Completion log illustration, from the demo sessions above
-
-  function setupLog() {
-    const rows = [];
-    for (const id of PAGE.log) {
-      const sc = data.scenarios[id];
-      // Two suggestions made at word starts a third and two thirds into each sentence, coloured by
-      // what the sentence went on to say.
-      const starts = Object.keys(sc.screen).map(Number).filter((n) => n >= 20 && sc.text[n - 1] === " ").sort((x, y) => x - y);
-      for (const n of [starts[Math.floor(starts.length / 3)], starts[Math.floor((2 * starts.length) / 3)]]) {
-        if (n === undefined) continue;
-        const frame = { typed: sc.text.slice(0, n), ghost: sc.screen[n][0], ms: sc.screen[n][1] };
-        const next = sc.text.slice(frame.typed.length);
-        let html = "";
-        let offset = 0;
-        let kept = true;
-        for (let rest = frame.ghost; /\S/.test(rest);) {
-          const unit = nextUnit(rest) || rest;
-          kept = kept && next.startsWith(unit, offset);
-          html += escapeHTML(unit.match(/^\s*/)[0]) + '<span class="part ' + (kept ? "kept" : "missed") + '">' + escapeHTML(unit.trim()) + "</span>";
-          offset += unit.length;
-          rest = rest.slice(unit.length);
-        }
-        rows.push('<li><span class="lat"><b>' + frame.ms + " ms</b>" + escapeHTML(sc.app) + '</span><span><span class="ctx">' +
-          escapeHTML(tail(sc.prefix + frame.typed, 40)) + "</span>" + html + "</span></li>");
-      }
-    }
-    document.querySelector("[data-log-rows]").innerHTML = rows.join("");
-  }
-
-  // ---------------------------------------------------------------------------------------------
 
   function setupTheme() {
     const button = document.querySelector(".theme-toggle");
@@ -549,6 +516,5 @@
     setupContext();
     setupFilmstrip();
     setupSteer();
-    setupLog();
   }
 })();

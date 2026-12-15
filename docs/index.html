@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tako Tab: autocomplete that reads the room</title>
-  <meta name="description" content="Tako Tab suggests the next few words in almost any Mac text field, using the window you are typing in as context. Suggestions hold still while you type and follow you when you write something else. Runs on your Mac.">
+  <meta name="description" content="Tako Tab suggests the next few words as you type, in almost any app on your Mac. It reads the window you are typing in, and it runs on your Mac.">
   <meta name="theme-color" content="#f6efe2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1d1a17" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="Tako Tab: autocomplete that reads the room">
@@ -67,7 +67,7 @@
       <div class="hero-copy">
         <p class="eyebrow">Local autocomplete for macOS</p>
         <h1>Autocomplete that <em>reads the room.</em></h1>
-        <p class="lede">Tako Tab suggests the next few words in almost any text field on your Mac. It reads the window you are typing in, so a reply knows what it is replying to. Suggestions hold still while you type and follow you the moment you write something else.</p>
+        <p class="lede">Tako Tab suggests the next few words as you type, in almost any app on your Mac. It reads the window you're typing in, so a reply fits the message it answers. Press <kbd>Tab</kbd> to take a word.</p>
         <div class="actions">
           <a class="button primary" href="https://github.com/MrVPlusOne/tako-tab/releases/latest/download/Tako-Tab.dmg">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M11.2 8.5c0-1.6 1.3-2.4 1.4-2.4-.8-1.1-2-1.3-2.4-1.3-1-.1-2 .6-2.5.6s-1.3-.6-2.2-.6C4.4 4.8 3.3 5.5 2.7 6.6c-1.2 2.1-.3 5.2.9 6.9.6.8 1.2 1.7 2.1 1.7.8 0 1.2-.5 2.2-.5s1.3.5 2.2.5 1.5-.8 2-1.7c.6-.9.9-1.8.9-1.9 0 0-1.8-.7-1.8-3.1ZM9.6 3.6c.5-.6.8-1.3.7-2.1-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8.1 1.5-.4 2-1.1Z"/></svg>
@@ -117,14 +117,13 @@
     </section>
 
     <p class="provenance" id="provenance">
-      The people and messages on this page are made up. The suggestions are not: each grey word was written by
-      <span data-model-name>Gemma 4 E4B</span> running Tako Tab's own prompt and model code on a MacBook Pro, from the text in that window. The demos at the top and in the middle of the page play them back at the speed they were measured, each streaming in after the key that asked for it. As in the app by default, while the writer keeps typing only the next word shows; the rest appears after a pause or a Tab.
+      The people and messages here are made up. Every suggestion is real: <span data-model-name>Granite 4 Micro</span> in Tako Tab wrote it, and the demos play it at the speed it was measured.
     </p>
 
     <section class="section" id="context">
       <div class="section-head">
         <h2>It reads the window, not just the box</h2>
-        <p>The pull request you are reviewing, the message you are answering, the review you are rebutting: Tako Tab reads the text in the window around your field and gives it to the model with what you have typed. Compare the same draft with and without it.</p>
+        <p>Tako Tab also reads the text around your field: the pull request you're reviewing, the message you're answering. Compare the same draft with and without it.</p>
       </div>
 
       <div class="segmented" role="tablist" aria-label="Examples">
@@ -212,13 +211,13 @@
           <p class="compare-text" data-compare-without></p>
         </div>
       </div>
-      <p class="compare-note">Across the four scenarios on this page, the first suggested word was the one actually typed next <b>48%</b> of the time with the window and <b>27%</b> without it.</p>
+      <p class="compare-note">In this page's examples, the first suggested word was right <b>48%</b> of the time with the window and <b>27%</b> without it.</p>
     </section>
 
     <section class="section" id="steady">
       <div class="section-head">
         <h2>Suggestions that hold still</h2>
-        <p>A word, once shown, stays put. <kbd>Tab</kbd> takes one word, and typing the same letters works too. Behind the last word the model keeps writing from where it stopped, so new words only ever appear at the end. The thin underline marks what the next <kbd>Tab</kbd> takes.</p>
+        <p>Words stay put once shown, and new ones only appear at the end. <kbd>Tab</kbd> takes the underlined word, or just type it yourself.</p>
       </div>
       <ol class="filmstrip" data-filmstrip="landing-openreview"></ol>
     </section>
@@ -226,7 +225,7 @@
     <section class="section" id="steer">
       <div class="section-head">
         <h2>Steer it by typing</h2>
-        <p>Want something else? Just write it. The old suggestion goes with your first different letter, and a new one built on your words takes its place, usually before the next key.</p>
+        <p>Want something else? Just write it. A new suggestion that follows your words appears, usually before your next key.</p>
       </div>
       <div class="steer-grid" data-steer></div>
     </section>
@@ -234,7 +233,7 @@
     <section class="section" id="middle">
       <div class="section-head">
         <h2>It fills in the middle</h2>
-        <p>Go back and add to what you wrote. With a model trained for fill-in-the-middle, like the default Granite 4 Micro, Tako Tab reads the text after the cursor too and writes only what fits the gap, stopping where your sentence picks up again.</p>
+        <p>Go back and add to what you wrote. Tako Tab reads the text after the cursor too and fills only the gap. This works with models trained for it, like the default, Granite 4 Micro.</p>
       </div>
       <figure class="middle-demo live-demo" aria-label="Animated example: adding a detail in the middle of an OpenReview reply">
         <div class="window browser" data-scenario="landing-fim-openreview">
@@ -257,58 +256,47 @@
     <section class="section" id="local">
       <div class="section-head">
         <h2>A small model, on your Mac</h2>
-        <p>Suggestions come from a local model running in the app through llama.cpp. What you type and what is on your screen stay on your Mac.</p>
+        <p>The model runs inside the app. What you type and what's on your screen stay on your Mac.</p>
       </div>
       <div class="stats">
-        <div class="stat"><b>26 ms</b><span>median to the first word with Qwen3.5 2B on an M4 Max, warm cache</span></div>
-        <div class="stat"><b>0 bytes</b><span>leave your Mac with the local engines; no account, no telemetry</span></div>
-        <div class="stat"><b>1 word</b><span>per <kbd>Tab</kbd>, from a window of about 8 tokens ahead of the caret</span></div>
+        <div class="stat"><b>26 ms</b><span>median wait for the first word (Qwen3.5 2B on an M4 Max)</span></div>
+        <div class="stat"><b>0 bytes</b><span>leave your Mac with a local model. No account, no telemetry.</span></div>
+        <div class="stat"><b>1 word</b><span>per <kbd>Tab</kbd>, from a suggestion a few words long</span></div>
       </div>
       <div class="cards three">
-        <div class="card"><h3>Models you choose</h3><p>Granite 4 Micro by default, Qwen2.5 Coder 1.5B for a cheaper, faster choice, or any GGUF you drop in. Switch from the menu bar.</p></div>
-        <div class="card"><h3>Two permissions</h3><p><b>Accessibility</b> to read the field you type in and insert what you accept. <b>Screen Recording</b>, optional, to read the text around it. Password fields are always skipped.</p></div>
-        <div class="card"><h3>Off where it should be</h3><p>Code editors with their own completion (VS Code, Cursor, Xcode, JetBrains IDEs) start switched off. The menu bar turns Tako Tab off for any app in one click.</p></div>
+        <div class="card"><h3>Models you choose</h3><p>Granite 4 Micro by default, Qwen2.5 Coder 1.5B for a lighter one, or any GGUF you add. Switch from the menu bar.</p></div>
+        <div class="card"><h3>Two permissions</h3><p><b>Accessibility</b> to read your field and type what you accept. <b>Screen Recording</b>, optional, to read the text around it. Password fields are always skipped.</p></div>
+        <div class="card"><h3>Off where it should be</h3><p>It starts off in code editors that have their own completion, like VS Code and Xcode. Turn it off for any app from the menu bar.</p></div>
       </div>
     </section>
 
-    <section class="section" id="log">
-      <div class="section-head">
-        <h2>See what it got right</h2>
-        <p>With Debug recording on, Tako Tab keeps a private log on your Mac. Each suggestion is coloured by what happened to it next: the words you kept, the ones you took and then deleted, and the ones you never took.</p>
-      </div>
-      <div class="window log" aria-label="Illustration of the Recent Completions window">
-        <div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="title">Recent Completions</span></div>
-        <div class="log-legend"><span class="kept">kept</span><span class="undone">taken, then deleted</span><span class="missed">not taken</span></div>
-        <ul class="log-rows" data-log-rows></ul>
-      </div>
-    </section>
 
     <section class="section" id="fork">
       <div class="section-head">
         <h2>What changed from Cotabby</h2>
-        <p>Tako Tab is a fork of <a href="https://github.com/FuJacob/cotabby">Cotabby</a>, which does the hard platform work: following the focused field, drawing ghost text in almost any app and inserting what you accept. The fork reworks what the model sees, adds fill-in-the-middle, and changes how a suggestion behaves while you type.</p>
+        <p>Tako Tab builds on <a href="https://github.com/FuJacob/cotabby">Cotabby</a>, which does the hard work of showing suggestions in almost any app. Here is what it adds.</p>
       </div>
       <div class="cards two">
-        <div class="card"><h3>Fills in the middle</h3><p>Type in the middle of your text and a model trained for fill-in-the-middle, like the default Granite 4 Micro, reads what comes after the cursor too and fills only the gap.</p></div>
-        <div class="card"><h3>The screen is context</h3><p>Text around the field is read with on-device OCR, in English and Chinese, ordered so the lines nearest your field come last. It is read at typing pauses and never delays or retracts a suggestion.</p></div>
-        <div class="card"><h3>A window you walk through</h3><p>The ghost shows a fixed number of tokens ahead, or just the next word while you type fast. Each word streams in as soon as it is decoded, and refills continue the model's own text, so they can never disagree with what you saw.</p></div>
-        <div class="card"><h3>One word per Tab</h3><p><kbd>Tab</kbd> takes the next word with the punctuation and space after it, so you can keep typing straight on. Typos and broken joins are caught before they show.</p></div>
-        <div class="card"><h3>Models that fit your Mac</h3><p>Each model shows how much memory it really uses, measured with the model file it maps, and setup suggests a lighter one when the default would crowd your Mac.</p></div>
-        <div class="card"><h3>Measured on real typing</h3><p>Failed suggestions from the local log become an evaluation set for comparing models, prompts and screen budgets, and an end-to-end test types real sentences against the installed app.</p></div>
+        <div class="card"><h3>Fills in the middle</h3><p>Mid-sentence, suggestions fit the text after the cursor too.</p></div>
+        <div class="card"><h3>The screen is context</h3><p>Text around your field is read on your Mac, in English and Chinese. It is read when you pause, so it never slows a suggestion down.</p></div>
+        <div class="card"><h3>Words that stay put</h3><p>Each word appears as soon as it is ready and never changes once shown. While you type fast, only the next word shows.</p></div>
+        <div class="card"><h3>One word per Tab</h3><p><kbd>Tab</kbd> takes the next word with its punctuation and space, so you can keep typing. Typos and broken spacing are caught before they show.</p></div>
+        <div class="card"><h3>Models that fit your Mac</h3><p>Each model shows how much memory it really uses, and setup suggests a lighter one when the default would crowd your Mac.</p></div>
+        <div class="card"><h3>Tuned on real typing</h3><p>Models and prompts are chosen by how often they guess what people actually type next.</p></div>
       </div>
     </section>
 
     <section class="section" id="install">
       <div class="section-head">
         <h2>Install</h2>
-        <p>Tako Tab is free. It is not notarized by Apple (that needs a paid developer account), so macOS asks you to confirm the first open.</p>
+        <p>Tako Tab is free. It isn't notarized by Apple, so macOS asks you to confirm the first open.</p>
       </div>
       <ol class="install-steps">
         <li class="card"><h3>Download</h3><p><a href="https://github.com/MrVPlusOne/tako-tab/releases/latest/download/Tako-Tab.dmg">Tako-Tab.dmg</a>, open it and drag Tako Tab into Applications.</p></li>
         <li class="card"><h3>Open it once</h3><p>macOS blocks the first open: click <b>Done</b>, then <b>System Settings › Privacy &amp; Security › Open Anyway</b>.</p></li>
         <li class="card"><h3>Grant access</h3><p>Allow Accessibility, and Screen Recording for screen context. Then pick a model from the menu bar.</p></li>
       </ol>
-      <p class="after-terminal">Release notes and older builds are on the <a href="https://github.com/MrVPlusOne/tako-tab/releases">releases page</a>. Prefer to build it yourself? You need Xcode and an Apple Development certificate (a free Personal Team works):</p>
+      <p class="after-terminal">Release notes and older builds: <a href="https://github.com/MrVPlusOne/tako-tab/releases">releases page</a>. To build it yourself, you need Xcode and an Apple Development certificate (a free Personal Team works):</p>
       <pre class="terminal"><code><span class="prompt">$</span> git clone https://github.com/MrVPlusOne/tako-tab.git
 <span class="prompt">$</span> cd tako-tab
 <span class="prompt">$</span> scripts/dev-setup.sh
@@ -318,8 +306,8 @@
 
     <section class="section faq" id="faq">
       <div class="section-head"><h2>Questions</h2></div>
-      <details><summary>Does anything I type leave my Mac?</summary><p>Not with the Open Source engine: generation runs on your Mac and there is no telemetry. If you configure an OpenAI-compatible endpoint, Tako Tab sends a bounded request to that endpoint only. The network is otherwise used for model downloads.</p></details>
-      <details><summary>Does it keep screenshots?</summary><p>Only if you turn on Debug recording, which keeps the completion log, with prompts and screen captures, in Tako Tab's folder under Application Support. Normally screen text is read in memory and discarded.</p></details>
+      <details><summary>Does anything I type leave my Mac?</summary><p>Not with a local model: it runs on your Mac, and there is no telemetry. If you set up your own OpenAI-compatible server, suggestion requests go to that server only. Otherwise the network is used only to download models.</p></details>
+      <details><summary>Does it keep screenshots?</summary><p>No. Screen text is read in memory and thrown away. The one exception is Debug recording, which is off unless you turn it on: it keeps a private log of suggestions and screen captures on your Mac.</p></details>
       <details><summary>Which Macs does it run on?</summary><p>macOS 14 or later. Apple silicon is strongly recommended for the local models. The default model, Granite 4 Micro, uses about 3.8 GB of memory; on an 8 GB Mac setup suggests Qwen2.5 Coder 1.5B, which uses about 1.9 GB.</p></details>
       <details><summary>Can I run it next to Cotabby?</summary><p>Yes. Tako Tab installs as its own app with its own settings and permissions.</p></details>
     </section>
@@ -328,7 +316,7 @@
   <footer class="footer">
     <div class="footer-art" aria-hidden="true"><svg><use href="#tako-head"/></svg></div>
     <p><b>Tako Tab</b> is named after Tako, the cat peeking over the Tab key. It is a fork of <a href="https://github.com/FuJacob/cotabby">Cotabby</a> by Jacob Fu and contributors, under the <a href="https://github.com/MrVPlusOne/tako-tab/blob/main/LICENSE">AGPL-3.0</a>.</p>
-    <p class="muted">Examples generated by <span data-model-name>Gemma 4 E4B</span> with Tako Tab <span data-commit></span>. Fonts: Nunito, Inter and JetBrains Mono (SIL OFL).</p>
+    <p class="muted">Examples generated by <span data-model-name>Granite 4 Micro</span> with Tako Tab <span data-commit></span>. Fonts: Nunito, Inter and JetBrains Mono (SIL OFL).</p>
   </footer>
 
   <script src="examples.js"></script>
