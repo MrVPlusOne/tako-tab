@@ -64,7 +64,8 @@ nonisolated enum FillInTheMiddlePrompt {
 
     /// One request's content, before budgeting.
     struct Sections: Equatable, Sendable {
-        /// What the document is and what each section holds. Short; never cut.
+        /// What the document is. Short; never cut. The rendered task adds a line describing each
+        /// section the prompt holds (`sectionGuide`).
         var task: String
         /// Screen text, ordered so the text nearest the field comes last; cut from its far start.
         var screen: String
@@ -93,18 +94,28 @@ nonisolated enum FillInTheMiddlePrompt {
     static let screenShare = 0.25
     static let suffixShare = 0.10
 
-    /// The task section's text: a description of the document, never an instruction.
-    static func task(surface: String?, languageInstruction: String?, notes: String?, hasPastWriting: Bool) -> String {
+    /// The task section's opening: a description of the document, never an instruction.
+    static func task(surface: String?, languageInstruction: String?, notes: String?) -> String {
         [
             "This document records one message a person wrote on their computer.",
             surface.map { "Where it was written: \($0)" },
             languageInstruction,
-            notes.map { "Notes the writer keeps in mind: \($0)" },
-            "<screen_context> is the text that was on the screen around the message box while they wrote, "
-                + "the lines closest to the box last.",
-            hasPastWriting ? "<past_writing> is earlier writing by the same person." : nil,
-            "<user_message> is the message exactly as they wrote it, in their own words and voice."
+            notes.map { "Notes the writer keeps in mind: \($0)" }
         ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// The task's lines describing the sections that follow it, one per section present, named
+    /// without angle brackets. Written as tags ("<screen_context> is the text..."), the names read
+    /// to the model as opened tags never closed, and it closed them in the gap after a finished
+    /// message ("\n</screen_context>"); a description of a section the prompt lacks (screen text
+    /// is often empty) drew it to open that section there instead.
+    static func sectionGuide(hasScreen: Bool, hasPastWriting: Bool) -> String {
+        [
+            hasScreen ? "The screen_context section is the text that was on the screen around the message box "
+                + "while they wrote, the lines closest to the box last." : nil,
+            hasPastWriting ? "The past_writing section is earlier writing by the same person." : nil,
+            "The user_message section is the message exactly as they wrote it, in their own words and voice."
+        ].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// The rendered prompt. `tokenBudget` bounds the whole prompt in estimated tokens.
@@ -113,12 +124,15 @@ nonisolated enum FillInTheMiddlePrompt {
         tokenBudget: Int,
         estimate: (String) -> Int = TokenCountEstimator.estimate
     ) -> String {
-        let task = tagged("your_task", sanitized(sections.task).trimmingCharacters(in: .whitespacesAndNewlines))
         let history = pastWritingSection(sections.pastWriting.map(sanitized))
         let screenText = sanitized(sections.screen)
         let prefixText = sanitized(sections.prefix)
         let suffixText = sanitized(sections.suffix)
-        let fixed = estimate(task) + estimate(history) + framingTokens
+        // The guide is budgeted as if the screen were present: a screen cut to nothing is rare, and
+        // its line is short.
+        let taskText = sanitized(sections.task).trimmingCharacters(in: .whitespacesAndNewlines)
+        let fixed = estimate(taskText) + estimate(sectionGuide(hasScreen: true, hasPastWriting: !history.isEmpty))
+            + estimate(history) + framingTokens
         let allowance = allocate(
             remaining: max(0, tokenBudget - fixed),
             screen: estimate(screenText), prefix: estimate(prefixText), suffix: estimate(suffixText)
@@ -128,7 +142,8 @@ nonisolated enum FillInTheMiddlePrompt {
         let prefix = cut(prefixText, toTokens: allowance.prefix, keepingEnd: true, estimate: estimate)
         let suffix = cut(suffixText, toTokens: allowance.suffix, keepingEnd: false, estimate: estimate)
 
-        var head = [task]
+        let guide = sectionGuide(hasScreen: !screen.isEmpty, hasPastWriting: !history.isEmpty)
+        var head = [tagged("your_task", [taskText, guide].filter { !$0.isEmpty }.joined(separator: "\n"))]
         if !screen.isEmpty { head.append(tagged("screen_context", screen)) }
         if !history.isEmpty { head.append(history) }
         // The closing tag follows the text after the caret on its own line, mirroring the line

@@ -13,9 +13,10 @@ final class FillInTheMiddlePromptTests: XCTestCase {
     /// closing tag, on its own line, follow the suffix token; the middle token ends the prompt.
     func testLayoutAsTheModelReadsIt() {
         let prompt = FillInTheMiddlePrompt.prompt(sections, tokenBudget: 1000)
+        let guide = FillInTheMiddlePrompt.sectionGuide(hasScreen: true, hasPastWriting: true)
         XCTAssertEqual(
             FillInTheMiddlePrompt.displayText(prompt),
-            "<|fim_prefix|><your_task>\nThis document records one message.\n</your_task>\n"
+            "<|fim_prefix|><your_task>\nThis document records one message.\n" + guide + "\n</your_task>\n"
                 + "<screen_context>\nSam: send the budget?\n</screen_context>\n"
                 + "<past_writing>\n“See you soon.”\n</past_writing>\n"
                 + "<user_message>\nSure, I'll send the <|fim_suffix|> today.\n</user_message><|fim_middle|>"
@@ -69,12 +70,26 @@ final class FillInTheMiddlePromptTests: XCTestCase {
     }
 
     func testTaskDescribesTheDocument() {
-        let task = FillInTheMiddlePrompt.task(surface: "Format: chat; App: Slack.", languageInstruction: nil, notes: nil,
-                                              hasPastWriting: false)
-        XCTAssertTrue(task.hasPrefix("This document records one message a person wrote on their computer."))
-        XCTAssertTrue(task.contains("Where it was written: Format: chat; App: Slack."))
-        XCTAssertFalse(task.contains("<past_writing>"))
-        XCTAssertTrue(task.hasSuffix("<user_message> is the message exactly as they wrote it, in their own words and voice."))
+        let task = FillInTheMiddlePrompt.task(surface: "Format: chat; App: Slack.", languageInstruction: nil, notes: nil)
+        XCTAssertEqual(task, "This document records one message a person wrote on their computer.\n"
+                       + "Where it was written: Format: chat; App: Slack.")
+    }
+
+    /// The task names each section present without angle brackets: a name written as a tag reads as
+    /// a tag left open, which the model then closed after a finished message.
+    func testTaskDescribesOnlyTheSectionsPresentWithoutTags() {
+        var bare = sections
+        bare.screen = " \n"
+        bare.pastWriting = []
+        let prompt = FillInTheMiddlePrompt.displayText(FillInTheMiddlePrompt.prompt(bare, tokenBudget: 1000))
+        let task = prompt.components(separatedBy: "</your_task>")[0]
+        XCTAssertEqual(task, "<|fim_prefix|><your_task>\nThis document records one message.\n"
+                       + "The user_message section is the message exactly as they wrote it, in their own words and voice.\n")
+        XCTAssertFalse(prompt.contains("<screen_context>"))
+        let full = FillInTheMiddlePrompt.sectionGuide(hasScreen: true, hasPastWriting: true)
+        XCTAssertTrue(full.hasPrefix("The screen_context section is the text"))
+        XCTAssertTrue(full.contains("\nThe past_writing section is earlier writing"))
+        XCTAssertFalse(full.contains("<"))
     }
 
     /// Each section first gets what it needs up to its floor; the rest goes to the text before the

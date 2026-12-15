@@ -44,7 +44,7 @@ nonisolated struct SuggestionPromptSource: Codable, Equatable, Sendable {
                 .init(
                     task: FillInTheMiddlePrompt.task(
                         surface: surface.map { SurfaceContextComposer.prefaceLines(for: $0).joined(separator: " ") },
-                        languageInstruction: languageInstruction, notes: notes, hasPastWriting: !pastWriting.isEmpty
+                        languageInstruction: languageInstruction, notes: notes
                     ),
                     screen: screenText ?? "", pastWriting: pastWriting, prefix: prefixText, suffix: trailingText
                 ),
