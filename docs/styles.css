@@ -359,6 +359,8 @@ h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--h
 .cards { display: grid; gap: 18px; }
 .cards.three { grid-template-columns: repeat(3, 1fr); }
 .cards.two { grid-template-columns: repeat(2, 1fr); }
+/* An odd card out spans the row instead of leaving a hole beside it. */
+.cards.two > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .card { background: var(--card); border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px 22px; }
 .card h3 { font-size: 21px; margin-bottom: 8px; }
 .card p { margin: 0; color: var(--ink-soft); font-size: 15.5px; }
